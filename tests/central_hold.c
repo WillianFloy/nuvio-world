@@ -37,6 +37,8 @@ static float fill(Uint32 d) {
   return d <= CHS_ATRASO_MS ? 0.0f : (d - CHS_ATRASO_MS) / (float)(CHS_SEGURAR_MS - CHS_ATRASO_MS);
 }
 static void near(float actual, float expected) { assert(fabsf(actual - expected) < 0.00001f); }
+// Versao 7: soltar antes do fim esvazia em 220 ms (CC_ESVAZIA_MS de central.c).
+#define ESVAZIA_MS 220u
 
 int main(void) {
   Uint32 t = CHS_ESQUECER_MS;
@@ -49,31 +51,31 @@ int main(void) {
   frame(t + CHS_SILENCIO_MS);
   assert(delivered == 2 && !central_aberta());
   assert(progress(t + CHS_SILENCIO_MS) > 0.0f);
-  assert(progress(t + CHS_SILENCIO_MS + CHS_EMENDA_MS / 2) > 0.0f);
-  assert(progress(t + CHS_SILENCIO_MS + CHS_EMENDA_MS / 2) < progress(t + CHS_SILENCIO_MS));
-  near(progress(t + CHS_SILENCIO_MS + CHS_EMENDA_MS), 0.0f);
+  assert(progress(t + CHS_SILENCIO_MS + ESVAZIA_MS / 2) > 0.0f);
+  assert(progress(t + CHS_SILENCIO_MS + ESVAZIA_MS / 2) < progress(t + CHS_SILENCIO_MS));
+  near(progress(t + CHS_SILENCIO_MS + ESVAZIA_MS), 0.0f);
   delivered = 0;
   t += CHS_ESQUECER_MS;
 
   key(t, SDL_KEYDOWN);
   near(progress(t), 0.0f);
-  frame(t + 250);
-  near(progress(t + 250), 0.0f);
-  assert(progress(t + 400) > 0.0f);
+  frame(t + 150);
+  near(progress(t + 150), 0.0f);
+  assert(progress(t + 300) > 0.0f);
   frame(t + CHS_SEGURAR_MS * 2 / 3);
-  near(progress(t + CHS_SEGURAR_MS * 2 / 3), 1.0f / 3);
+  near(progress(t + CHS_SEGURAR_MS * 2 / 3), fill(CHS_SEGURAR_MS * 2 / 3));
   assert(!central_aberta() && delivered == 0);
 
   // Early release reverses immediately; short press still waits for emenda.
   key(t + CHS_SEGURAR_MS * 2 / 3, SDL_KEYUP);
-  near(progress(t + CHS_SEGURAR_MS * 2 / 3), 1.0f / 3);
+  near(progress(t + CHS_SEGURAR_MS * 2 / 3), fill(CHS_SEGURAR_MS * 2 / 3));
   frame(t + CHS_SEGURAR_MS * 2 / 3 + CHS_EMENDA_MS / 2);
   assert(progress(t + CHS_SEGURAR_MS * 2 / 3 + CHS_EMENDA_MS / 2) > 0.0f);
-  assert(progress(t + CHS_SEGURAR_MS * 2 / 3 + CHS_EMENDA_MS / 2) < 1.0f / 3);
+  assert(progress(t + CHS_SEGURAR_MS * 2 / 3 + CHS_EMENDA_MS / 2) < fill(CHS_SEGURAR_MS * 2 / 3));
   assert(delivered == 0 && !central_aberta());
   frame(t + CHS_SEGURAR_MS * 2 / 3 + CHS_EMENDA_MS);
-  near(progress(t + CHS_SEGURAR_MS * 2 / 3 + CHS_EMENDA_MS), 0.0f);
   assert(delivered == 2 && !central_aberta());
+  near(progress(t + CHS_SEGURAR_MS * 2 / 3 + CHS_EMENDA_MS + ESVAZIA_MS), 0.0f);
   frame(t + CHS_SEGURAR_MS);
   assert(delivered == 2);
 
@@ -96,7 +98,7 @@ int main(void) {
   t += CHS_ESQUECER_MS;
   key(t, SDL_KEYDOWN);
   key(t + CHS_SEGURAR_MS * 2 / 3, SDL_KEYDOWN);
-  near(progress(t + CHS_SEGURAR_MS * 2 / 3), 1.0f / 3);
+  near(progress(t + CHS_SEGURAR_MS * 2 / 3), fill(CHS_SEGURAR_MS * 2 / 3));
   key(t + CHS_SEGURAR_MS, SDL_KEYDOWN);
   near(progress(t + CHS_SEGURAR_MS), 1.0f);
   assert(central_aberta() && delivered == 2);
@@ -108,19 +110,19 @@ int main(void) {
   t += CHS_ESQUECER_MS;
   anim_politica_reduzida = 1;
   key(t, SDL_KEYDOWN);
-  near(progress(t + CHS_SEGURAR_MS * 2 / 3), 1.0f / 3);
+  near(progress(t + CHS_SEGURAR_MS * 2 / 3), fill(CHS_SEGURAR_MS * 2 / 3));
   key(t + CHS_SEGURAR_MS * 2 / 3, SDL_KEYUP);
   near(progress(t + CHS_SEGURAR_MS * 2 / 3), 0.0f);
   frame(t + CHS_SEGURAR_MS * 2 / 3 + CHS_EMENDA_MS);
   assert(delivered == 4 && !central_aberta());
   anim_politica_reduzida = 0;
-  // Click released at 200 ms never drew progress, even through the release fade.
+  // Click released at the dead zone edge never drew progress, even through the release fade.
   t += CHS_ESQUECER_MS;
   anim_politica_reduzida = 0;
   key(t, SDL_KEYDOWN);
   frame(t + 100);
-  key(t + 200, SDL_KEYUP);
-  for (Uint32 d = 0; d <= 200 + CHS_EMENDA_MS + 20; d += 10) {
+  key(t + CHS_ATRASO_MS, SDL_KEYUP);
+  for (Uint32 d = 0; d <= CHS_ATRASO_MS + CHS_EMENDA_MS + ESVAZIA_MS + 20; d += 10) {
     frame(t + d);
     near(progress(t + d), 0.0f);
   }

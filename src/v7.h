@@ -49,6 +49,28 @@ void v7_degrade(GfxRect r, int cheio, float cr, float cg, float cb, float a);
 void v7_traco(float x1, float y1, float x2, float y2, float w, int redondo,
               float cr, float cg, float cb, float a);
 
+// CURVAS DA PROPOSTA (cubic-bezier do CSS), t de 0 a 1 ja limitado:
+//   v7_sai   (.2,.8,.2,1)   as entradas, a cortina abrindo, a capa trocando
+//   v7_fecha (.55,0,.8,.4)  a cortina fechando
+//   v7_ease  (.25,.1,.25,1) o "ease" padrao das transicoes sem curva escrita
+float v7_bezier(float x1, float y1, float x2, float y2, float t);
+float v7_sai(float t);
+float v7_fecha(float t);
+float v7_ease(float t);
+// Fracao de `ms` desde `t0` (0 com t0 == 0), limitada a 0..1.
+float v7_fracao(Uint32 agora, Uint32 t0, float ms);
+// Uma transicao CSS de um valor: comeca em `de` no instante `t0` e vai a `para`
+// em `ms` pela curva `curva` (v7_sai, v7_ease...). Trocar o alvo no meio
+// recomeca DE ONDE ESTA, como o navegador faz.
+typedef struct { float de, para; Uint32 t0; float ms; float (*curva)(float); } V7Trans;
+float v7_trans(const V7Trans *v, Uint32 agora);
+void  v7_trans_ir(V7Trans *v, float para, Uint32 agora, float ms, float (*curva)(float));
+void  v7_trans_ja(V7Trans *v, float valor);
+// "Sáb., 28 de novembro" no idioma do app.
+void v7_data_hoje(char *dst, size_t n);
+// box-shadow 0 dy blur spread preto `a` sob uma peca OPACA de raio `raioPx`.
+void v7_sombra(GfxRect r, float raioPx, float dy, float blur, float spread, float a);
+
 // --- cenas da Central K ------------------------------------------------------
 enum { V7C_BRI = 0, V7C_MOV, V7C_VID, V7C_TRL, V7C_QUA, V7C_SYN, V7C_HORA, V7C_COR,
        V7C_EDI, V7C_GEN, V7C_N };

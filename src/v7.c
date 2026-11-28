@@ -4,6 +4,8 @@
 #include "anim.h"
 #include "gl_compat.h"
 #include "tex_cache.h"
+#include "idioma.h"
+#include <time.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -393,4 +395,63 @@ void v7_cena_liberar(V7Cena *c) {
   if (!c) return;
   gfx_mini_liberar(&c->m);
   memset(c, 0, sizeof *c);
+}
+
+// ---------------------------------------------------------------- curvas
+float v7_bezier(float x1, float y1, float x2, float y2, float t) {
+  float lo = 0.0f, hi = 1.0f, u = t;
+  int i;
+  if (t <= 0.0f) return 0.0f;
+  if (t >= 1.0f) return 1.0f;
+  // x(u) = t por bissecao (monotona para x1, x2 em 0..1), depois y(u).
+  for (i = 0; i < 24; i++) {
+    float m = 1.0f - u, x = 3.0f * m * m * u * x1 + 3.0f * m * u * u * x2 + u * u * u;
+    if (x < t) lo = u; else hi = u;
+    u = (lo + hi) * 0.5f;
+  }
+  { float m = 1.0f - u; return 3.0f * m * m * u * y1 + 3.0f * m * u * u * y2 + u * u * u; }
+}
+float v7_sai(float t)   { return v7_bezier(0.2f, 0.8f, 0.2f, 1.0f, t); }
+float v7_fecha(float t) { return v7_bezier(0.55f, 0.0f, 0.8f, 0.4f, t); }
+float v7_ease(float t)  { return v7_bezier(0.25f, 0.1f, 0.25f, 1.0f, t); }
+float v7_fracao(Uint32 agora, Uint32 t0, float ms) {
+  float f;
+  if (!t0) return 0.0f;
+  if ((Sint32)(agora - t0) <= 0) return 0.0f;
+  if (ms <= 0.0f || anim_politica_reduzida) return 1.0f;
+  f = (float)(agora - t0) / ms;
+  return f > 1.0f ? 1.0f : f;
+}
+float v7_trans(const V7Trans *v, Uint32 agora) {
+  float f;
+  if (!v->t0 || v->ms <= 0.0f) return v->para;
+  f = v7_fracao(agora, v->t0, v->ms);
+  if (f >= 1.0f) return v->para;
+  return v->de + (v->para - v->de) * (v->curva ? v->curva(f) : f);
+}
+void v7_trans_ir(V7Trans *v, float para, Uint32 agora, float ms, float (*curva)(float)) {
+  if (v->para == para && v->t0) return;
+  v->de = v7_trans(v, agora);
+  v->para = para; v->t0 = agora ? agora : 1; v->ms = ms; v->curva = curva;
+}
+void v7_trans_ja(V7Trans *v, float valor) { v->de = v->para = valor; v->t0 = 0; }
+
+void v7_data_hoje(char *dst, size_t n) {
+  static const char *DIA[7] = { "Dom.", "Seg.", "Ter.", "Qua.", "Qui.", "Sex.", "S\xc3\xa1" "b." };
+  static const char *MES[12] = { "janeiro", "fevereiro", "mar\xc3\xa7o", "abril", "maio", "junho",
+                                 "julho", "agosto", "setembro", "outubro", "novembro", "dezembro" };
+  time_t t = time(NULL);
+  struct tm tm;
+  char dia[48];
+  localtime_r(&t, &tm);
+  if (!dst || !n) return;
+  snprintf(dia, sizeof dia, i18n("%d de %s"), tm.tm_mday, idioma_mes_data(tm.tm_mon + 1, MES[tm.tm_mon]));
+  snprintf(dst, n, "%s, %s", i18n(DIA[tm.tm_wday]), dia);
+}
+
+void v7_sombra(GfxRect r, float raioPx, float dy, float blur, float spread, float a) {
+  GfxRect s = { r.x - spread - blur, r.y - spread - blur + dy, r.w + 2.0f * (spread + blur), r.h + 2.0f * (spread + blur) };
+  float rs = raioPx + spread + blur;
+  if (a <= 0.0f || s.w <= 0.0f || s.h <= 0.0f) return;
+  gfx_sombra_sob(s, 1.0f, blur * 1.4f, rs / s.h, 0, 0, 0, a, r, raioPx, 1.0f);
 }

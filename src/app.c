@@ -6944,7 +6944,10 @@ static void desenharAtrasDoPainel(void *ctx) {
   // aberta passou da borda do conteudo; detalhe, player e menus de contexto
   // ficam onde estao (a barra nao abre sobre eles).
   float empurra = (!detail_aberto() && !player_aberto() && !ctx_aberto()) ? menu_empurra() : 0.0f;
-  if (empurra > 0.5f) gfx_deslocar_base(floorf(empurra));
+  // A GAVETA DA CENTRAL (versao 7) recua a tela de tras 30 px para a esquerda.
+  float recuo = 0.0f;
+  central_gaveta_home(&recuo, NULL, NULL);
+  if (empurra > 0.5f || recuo > 0.0f) gfx_deslocar_base(floorf(empurra) - 30.0f * recuo);
   if (!detail_cobre_tela() && !vertudo_cobre_tela()) {
 #ifdef NV_TOUCH_UI
     sidebarToqueRegistrar(0);
@@ -7014,6 +7017,10 @@ static void desenharAtrasDoPainel(void *ctx) {
   // Sai em fade, na mesma curva da ilha que desce (spot_progresso), e nao de
   // uma vez; com a ilha inteira na tela nem se desenha.
   float menuSai = ajustes_menu_topo() ? spot_progresso() : 0.0f;
+  // A gaveta da Central (versao 7) tambem apaga a barra do topo (160 ms).
+  { float topo = 0.0f;
+    central_gaveta_home(NULL, NULL, &topo);
+    if (ajustes_menu_topo() && topo > menuSai) menuSai = topo; }
   if (menu_visivel() && sidebar_permitida() && (!detail_aberto() || menu_sobre()) &&
       menuSai < 0.995f) {
     float gaMenu = gfx_opacidade_grupo;
@@ -7271,7 +7278,7 @@ static int miniToquePermitido(void) {
 // (ctx_r8_gaveta), nunca por cima do painel.
 int app_ilha_coberta(void) {
   return spainel_da_ilha() || atualizacao_cobre_ilha() || spot_progresso() > 0.995f ||
-         ctx_r8_gaveta() > 0.995f;
+         ctx_r8_gaveta() > 0.995f || central_gaveta_cobre_ilha();
 }
 float app_ilha_opacidade(void) { return (1.0f - spot_progresso()) * (1.0f - ctx_r8_gaveta()); }
 
@@ -7514,6 +7521,13 @@ void app_desenhar(Uint32 agora) {
     } else ilha_atividade_detalhes(NULL, NULL);
   } else ilha_atividade_detalhes(NULL, NULL);
   if (guia_atualizando_lista()) ilha_atividade(i18n("Atualizando a lista de canais…"), -1.0f);
+  // A GAVETA DA CENTRAL (versao 7): por cima da tela e abaixo da ilha (que
+  // ela esconde com o relogio, pois a pilula vira o cabecalho dela). Desenha
+  // tambem a barra/capsula do segurar CH+ quando nao ha relogio.
+  if (!registro_aberto() && !player_aberto()) {
+    CAMADA_SE(central_aberta());
+    central_gaveta_desenhar(agora);
+  }
   if (!registro_aberto() && !player_aberto() && sessao_logada() &&
       tela != TELA_LOGIN && tela != TELA_ESCOLHA_PERFIL) {
     // Collection na TV: sem relogio (dono, 15/11); as opcoes estao no CH+.

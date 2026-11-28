@@ -46,6 +46,14 @@ int  central_tecla_ocupada(void);
 // growth opens from it at 1. No timer, threshold, or short-press path of its
 // own.
 float central_segurar_progresso(Uint32 agora);
+// A GAVETA DA VERSAO 7 (fora do player; central_k.inc). app.c desenha a
+// gaveta (com o veu e os indicadores do segurar sem relogio) por cima da tela,
+// recua a Home pelo `recuo` (0..1 dos 30 px), apaga o menu do topo pelo
+// `topo` e esconde a ilha enquanto a pilula e o cabecalho dela.
+void central_gaveta_desenhar(Uint32 agora);
+int  central_gaveta_visivel(void);
+void central_gaveta_home(float *recuo, float *veu, float *topo);
+int  central_gaveta_cobre_ilha(void);
 void central_segurar_desenhar(GfxRect r, float raio, float a, Uint32 agora);
 
 // A previa do cartao de novidades: o painel aberto com os atalhos de fabrica,

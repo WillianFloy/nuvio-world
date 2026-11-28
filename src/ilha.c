@@ -2181,7 +2181,9 @@ static void ilha_desenharCorpo_(Uint32 agora) {
       corpoWa = molaIlha(&corpoVw, corpoWa, corpoW, dt);
       corpoHa = molaIlha(&corpoVh, corpoHa, corpoH, dt);
     } }
-  vis = alvo != M_RELOGIO || relogioQuer || central_segurar_progresso(agora) > 0.0f ||
+  // O segurar do CH+ so mora na pilula COM o relogio (versao 7): sem ele, a
+  // barra do topo ou a capsula da Central (central_k.inc) fazem esse papel.
+  vis = alvo != M_RELOGIO || relogioQuer || (central_segurar_progresso(agora) > 0.0f && ajustes_relogio_ligado()) ||
         (modalAviso && (modalAberto || modalT > 0.01f)) || corpoT > 0.0f;
   // O MEDIDOR so ocupa a ilha LIVRE: com aviso, atividade, modal, voo ou o
   // TRAILER tocando (destaque da home, pagina do titulo — dono no S18, 2.0.6)

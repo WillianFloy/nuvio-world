@@ -24,9 +24,9 @@ static void teclaSegurada(void) {
   CONFERE(!chs_ocupado(&s) && chs_quadro(&s, 400) == CHS_NADA, "toque: uma vez so");
   // Segurado sem repeticao, com KEYUP ja provado: abre pelo relogio.
   chs_desce(&s, 1000);
-  CONFERE(chs_quadro(&s, 1599) == CHS_NADA, "segurado: antes do prazo");
-  CONFERE(chs_quadro(&s, 1600) == CHS_LONGO, "segurado: abre no prazo");
-  CONFERE(chs_quadro(&s, 1700) == CHS_NADA && chs_ocupado(&s), "segurado: engole ate soltar");
+  CONFERE(chs_quadro(&s, 1000 + CHS_SEGURAR_MS - 1) == CHS_NADA, "segurado: antes do prazo");
+  CONFERE(chs_quadro(&s, 1000 + CHS_SEGURAR_MS) == CHS_LONGO, "segurado: abre no prazo");
+  CONFERE(chs_quadro(&s, 1100 + CHS_SEGURAR_MS) == CHS_NADA && chs_ocupado(&s), "segurado: engole ate soltar");
   chs_sobe(&s, 2000);
   CONFERE(chs_quadro(&s, 2100) == CHS_NADA && !chs_ocupado(&s), "segurado: solto, sem toque curto");
   // Repeticao em pares Up/Down (X11/EFL): o par nao vira toque.
@@ -50,9 +50,9 @@ static void teclaSegurada(void) {
   CONFERE(!s.viuSolta, "fantasma: nao conta como KEYUP de verdade");
   chs_desce(&s, 1000); chs_sobe(&s, 1003);
   chs_desce(&s, 1400); chs_sobe(&s, 1403);
-  CONFERE(chs_desce(&s, 1600) == CHS_LONGO, "fantasma: repeticao abre");
-  CONFERE(chs_quadro(&s, 1700) == CHS_NADA && chs_ocupado(&s), "fantasma: segurado");
-  CONFERE(chs_quadro(&s, 2050) == CHS_NADA && !chs_ocupado(&s), "fantasma: solta pelo silencio");
+  CONFERE(chs_desce(&s, 1000 + CHS_SEGURAR_MS) == CHS_LONGO, "fantasma: repeticao abre");
+  CONFERE(chs_quadro(&s, 1100 + CHS_SEGURAR_MS) == CHS_NADA && chs_ocupado(&s), "fantasma: segurado");
+  CONFERE(chs_quadro(&s, 1000 + CHS_SEGURAR_MS + CHS_SILENCIO_MS) == CHS_NADA && !chs_ocupado(&s), "fantasma: solta pelo silencio");
 
   // Sem KEYUP nenhum e sem repeticao: o curto sai pelo silencio, nunca abre.
   memset(&s, 0, sizeof s);

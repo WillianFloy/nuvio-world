@@ -824,6 +824,9 @@ const char *ajustes_rapido_rotulo(int op);
 const char *ajustes_rapido_valor(int op);
 int         ajustes_rapido_ligado(int op);
 int         ajustes_rapido_passo(int op, int dir);
+int         ajustes_rapido_n(int op);         // quantos valores (a cor: 18)
+int         ajustes_rapido_indice(int op);    // o valor atual (a cor: -1 se dinamica)
+const char *ajustes_rapido_ajuda(int op);     // a explicacao da tela de Ajustes (crua, em pt)
 // A COR DE DESTAQUE (seletor da central): os 18 acentos fixos na ordem da
 // regua de Ajustes (0-8 claros, 9-17 profundos). `cor` devolve a tinta que
 // contrasta com o preenchimento (como ajustes_acento_tinta); `atual` = -1 com

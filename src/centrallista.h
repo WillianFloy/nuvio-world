@@ -18,7 +18,12 @@
 
 // `curto`: o nome no botao (o rotulo inteiro de Ajustes nao cabe num botao de
 // ~120 px; o inteiro continua na lista de edicao). Chave em portugues, i18n.
-typedef struct { const char *chave, *icone, *curto; } CentralItem;
+// `nome`: o nome do bloco e do destaque na gaveta da versao 7 (Central K), sem
+// as abreviacoes do `curto` (os blocos de 216 px tem duas linhas); os da
+// proposta aprovada ("Brilho", "Movimento", "Efeito vidro", "Trailer
+// automatico", "Qualidade maxima", "Sincronia do audio", "Mostrar hora",
+// "Cor de destaque") saem exatamente como nela.
+typedef struct { const char *chave, *icone, *curto, *nome; } CentralItem;
 typedef struct { int n; int item[CENTRAL_MAX]; } CentralLista;   // indices do catalogo
 
 int  central_catalogo_n(void);

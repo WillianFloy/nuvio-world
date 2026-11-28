@@ -11410,6 +11410,20 @@ const char *ajustes_rapido_valor(int op) {
   if (op == AJ_RAPIDO_COR) return ajustes_rapido_cor_atual_nome();
   return op >= 0 && op < AJ_N ? textoValor(op) : "";
 }
+// VERSAO 7 (Central K): quantos valores a escolha tem, em qual esta (o
+// "< valor >" com os pontos) e a explicacao da tela de Ajustes, para o
+// destaque. A cor: os dezoito fixos, -1 com um destaque dinamico.
+int ajustes_rapido_n(int op) {
+  if (op == AJ_RAPIDO_COR) return 18;
+  return op >= 0 && op < AJ_N ? nValores(op) : 0;
+}
+int ajustes_rapido_indice(int op) {
+  if (op == AJ_RAPIDO_COR) return ajustes_rapido_cor_atual();
+  return op >= 0 && op < AJ_N ? valor[op] : -1;
+}
+const char *ajustes_rapido_ajuda(int op) {
+  return ajudaOpcao(op == AJ_RAPIDO_COR ? AJ_TEMA : op);
+}
 int ajustes_rapido_ligado(int op) { return op >= 0 && op < AJ_N && ehInterruptor(op) ? lig(op) : -1; }
 int ajustes_rapido_passo(int op, int dir) {
   if (op == AJ_RAPIDO_COR) {   // sem seletor: o proximo dos dezoito

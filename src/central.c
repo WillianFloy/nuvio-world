@@ -21,6 +21,8 @@
 #include "ponteiro.h"
 #include "rolagemtoque.h"
 #include "ilha.h"
+#include "menu.h"
+#include "v7.h"
 #include "plrilha.h"
 #include "redesaude.h"
 #include "tex_cache.h"
@@ -82,6 +84,10 @@ static int perfilLido = -1;
 static int previa, previaInverte = -1;
 static char aviso[96];
 static Uint32 avisoAte;
+
+static void kAoAbrir(void);
+static void kAoFechar(void);
+static Uint32 kAgora;
 
 static ChSegura chs;
 static SDL_Event chDown;        // o KEYDOWN guardado para reentregar
@@ -179,10 +185,14 @@ void central_abrir(void) {
   toquerol_limpar(&toqueCentral);
 #endif
   aviso[0] = 0;
+  kAoAbrir();
   printf("[central] aberta (%d atalhos)\n", botoes(NULL, NULL));
   fflush(stdout);
 }
-void central_fechar(void) { aberta = 0; editando = 0; escolhendoCor = 0; }
+void central_fechar(void) {
+  if (aberta) kAoFechar();
+  aberta = 0; editando = 0; escolhendoCor = 0;
+}
 int  central_aberta(void) { return aberta; }
 
 static void avisar(const char *s) {
@@ -211,7 +221,9 @@ static void ativarBotao(int i) {
     return;
   }
   if (i < 0 || i >= n) return;
-  if (op[i] == AJ_RAPIDO_COR) {
+  // Na gaveta (versao 7) o OK na cor anda para a proxima, como nas outras
+  // escolhas ("< valor >" com os pontos); o seletor de discos fica no player.
+  if (op[i] == AJ_RAPIDO_COR && player_aberto()) {
     int a = ajustes_rapido_cor_atual();
     escolhendoCor = 1;
     focoCor = a >= 0 ? a : 0;
@@ -308,12 +320,13 @@ static float altura(int comFaixa);
 // sozinha chamando o corpo com o alfa caindo. Mudou a altura (botao posto ou
 // tirado, edicao): a ilha anda ate a nova na mola dela.
 void central_atualizar(float dt, Uint32 agora) {
-  (void)agora;
+  kAgora = agora;
   quadroDt = anim_clamp(dt, 0, 0.05f);
   if (!aberta) return;
   carregar();
   centralPassoFoco(dt);
-  if (!player_aberto()) ilha_corpo(CC_W, altura(1), corpo, NULL);
+  // Fora do player a Central e a gaveta da versao 7 (central_k.inc), desenhada
+  // por central_gaveta_desenhar; no player, o corpo da plrilha (abaixo).
 }
 // No player o pedido vai logo antes de plrilha_desenhar: o ultimo pedido com
 // corpo vence, e o player faz os dele no proprio desenho. O cabecalho e o da
@@ -340,6 +353,8 @@ void central_desenhar(Uint32 agora) {
 // --- A TECLA CH+ ---------------------------------------------------------------
 int central_tecla_ocupada(void) { return chs_ocupado(&chs); }
 
+// Soltar antes do fim: o indicador esvazia em 220 ms (versao 7).
+#define CC_ESVAZIA_MS 220u
 // Read the same clock that decides the hold: feedback adds no opening delay.
 static float segurarFracao(Uint32 t) {
   if (t - chs.t0 < CHS_ATRASO_MS) return 0.0f;  // dead zone: a click draws nothing
@@ -356,7 +371,7 @@ float central_segurar_progresso(Uint32 agora) {
   if (chs.estado == CHS_APERTADO) {
     if (!chs.solto) return segurarFracao(agora);
     if (anim_politica_reduzida) return 0.0f;
-    f = (float)(agora - chs.tSolta) / (float)CHS_EMENDA_MS;
+    f = (float)(agora - chs.tSolta) / (float)CC_ESVAZIA_MS;
     return segurarFracao(chs.tSolta) * (1.0f - anim_suave(f));
   }
   // At the threshold, fade the completed fill as the existing island grows.
@@ -366,7 +381,7 @@ float central_segurar_progresso(Uint32 agora) {
     return 1.0f - anim_suave(f);
   }
   if (chs.estado == CHS_LIVRE && chCancelaP > 0.0f && !anim_politica_reduzida) {
-    f = (float)(agora - chCancelaT) / (float)CHS_EMENDA_MS;
+    f = (float)(agora - chCancelaT) / (float)CC_ESVAZIA_MS;
     if (f >= 1.0f) { chCancelaP = 0.0f; return 0.0f; }
     return chCancelaP * (1.0f - anim_suave(f));
   }
@@ -374,20 +389,15 @@ float central_segurar_progresso(Uint32 agora) {
 }
 
 // Both clock islands draw the fill before their text, within their own scale.
-// SEGURAR CH+ (World, 20/11). Antes a pilula enchia CHEIA no acento: com
-// acento claro (Branco, Grafite, Dourado) a hora branca sumia por baixo. Agora:
-// um veu claro (14 %) avanca da esquerda e a barra de 4 px no acento corre na
-// base, dentro dos cantos; a pilula e o que esta nela continuam legiveis.
+// SEGURAR CH+ (versao 7, 28/11): o fio branco de 3 px na base da pilula, com
+// 18 px de folga dos lados e 7 da borda de baixo, enchendo da esquerda (o
+// .clk .pf da proposta). Sem veu: a hora continua legivel.
 void central_segurar_desenhar(GfxRect r, float raio, float a, Uint32 agora) {
-  float p = central_segurar_progresso(agora), cr, cg, cb, rpx, bx, bw;
+  float p = central_segurar_progresso(agora), bw;
+  (void)raio;
   if (p <= 0.0f || a <= 0.0f) return;
-  ajustes_acento(&cr, &cg, &cb);
-  gfx_recorte(r.x, r.y, r.w * p, r.h);
-  gfx_cor(r, raio, 1.0f, 1.0f, 1.0f, 0.14f * a);
-  gfx_sem_recorte();
-  rpx = raio * r.h;                      // raio em px (raio chega relativo a altura)
-  bx = r.x + rpx * 0.75f; bw = (r.w - rpx * 1.5f) * p;
-  if (bw > 0.5f) gfx_cor((GfxRect){ bx, r.y + r.h - 7.0f, bw, 4.0f }, 0.5f, cr, cg, cb, a);
+  bw = (r.w - 36.0f) * p;
+  if (bw > 0.5f) v7_cor((GfxRect){ r.x + 18.0f, r.y + r.h - 7.0f - 3.0f, bw, 3.0f }, 1.5f, 1, 1, 1, a);
 }
 
 int central_tecla(const SDL_Event *e, int pode) {
@@ -873,3 +883,5 @@ void central_teste_foco(int f, int editar) {
 // Captura do seletor de cores, com o foco no disco `foco`.
 void central_teste_cor(int f) { central_abrir(); editando = 0; escolhendoCor = 1; focoCor = f; }
 #endif
+
+#include "central_k.inc"
