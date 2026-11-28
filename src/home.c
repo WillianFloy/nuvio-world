@@ -451,6 +451,10 @@ static float segurar_contorno_p = -1.0f;
 // por cima dela nao sobrevive; quem apaga e ela mesma.
 static float anelFocoAlfa = 1.0f;
 float home_segurar_contorno(void) { return segurar_contorno_p; }
+// So para os testes: desenha a Home sem o indicador do segurar (para comparar o
+// mesmo instante com e sem ele).
+static int segurarSemIndicador = 0;
+void home_segurar_sem_indicador(int on) { segurarSemIndicador = on; }
 static float okDip = 1.0f;   // escala do card sob o OK apertado (pressdip.h)
 
 // --- hero-carrossel ---
@@ -9343,7 +9347,7 @@ static void home_desenhar_(Uint32 agora) {
           // imagem (TCL, 27/11).
           // SEGURAR OK (opcao A, abaixo): o anel deste cartao apaga enquanto o
           // traco do progresso o percorre.
-          const int segurandoAqui = !focoHero && okPressionando && okDesde && okHold > 0.0f &&
+          const int segurandoAqui = !segurarSemIndicador && !focoHero && okPressionando && okDesde && okHold > 0.0f &&
               segurar_barra_visivel(agora - okDesde) &&
               foco_pode_pressao_longa() && focus_indice(&foco, r, c);
           const float segurarDesde = segurandoAqui ? (float)(agora - okDesde) - (float)NV_HOLD_TOQUE_MS : 0.0f;

@@ -339,7 +339,7 @@ int main(int argc, char **argv) {
         if (ctx_aberto()) { abriu = (int)tms; break; }
         // O cartaz ja afunda no KEYDOWN (pressdip.h, 91,8 %, de antes): a base
         // de comparacao e ele afundado, ainda sem contorno (112 ms).
-        if (k == 7) { memcpy(base, (homeLida(), homeLida()), sizeof base); uplBase = tex_upl_total; }
+        if (k == 7) uplBase = tex_upl_total;
         if (tms < 150.0f) { if (p >= 0.0f) cedo++; continue; }
         if (p < 0.0f) { antes++; continue; }
         esp = (tms - 150.0f) / 550.0f; if (esp > 1.0f) esp = 1.0f;
@@ -363,6 +363,13 @@ int main(int argc, char **argv) {
             SDL_SaveBMP(sv, getenv("NV_SEG_PNG")); SDL_FreeSurface(sv);
             printf("  rect %.0f %.0f %.0f %.0f\n", R.x, R.y, R.w, R.h); }
           escuro = luz(a, xC - (int)(R.w * 0.25f), yA);
+          // O MESMO INSTANTE sem o indicador: o miolo do cartaz tem de ser igual.
+          // (Comparar com um quadro de antes falhava na CI lenta: o que corre em
+          // tempo real na Home mudava o miolo entre os dois.)
+          { static unsigned char semInd[1920 * 1080 * 4];
+            home_segurar_sem_indicador(1); memcpy(semInd, (homeLida(), homeLida()), sizeof semInd); home_segurar_sem_indicador(0);
+            a = (homeLida(), homeLida());
+            memcpy(base, semInd, sizeof base); }
           { double s = 0; long m = 0;
             for (int y = (int)R.y + 6; y < (int)(R.y + R.h) - 6; y += 3)
               for (int x = (int)R.x + 6; x < (int)(R.x + R.w) - 6; x += 3) {
@@ -433,7 +440,7 @@ int main(int argc, char **argv) {
         // quadro antes disso dispara. (Um quadro de GL em software pode durar
         // dezenas de ms; a regra e o cruzamento, nao um intervalo fixo.)
         { Uint32 ini = SDL_GetTicks(), ultNao = 0, dispara = 0;
-          while (!ctx_aberto() && SDL_GetTicks() - ini < 3000) {
+          while (!ctx_aberto() && SDL_GetTicks() - ini < 10000) {
             Uint32 c = SDL_GetTicks() - ini;
             quadrosReais(8);
             if (ctx_aberto()) dispara = c; else ultNao = c;

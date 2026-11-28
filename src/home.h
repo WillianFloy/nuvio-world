@@ -63,6 +63,7 @@ void home_copia_sem_cartaz(int indice);
 // Segurar OK: o progresso 0..1 do contorno desenhado no ultimo quadro da Home
 // (-1 = nao desenhou). So para os testes.
 float home_segurar_contorno(void);
+void  home_segurar_sem_indicador(int on);   // testes: a Home sem o indicador
 int  home_item_focado(HomeItem *out);      // 0 se o foco ainda nao foi desenhado
 // Retangulo (tela real) do cartao focado de qualquer fileira, pilha e pasta
 // inclusas. 0 sem cartao focado neste quadro (destaque, fileira vazia).
