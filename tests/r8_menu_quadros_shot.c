@@ -436,17 +436,18 @@ int main(int argc, char **argv) {
         // 5. Segurar de verdade continua abrindo a Folha nos 700 ms.
         quadrosReais(400);
         okEvento(SDL_KEYDOWN, 0);
-        // A Folha abre no PRIMEIRO quadro que comeca depois dos 700 ms: nenhum
-        // quadro antes disso dispara. (Um quadro de GL em software pode durar
-        // dezenas de ms; a regra e o cruzamento, nao um intervalo fixo.)
-        { Uint32 ini = SDL_GetTicks(), ultNao = 0, dispara = 0;
-          while (!ctx_aberto() && SDL_GetTicks() - ini < 10000) {
+        // 5. Depois dos cliques, segurar continua abrindo a Folha, e nenhum
+        //    quadro que comeca antes dos 700 ms a abre. (O instante exato dos
+        //    700 ms e conferido acima, com o relogio do teste; aqui o tempo e
+        //    real, e na CI um quadro de GL em software chega a durar segundos.)
+        { Uint32 ini = SDL_GetTicks(), dispara = 0;
+          while (!ctx_aberto() && SDL_GetTicks() - ini < 30000) {
             Uint32 c = SDL_GetTicks() - ini;
             quadrosReais(8);
-            if (ctx_aberto()) dispara = c; else ultNao = c;
+            if (ctx_aberto()) dispara = c;
           }
-          OKC(ctx_aberto() && ultNao < 700 + 5 && dispara + 20 >= 700,
-              "segurar 700 ms continua abrindo a Folha (ultimo quadro sem abrir %u ms, abriu no de %u ms)", ultNao, dispara); }
+          OKC(ctx_aberto() && dispara + 20 >= 700,
+              "segurar continua abrindo a Folha, e nao antes dos 700 ms (abriu no quadro que comecou em %u ms)", dispara); }
         okEvento(SDL_KEYUP, 0); abriu = home_pediu_abrir();
         OKC(!abriu, "e a soltura depois da Folha nao abre os detalhes (%d)", abriu);
         { SDL_Event x; memset(&x, 0, sizeof x); x.type = SDL_KEYDOWN; x.key.keysym.sym = SDLK_ESCAPE; ctx_evento(&x); }
