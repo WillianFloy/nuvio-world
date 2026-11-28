@@ -2770,9 +2770,11 @@ static void home_evento_(const SDL_Event *e) {
       }
       Uint32 dur = ponteiro_ok_longo() ? NV_HOLD_MS : (okDesde ? SDL_GetTicks() - okDesde : 0);
       // SOLTOU DEPOIS QUE O PROGRESSO COMECOU (e antes de 700 ms): cancela.
-      // Nos cartazes vale o contorno desenhado; onde nao ha contorno (o
-      // destaque), o mesmo limiar de quando ele apareceria (150 ms).
-      if (dur < NV_HOLD_MS && (okContornoVisto || segurar_barra_visivel(dur))) {
+      // So vale o contorno DESENHADO neste aperto. Onde nao ha contorno (o
+      // destaque, "Ver tudo", a fileira de amigos) nada indicou progresso, e
+      // soltar e clique: o "Ver título" do destaque cancelava todo OK de mais
+      // de 150 ms, invisivelmente (TCL, 28/11: "preciso apertar duas vezes").
+      if (dur < NV_HOLD_MS && okContornoVisto) {
         okDesde = 0; okPressionando = 0; okLongDisparado = 0; okHold = 0.0f; okContornoVisto = 0;
         return;
       }
