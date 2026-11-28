@@ -507,6 +507,15 @@ static const struct { int corpo, peso; } ESTILOS[TXT_NFONTES] = {
   { 23, PESO_SEMI   },   // TXT_R8_23S
   { 20, PESO_REGULAR },  // TXT_R8_20R
   { 21, PESO_REGULAR },  // TXT_R8_21R
+  { 44, PESO_SEMI   },   // TXT_R8_44S
+  { 42, PESO_BOLD   },   // TXT_R8_42B
+  { 34, PESO_BOLD   },   // TXT_R8_34B
+  { 32, PESO_SEMI   },   // TXT_R8_32S
+  { 30, PESO_MEDIUM },   // TXT_R8_30M
+  { 24, PESO_MEDIUM },   // TXT_R8_24M
+  { 22, PESO_MEDIUM },   // TXT_R8_22M
+  { 24, PESO_REGULAR },   // TXT_R8_24R
+  { 22, PESO_REGULAR },   // TXT_R8_22R
 };
 
 // CORPO E PESO de um estilo, para teste e diagnostico (o desenho nao usa:

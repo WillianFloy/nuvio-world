@@ -246,6 +246,16 @@ typedef enum {
   TXT_R8_23S,      // 23 / 600 (linha de acao dos menus C e A)
   TXT_R8_20R,      // 20 / 400 (sinopse da Folha)
   TXT_R8_21R,      // 21 / 400
+  // VERSAO 7 (CH+ e CH-, aprovada em 28/11): append-only.
+  TXT_R8_44S,      // 44 / 600 (a hora do cabecalho da versao 7)
+  TXT_R8_42B,      // 42 / 700 (nome no destaque da Central K)
+  TXT_R8_34B,      // 34 / 700 (melhor resultado da Busca A)
+  TXT_R8_32S,      // 32 / 600
+  TXT_R8_30M,      // 30 / 500 (campo da Busca A)
+  TXT_R8_24M,      // 24 / 500
+  TXT_R8_22M,      // 22 / 500
+  TXT_R8_24R,      // 24 / 400
+  TXT_R8_22R,      // 22 / 400 (descricoes da versao 7)
   TXT_NFONTES
 } TxtEstilo;
 
