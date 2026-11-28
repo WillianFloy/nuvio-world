@@ -19,6 +19,7 @@
 #include "dados.h"
 #include "gfx.h"
 #include "home.h"
+#include "segurar.h"
 #include "layout.h"
 #include "menu.h"
 #include "salvos.h"
@@ -312,7 +313,7 @@ int main(int argc, char **argv) {
                          else { printf("ok  "); printf(__VA_ARGS__); printf("\n"); } } while (0)
     if (!home_item_focado(&hi)) { printf("FALHOU: sem cartaz\n"); return 1; }
     // SEGURAR OK, OPCAO A (dono, 27/11): o anel de foco vira o progresso, de
-    // 150 ms (antes disso e o toque) a 700 ms (abre o menu). A Home marca o
+    // 300 ms (NV_HOME_CONTORNO_MS; antes disso e o clique) a 700 ms (abre o menu). A Home marca o
     // inicio com SDL_GetTicks: o relogio do teste parte dele.
     if (!getenv("NV_REDUZIDO") && !getenv("NV_SEM_SEGURAR")) {
       static unsigned char base[1920 * 1080 * 4];
@@ -340,9 +341,9 @@ int main(int argc, char **argv) {
         // O cartaz ja afunda no KEYDOWN (pressdip.h, 91,8 %, de antes): a base
         // de comparacao e ele afundado, ainda sem contorno (112 ms).
         if (k == 7) uplBase = tex_upl_total;
-        if (tms < 150.0f) { if (p >= 0.0f) cedo++; continue; }
+        if (tms < (float)NV_HOME_CONTORNO_MS) { if (p >= 0.0f) cedo++; continue; }
         if (p < 0.0f) { antes++; continue; }
-        esp = (tms - 150.0f) / 550.0f; if (esp > 1.0f) esp = 1.0f;
+        esp = (tms - (float)NV_HOME_CONTORNO_MS) / (float)(NV_HOLD_MS - NV_HOME_CONTORNO_MS); if (esp > 1.0f) esp = 1.0f;
         if (fabsf(p - esp) > pior) pior = fabsf(p - esp);
         n++;
         // No meio do caminho: o topo a direita do centro ja foi percorrido
@@ -381,8 +382,8 @@ int main(int argc, char **argv) {
         }
       }
       (void)fora; (void)dentro;
-      OKC(!cedo, "segurar: nos primeiros 150 ms (o toque) nao aparece nada (%d quadros com contorno)", cedo);
-      OKC(n >= 25 && !antes && pior < 0.04f, "segurar: o contorno acompanha o tempo de 150 a 700 ms (%d quadros, pior diferenca %.3f)", n, pior);
+      OKC(!cedo, "segurar: nos primeiros 300 ms (o clique) nao aparece nada (%d quadros com contorno)", cedo);
+      OKC(n >= 20 && !antes && pior < 0.04f, "segurar: o contorno acompanha o tempo de 300 a 700 ms (%d quadros, pior diferenca %.3f)", n, pior);
       if (ajustes_vidro()) printf("(segurar: conferencia de pixel do anel so sem vidro, como na TCL)\n");
       else OKC(meio > 0 && claro > 200.0f && escuro < 110.0f,
           "segurar: o traco branco anda no sentido horario a partir do meio do topo (topo direito %.0f, topo esquerdo %.0f, em %.0f %%)", claro, escuro, meio * 100.0f);

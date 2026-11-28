@@ -9350,9 +9350,9 @@ static void home_desenhar_(Uint32 agora) {
           // SEGURAR OK (opcao A, abaixo): o anel deste cartao apaga enquanto o
           // traco do progresso o percorre.
           const int segurandoAqui = !segurarSemIndicador && !focoHero && okPressionando && okDesde && okHold > 0.0f &&
-              segurar_barra_visivel(agora - okDesde) &&
+              agora - okDesde >= NV_HOME_CONTORNO_MS &&
               foco_pode_pressao_longa() && focus_indice(&foco, r, c);
-          const float segurarDesde = segurandoAqui ? (float)(agora - okDesde) - (float)NV_HOLD_TOQUE_MS : 0.0f;
+          const float segurarDesde = segurandoAqui ? (float)(agora - okDesde) - (float)NV_HOME_CONTORNO_MS : 0.0f;
           anelFocoAlfa = segurandoAqui ? 1.0f - 0.8f * anim_clamp(segurarDesde / 80.0f, 0.0f, 1.0f) : 1.0f;
           if (!(homePintandoParada && homeSemCartaz >= 0 && idxCat == homeSemCartaz &&
                 !focoHero && focus_indice(&foco, r, c)))
@@ -9389,13 +9389,13 @@ static void home_desenhar_(Uint32 agora) {
           // progresso: ele apaga para 20 % (anelFocoAlfa, na propria placa) e um
           // traco branco da mesma espessura percorre o contorno a partir do
           // meio do topo, no sentido horario, com velocidade constante ao longo
-          // do contorno. Vazio quando aparece (150 ms, segurar_barra_visivel) e
+          // do contorno. Vazio quando aparece (300 ms, NV_HOME_CONTORNO_MS) e
           // completo em NV_HOLD_MS, quando o menu abre e o anel normal volta.
-          // Nenhum pixel dentro do cartaz; nenhum texto. Os tempos nao mudam.
+          // Nenhum pixel dentro do cartaz; nenhum texto.
           // Mesma guarda de antes: segurar o OK no destaque nao desenha no
           // primeiro card, que nao e o item sob pressao.
           if (segurandoAqui) {
-            const float p = anim_clamp(segurarDesde / (float)(NV_HOLD_MS - NV_HOLD_TOQUE_MS), 0.0f, 1.0f);
+            const float p = anim_clamp(segurarDesde / (float)(NV_HOLD_MS - NV_HOME_CONTORNO_MS), 0.0f, 1.0f);
             GfxRect borda = { px - NV_ANEL_FOCO, py - NV_ANEL_FOCO,
                               w + NV_ANEL_FOCO * 2, h + NV_ANEL_FOCO * 2 };
             float rn = foco_anel_raio((GfxRect){ px, py, w, h }, raio);

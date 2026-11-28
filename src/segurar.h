@@ -29,6 +29,13 @@ void segurar_quadro(Uint32 agora);
 static inline int segurar_barra_visivel(Uint32 desdeKeydownMs) {
   return desdeKeydownMs >= NV_HOLD_TOQUE_MS;
 }
+// O CONTORNO DA HOME COMECA AOS 300 MS (dono, 28/11, opcao 3). Com 150 ms
+// um aperto normal do controle passava do limiar: o contorno piscava e a
+// soltura cancelava, e o clique "sumia" (APK 049a3ba). Antes de 300 ms nada
+// aparece e soltar e clique; de 300 a 700 ms o contorno corre e soltar
+// cancela; aos 700 ms (NV_HOLD_MS) a Folha abre. So a Home: Biblioteca e
+// lista continuam com NV_HOLD_TOQUE_MS.
+#define NV_HOME_CONTORNO_MS 300u
 int segurar_venceu(Uint32 agora, Uint32 desde, const char *tela);
 
 #endif
