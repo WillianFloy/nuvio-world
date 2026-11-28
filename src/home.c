@@ -430,6 +430,18 @@ static Uint32 okDesde = 0;
 static int okPressionando = 0;
 static int okLongDisparado = 0;
 static int okConsumirSoltura = 0;
+// UMA ACAO POR INTERACAO COM O OK (TCL, 28/11):
+// - okContornoVisto: o contorno do segurar chegou a ser desenhado neste
+//   aperto. Soltar depois disso (antes de 700 ms) CANCELA: nem detalhes, nem
+//   menu. A decisao segue o que a pessoa viu, nao uma conta de milissegundos
+//   que pode divergir do quadro em um ou dois ms.
+// - okBloqueioAte: depois de um clique que pediu uma acao, um novo KEYDOWN do
+//   OK dentro de NV_OK_DEBOUNCE_MS e ignorado (duplo clique, evento repetido).
+//   O segundo KEYDOWN armava o segurar e o KEYUP dele ia para a pagina que
+//   abria: a Home ficava "segurando" e abria a Folha por cima dos detalhes.
+#define NV_OK_DEBOUNCE_MS 250u
+static int okContornoVisto = 0;
+static Uint32 okBloqueioAte = 0;
 static float okHold = 0.0f;
 // O progresso do contorno do segurar OK desenhado neste quadro (-1 = nao
 // desenhou), para os testes (home_segurar_contorno).
@@ -2720,7 +2732,12 @@ static void home_evento_(const SDL_Event *e) {
   { SDL_Keycode kk = e->key.keysym.sym;
     int ehOk = (kk == SDLK_RETURN || kk == SDLK_KP_ENTER || kk == SDLK_SPACE);
     if (e->type == SDL_KEYDOWN && ehOk) {
+      // Repeticao da tecla ou OK logo depois de um clique com acao pendente:
+      // nao arma um novo aperto.
+      if (e->key.repeat && !okPressionando) return;
+      if (pedidoAbrir || (okBloqueioAte && (Sint32)(SDL_GetTicks() - okBloqueioAte) < 0)) return;
       if (!okPressionando) {
+        okContornoVisto = 0;
         okPressionando = 1;
         okLongDisparado = 0;
         okConsumirSoltura = 0;
@@ -2748,6 +2765,15 @@ static void home_evento_(const SDL_Event *e) {
         return;
       }
       Uint32 dur = ponteiro_ok_longo() ? NV_HOLD_MS : (okDesde ? SDL_GetTicks() - okDesde : 0);
+      // SOLTOU DEPOIS QUE O PROGRESSO COMECOU (e antes de 700 ms): cancela.
+      // Nos cartazes vale o contorno desenhado; onde nao ha contorno (o
+      // destaque), o mesmo limiar de quando ele apareceria (150 ms).
+      if (dur < NV_HOLD_MS && (okContornoVisto || segurar_barra_visivel(dur))) {
+        okDesde = 0; okPressionando = 0; okLongDisparado = 0; okHold = 0.0f; okContornoVisto = 0;
+        return;
+      }
+      // Clique: a acao sai uma vez so; outro OK colado nele nao arma o segurar.
+      if (dur < NV_HOLD_MS) okBloqueioAte = SDL_GetTicks() + NV_OK_DEBOUNCE_MS;
       // O DESTAQUE RESPONDE AO OK ANTES DAS FILEIRAS. Toque curto abre a pagina
       // do titulo; segurar abre o menu do cartaz, como em qualquer card.
       if (focoHero) {
@@ -9368,6 +9394,7 @@ static void home_desenhar_(Uint32 agora) {
                               w + NV_ANEL_FOCO * 2, h + NV_ANEL_FOCO * 2 };
             float rn = foco_anel_raio((GfxRect){ px, py, w, h }, raio);
             segurar_contorno_p = p;
+            okContornoVisto = 1;
             gfx_arco_contorno(borda, rn, NV_ANEL_FOCO, 0.0f,
                               gfx_contorno_angulo(borda.w - NV_ANEL_FOCO, borda.h - NV_ANEL_FOCO,
                                                   rn * borda.h - NV_ANEL_FOCO * 0.5f, p),
@@ -9696,7 +9723,14 @@ const char *home_arte(int i) { return (nBd && i >= 0 && i < nBd) ? bd[i] : NULL;
 
 // Consome o pedido de abrir: quem le, zera. Assim o OK vale uma vez so, mesmo
 // que o quadro demore.
-int home_pediu_abrir(void) { int v = pedidoAbrir; pedidoAbrir = 0; return v; }
+// Ao entregar o pedido de abrir, a Home deixa de ser dona do OK: um aperto
+// armado agora (o 2o clique) teria o KEYUP entregue a outra tela e ficaria
+// preso, disparando a Folha por cima dos detalhes.
+int home_pediu_abrir(void) {
+  int v = pedidoAbrir; pedidoAbrir = 0;
+  if (v) { okDesde = 0; okPressionando = okLongDisparado = okConsumirSoltura = okContornoVisto = 0; okHold = 0.0f; }
+  return v;
+}
 // "Ver detalhes" do menu do cartao de retomada (#350): OK ali toca, e a pagina
 // do titulo ficava sem porta. O foco nao mudou, entao e o mesmo pedido que o OK
 // faria com "OK no card = abre a pagina": app.c o atende por abrirTitulo.

@@ -125,6 +125,18 @@ static float luz(const unsigned char *a, int x, int y) {
   const unsigned char *q = a + ((long)(janH - 1 - y) * janW + x) * 4;
   return (q[0] + q[1] + q[2]) / 3.0f;
 }
+// O OK em tempo REAL (a Home mede o KEYUP com SDL_GetTicks): quadros ate
+// `ms` reais passarem, com o relogio do teste preso ao real.
+static void okEvento(int tipo, int repetido) {
+  SDL_Event e; memset(&e, 0, sizeof e);
+  e.type = (Uint32)tipo; e.key.keysym.sym = SDLK_RETURN; e.key.repeat = (Uint8)repetido;
+  home_evento(&e);
+}
+static void quadro(const char *png);
+static void quadrosReais(Uint32 ms) {
+  Uint32 ini = SDL_GetTicks();
+  do { relogio = SDL_GetTicks() - passoMs; quadro(NULL); SDL_Delay(4); } while (SDL_GetTicks() - ini < ms);
+}
 static Uint32 relogioFalso(void) { return relogio; }
 static void atrasHome(void *ctx) { (void)ctx; home_desenhar(relogio); menu_desenhar(relogio); }
 // O CUSTO DA PINTURA NA GPU (TCL, 26/11: 45-60 ms, que caem no quadro
@@ -377,6 +389,62 @@ int main(int argc, char **argv) {
         for (k = 0; k < 20; k++) quadro(NULL); }
       if (!home_item_focado(&hi)) { printf("FALHOU: sem cartaz depois do segurar\n"); return 1; }
       // NV_SO_SEGURAR: so esta parte (a passada sem vidro, como a TCL).
+      // UMA ACAO POR INTERACAO (TCL, 28/11). Cada caso parte do OK solto, sem
+      // pedido pendente (home_pediu_abrir faz o papel do app).
+      { int abriu, menu, viu;
+        quadrosReais(400); (void)home_pediu_abrir();
+        // 1. Soltar com o contorno ja na tela (400 ms): cancela.
+        okEvento(SDL_KEYDOWN, 0); viu = 0;
+        { Uint32 ini = SDL_GetTicks();
+          do { quadrosReais(16); if (home_segurar_contorno() >= 0.0f) viu = 1; } while (SDL_GetTicks() - ini < 400); }
+        okEvento(SDL_KEYUP, 0); quadrosReais(900);
+        abriu = home_pediu_abrir(); menu = ctx_aberto();
+        OKC(viu && !abriu && !menu, "OK solto aos 400 ms, com o contorno na tela: cancela (contorno visto %d, detalhes %d, menu %d)", viu, abriu, menu);
+        // 2. Clique rapido: abre os detalhes, uma vez.
+        quadrosReais(400);
+        okEvento(SDL_KEYDOWN, 0); quadrosReais(60); okEvento(SDL_KEYUP, 0); quadrosReais(50);
+        abriu = home_pediu_abrir(); quadrosReais(900); menu = ctx_aberto();
+        OKC(abriu && !menu, "clique rapido (60 ms): abre os detalhes e nada mais (detalhes %d, menu %d)", abriu, menu);
+        // 3. Duplo clique, com o 2o KEYUP perdido (vai para a pagina que abriu):
+        //    a) o 2o OK chega com o pedido ainda pendente, ja fora do debounce
+        //       (o app demorou a levar o pedido: so a guarda do pendente segura);
+        quadrosReais(400);
+        okEvento(SDL_KEYDOWN, 0); quadrosReais(60); okEvento(SDL_KEYUP, 0);
+        quadrosReais(320); okEvento(SDL_KEYDOWN, 0);
+        abriu = home_pediu_abrir(); quadrosReais(1000); menu = ctx_aberto();
+        OKC(abriu && !menu, "duplo clique (2o OK 320 ms depois, pedido ainda pendente, KEYUP perdido): so os detalhes (detalhes %d, menu %d)", abriu, menu);
+        if (menu) { SDL_Event x; memset(&x, 0, sizeof x); x.type = SDL_KEYDOWN; x.key.keysym.sym = SDLK_ESCAPE; ctx_evento(&x); quadrosReais(500); }
+        //    b) o app ja levou o pedido quando o 2o OK chega (dentro do debounce);
+        quadrosReais(400);
+        okEvento(SDL_KEYDOWN, 0); quadrosReais(60); okEvento(SDL_KEYUP, 0);
+        abriu = home_pediu_abrir(); quadrosReais(80); okEvento(SDL_KEYDOWN, 0);
+        quadrosReais(1000); menu = ctx_aberto();
+        OKC(abriu && !menu, "duplo clique (2o OK 80 ms depois, pedido ja entregue): so os detalhes (detalhes %d, menu %d)", abriu, menu);
+        if (menu) { SDL_Event x; memset(&x, 0, sizeof x); x.type = SDL_KEYDOWN; x.key.keysym.sym = SDLK_ESCAPE; ctx_evento(&x); quadrosReais(500); }
+        okEvento(SDL_KEYUP, 0);
+        // 4. Repeticao da tecla sem aperto armado nao arma.
+        quadrosReais(400);
+        okEvento(SDL_KEYDOWN, 1); quadrosReais(900); menu = ctx_aberto();
+        OKC(!menu && home_segurar_contorno() < 0.0f, "KEYDOWN repetido sem aperto: nada (menu %d)", menu);
+        // 5. Segurar de verdade continua abrindo a Folha nos 700 ms.
+        quadrosReais(400);
+        okEvento(SDL_KEYDOWN, 0);
+        // A Folha abre no PRIMEIRO quadro que comeca depois dos 700 ms: nenhum
+        // quadro antes disso dispara. (Um quadro de GL em software pode durar
+        // dezenas de ms; a regra e o cruzamento, nao um intervalo fixo.)
+        { Uint32 ini = SDL_GetTicks(), ultNao = 0, dispara = 0;
+          while (!ctx_aberto() && SDL_GetTicks() - ini < 3000) {
+            Uint32 c = SDL_GetTicks() - ini;
+            quadrosReais(8);
+            if (ctx_aberto()) dispara = c; else ultNao = c;
+          }
+          OKC(ctx_aberto() && ultNao < 700 + 5 && dispara + 20 >= 700,
+              "segurar 700 ms continua abrindo a Folha (ultimo quadro sem abrir %u ms, abriu no de %u ms)", ultNao, dispara); }
+        okEvento(SDL_KEYUP, 0); abriu = home_pediu_abrir();
+        OKC(!abriu, "e a soltura depois da Folha nao abre os detalhes (%d)", abriu);
+        { SDL_Event x; memset(&x, 0, sizeof x); x.type = SDL_KEYDOWN; x.key.keysym.sym = SDLK_ESCAPE; ctx_evento(&x); }
+        quadrosReais(600);
+      }
       if (getenv("NV_SO_SEGURAR")) { printf("r8_menu_segurar: %d falhas\n", falhas); return falhas ? 1 : 0; }
     }
     // A PINTURA DA COPIA CUSTA NA GPU (TCL: 45-60 ms no quadro seguinte):
