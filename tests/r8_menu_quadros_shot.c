@@ -138,6 +138,18 @@ static void quadrosReais(Uint32 ms) {
   Uint32 ini = SDL_GetTicks();
   do { relogio = SDL_GetTicks() - passoMs; quadro(NULL); SDL_Delay(4); } while (SDL_GetTicks() - ini < ms);
 }
+// Antes de um aperto medido em tempo real: a Home parada (molas, troca do
+// destaque, expansao do cartaz) e o quadro barato. Com GL em software um
+// quadro em movimento chega a 600 ms, e o aperto de 60 ms viraria 600.
+static void esperaParada(void) {
+  Uint32 ini = SDL_GetTicks();
+  while (SDL_GetTicks() - ini < 30000u) {
+    Uint32 q0 = SDL_GetTicks(), c;
+    relogio = SDL_GetTicks() - passoMs; quadro(NULL); c = SDL_GetTicks() - q0;
+    if (home_assentada() && c < 20u && SDL_GetTicks() - ini >= 300u) break;
+    SDL_Delay(8);
+  }
+}
 static Uint32 relogioFalso(void) { return relogio; }
 static void atrasHome(void *ctx) { (void)ctx; home_desenhar(relogio); menu_desenhar(relogio); }
 // O CUSTO DA PINTURA NA GPU (TCL, 26/11: 45-60 ms, que caem no quadro
@@ -231,8 +243,9 @@ int main(int argc, char **argv) {
   snprintf(cam, sizeof cam, "%s/ajustes.txt", dir);
   if (!(a = fopen(cam, "w"))) return 1;
   // A TCL do dono: Home Moderna, menu do topo, relogio ligado, Montserrat.
-  fprintf(a, "idioma 0\nhomeLayoutLocal 1\nmodernSidebar 1\nmenuTopoLocal %d\nselected_theme 9\n",
-          getenv("NV_SEM_TOPO") ? 0 : 1);
+  // NV_LAYOUT=0 (Moderna) ou 1 (Padrao, o de sempre deste teste).
+  fprintf(a, "idioma 0\nhomeLayoutLocal %d\nmodernSidebar 1\nmenuTopoLocal %d\nselected_theme 9\n",
+          getenv("NV_LAYOUT") ? atoi(getenv("NV_LAYOUT")) : 1, getenv("NV_SEM_TOPO") ? 0 : 1);
   if (getenv("NV_POSTER")) fprintf(a, "modernLandscapePostersEnabled 1\n");
   // As pranchas sao desenhadas a 100 %: o comparador usa o mesmo tamanho.
   fprintf(a, "tamanhoUiLocal 0\n");
@@ -282,6 +295,105 @@ int main(int argc, char **argv) {
     if (!fil_definir_tipo("pop_movie", atoi(getenv("NV_TIPO")))) { printf("FALHOU: estilo NV_TIPO nao aplicado\n"); return 1; }
     for (k = 0; k < 90; k++) quadro(NULL);
   }
+#define OKC(c, ...) do { if (!(c)) { printf("FALHOU: "); printf(__VA_ARGS__); printf("\n"); falhas++; } \
+                         else { printf("ok  "); printf(__VA_ARGS__); printf("\n"); } } while (0)
+  // NV_OK_ALVOS: o OK em cada alvo da Home (TCL, 28/11: "pressiono OK uma
+  // vez e a acao nao acontece", no destaque, nos cartazes e no Continuar). A
+  // regra (dono, 28/11, opcao 3): antes de 300 ms, clique; de 300 a 700 ms o
+  // contorno corre e soltar cancela; aos 700 ms, a Folha. No destaque nao ha
+  // contorno: soltar antes de 700 ms e sempre clique.
+  // Tempo real (a Home mede o OK com SDL_GetTicks): cada aperto e repetido ate
+  // a duracao real cair perto da pedida (a CI tem quadros de segundos).
+  if (getenv("NV_OK_ALVOS")) {
+    int falhas = 0;
+    static const char *ALVO[] = { "destaque", "cartaz", "Continuar" };
+    SDL_Event e; memset(&e, 0, sizeof e);
+    printf("layout %s\n", ajustes_home_layout() == HOME_LAYOUT_MODERNA ? "Moderna" : "Padrao");
+    for (int al = getenv("NV_OK_DE") ? atoi(getenv("NV_OK_DE")) : 0; al < 3; al++) {
+      // Populares: itens 6..19 do catalogo; Continuar assistindo: 0..5.
+      // Anda para baixo (e, se passar, para cima) ate o foco cair na fileira.
+      for (int q = 0; al > 0 && q < 8; q++) {
+        // NUM CARTAO, e nao no destaque: o destaque gira e o titulo dele pode
+        // ser um destes mesmos itens (o retangulo do destaque e a arte larga).
+        HomeItem f; int tem = home_item_focado(&f) && f.rect.w < 800.0f && f.rect.h < 800.0f;
+        if (tem && ((al == 1 && f.indice >= 6) || (al == 2 && f.indice >= 0 && f.indice < 6))) break;
+        e.type = SDL_KEYDOWN; e.key.keysym.sym = (al == 2 && tem && q >= 4) ? SDLK_UP : SDLK_DOWN;
+        home_evento(&e); e.type = SDL_KEYUP; home_evento(&e);
+        quadrosReais(700);
+      }
+      // As artes chegam em tempo real (com GL em software, cada envio pesa no
+      // quadro): espera 600 ms sem textura nova (teto 60 s) antes de medir.
+      { unsigned long u0 = tex_upl_total; Uint32 quieto = SDL_GetTicks(), ini = quieto;
+        while (SDL_GetTicks() - quieto < 600u && SDL_GetTicks() - ini < 60000u) {
+          relogio = SDL_GetTicks() - passoMs; quadro(NULL); SDL_Delay(8);
+          if (tex_upl_total != u0) { u0 = tex_upl_total; quieto = SDL_GetTicks(); }
+        }
+        printf("artes assentadas em %u ms\n", SDL_GetTicks() - ini); }
+      HomeItem h; int temCartaz = home_item_focado(&h);
+      const int retomada = al == 2 && home_foco_retomada();
+      if (al > 0 && !(temCartaz && h.rect.w < 800.0f && h.rect.h < 800.0f)) {
+        OKC(0, "%s: o foco nao chegou a um cartao", ALVO[al]); continue; }
+      printf("alvo %s: %s (item %d, %.0fx%.0f)%s\n", ALVO[al], temCartaz && h.titulo ? h.titulo : "?", temCartaz ? h.indice : -1,
+             temCartaz ? h.rect.w : 0.0f, temCartaz ? h.rect.h : 0.0f, retomada ? " (OK toca)" : "");
+      static const Uint32 DUR[] = { 60, 180, 280, 450, 650 };
+      for (unsigned d = 0; d < sizeof DUR / sizeof *DUR; d++) {
+        const int clique = al == 0 || DUR[d] < NV_HOME_CONTORNO_MS;
+        int ab = 0, to = 0, me = 0, viu = 0, tent; Uint32 real = 0;
+        for (tent = 0; tent < 5; tent++) {
+          esperaParada(); (void)home_pediu_abrir(); (void)home_pediu_tocar();
+          // UM QUADRO DE PROVA no instante pedido (clique: 10 ms antes da
+          // soltura; cancelar: o proprio instante), e a soltura no tempo real
+          // pedido. Com GL em software o quadro custa ate 1,4 s; a regra da
+          // Home segue o que foi DESENHADO (okContornoVisto) e o KEYUP mede o
+          // tempo real, entao vale o que se confere aqui.
+          Uint32 t0 = SDL_GetTicks(); viu = 0;
+          okEvento(SDL_KEYDOWN, 0);
+          relogio = t0 + (clique ? DUR[d] - 10u : DUR[d]) - passoMs; quadro(NULL);
+          if (home_segurar_contorno() >= 0.0f) viu = 1;
+          while (SDL_GetTicks() - t0 < DUR[d]) SDL_Delay(1);
+          real = SDL_GetTicks() - t0;
+          okEvento(SDL_KEYUP, 0);
+          ab = home_pediu_abrir(); to = home_pediu_tocar(); quadrosReais(900); me = ctx_aberto();
+          if (me) { SDL_Event x; memset(&x, 0, sizeof x); x.type = SDL_KEYDOWN; x.key.keysym.sym = SDLK_ESCAPE; ctx_evento(&x); quadrosReais(500); }
+          if (real < NV_HOLD_MS) break;
+        }
+        if (real >= NV_HOLD_MS) { OKC(0, "%s: aperto de %u ms sem tempo controlado (real %u ms)", ALVO[al], DUR[d], real); continue; }
+        if (clique)
+          OKC((ab || to) && !(ab && to) && !me && !viu && (al != 2 || !retomada || to),
+              "%s: OK de %u ms (real %u) faz o clique, uma vez, sem contorno nem Folha (detalhes %d, tocar %d, contorno %d, Folha %d)",
+              ALVO[al], DUR[d], real, ab, to, viu, me);
+        else
+          OKC(!ab && !to && !me && viu,
+              "%s: soltar aos %u ms (real %u), com o contorno na tela, cancela (detalhes %d, tocar %d, contorno %d, Folha %d)",
+              ALVO[al], DUR[d], real, ab, to, viu, me);
+      }
+      // Duplo clique rapido: uma acao so, sem Folha.
+      { int ab, to, me;
+        quadrosReais(450); (void)home_pediu_abrir(); (void)home_pediu_tocar();
+        okEvento(SDL_KEYDOWN, 0); quadrosReais(60); okEvento(SDL_KEYUP, 0);
+        ab = home_pediu_abrir(); to = home_pediu_tocar(); SDL_Delay(80); okEvento(SDL_KEYDOWN, 0);
+        quadrosReais(1000); me = ctx_aberto();
+        if (me) { SDL_Event x; memset(&x, 0, sizeof x); x.type = SDL_KEYDOWN; x.key.keysym.sym = SDLK_ESCAPE; ctx_evento(&x); quadrosReais(500); }
+        okEvento(SDL_KEYUP, 0); ab += home_pediu_abrir(); to += home_pediu_tocar();
+        OKC(ab + to == 1 && !me, "%s: duplo clique faz uma acao so (detalhes %d, tocar %d, Folha %d)", ALVO[al], ab, to, me); }
+      // Segurar: a Folha, nao antes dos 700 ms; a soltura nao faz o clique.
+      { Uint32 ini, dispara = 0; int ab, to;
+        quadrosReais(450); (void)home_pediu_abrir(); (void)home_pediu_tocar();
+        okEvento(SDL_KEYDOWN, 0); ini = SDL_GetTicks();
+        while (!ctx_aberto() && SDL_GetTicks() - ini < 30000) {
+          Uint32 c = SDL_GetTicks() - ini;
+          quadrosReais(8);
+          if (ctx_aberto()) dispara = c;
+        }
+        OKC(ctx_aberto() && dispara + 20 >= NV_HOLD_MS, "%s: segurar abre a Folha, e nao antes dos 700 ms (quadro de %u ms)", ALVO[al], dispara);
+        okEvento(SDL_KEYUP, 0); ab = home_pediu_abrir(); to = home_pediu_tocar();
+        OKC(!ab && !to, "%s: a soltura depois da Folha nao faz o clique (detalhes %d, tocar %d)", ALVO[al], ab, to);
+        { SDL_Event x; memset(&x, 0, sizeof x); x.type = SDL_KEYDOWN; x.key.keysym.sym = SDLK_ESCAPE; ctx_evento(&x); }
+        quadrosReais(700); }
+    }
+    printf("r8_menu_ok_alvos: %d falhas\n", falhas);
+    return falhas ? 1 : 0;
+  }
   // MENU: o foco desce para a primeira fileira e vai ao terceiro cartaz.
   if (!strcmp(peca, "MC") || !strcmp(peca, "COMP")) {
     SDL_Event e;
@@ -309,8 +421,6 @@ int main(int argc, char **argv) {
     HomeItem hi;
     CtxR8Geo g; float esc, ox, oy, veu, antA = 0; unsigned ver;
     SDL_Event e;
-#define OKC(c, ...) do { if (!(c)) { printf("FALHOU: "); printf(__VA_ARGS__); printf("\n"); falhas++; } \
-                         else { printf("ok  "); printf(__VA_ARGS__); printf("\n"); } } while (0)
     if (!home_item_focado(&hi)) { printf("FALHOU: sem cartaz\n"); return 1; }
     // SEGURAR OK, OPCAO A (dono, 27/11): o anel de foco vira o progresso, de
     // 300 ms (NV_HOME_CONTORNO_MS; antes disso e o clique) a 700 ms (abre o menu). A Home marca o
@@ -425,7 +535,9 @@ int main(int argc, char **argv) {
         //    b) o app ja levou o pedido quando o 2o OK chega (dentro do debounce);
         quadrosReais(400);
         okEvento(SDL_KEYDOWN, 0); quadrosReais(60); okEvento(SDL_KEYUP, 0);
-        abriu = home_pediu_abrir(); quadrosReais(80); okEvento(SDL_KEYDOWN, 0);
+        // Os 80 ms sem desenhar: com GL em software um quadro passa de 1 s, e o
+        // 2o OK cairia fora do debounce (o caso deixaria de ser este).
+        abriu = home_pediu_abrir(); SDL_Delay(80); okEvento(SDL_KEYDOWN, 0);
         quadrosReais(1000); menu = ctx_aberto();
         OKC(abriu && !menu, "duplo clique (2o OK 80 ms depois, pedido ja entregue): so os detalhes (detalhes %d, menu %d)", abriu, menu);
         if (menu) { SDL_Event x; memset(&x, 0, sizeof x); x.type = SDL_KEYDOWN; x.key.keysym.sym = SDLK_ESCAPE; ctx_evento(&x); quadrosReais(500); }
@@ -448,7 +560,7 @@ int main(int argc, char **argv) {
             if (ctx_aberto()) dispara = c;
           }
           OKC(ctx_aberto() && dispara + 20 >= 700,
-              "segurar continua abrindo a Folha, e nao antes dos 700 ms (abriu no quadro que comecou em %u ms)", dispara); }
+              "segurar continua abrindo a Folha, e nao antes dos 700 ms (abriu no quadro que comecou em %u ms; aberta %d apos %u ms)", dispara, ctx_aberto(), SDL_GetTicks() - ini); }
         okEvento(SDL_KEYUP, 0); abriu = home_pediu_abrir();
         OKC(!abriu, "e a soltura depois da Folha nao abre os detalhes (%d)", abriu);
         { SDL_Event x; memset(&x, 0, sizeof x); x.type = SDL_KEYDOWN; x.key.keysym.sym = SDLK_ESCAPE; ctx_evento(&x); }

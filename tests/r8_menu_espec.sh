@@ -40,6 +40,14 @@ for t in "" 16; do
   if ! env ${t:+NV_TIPO=$t} NUVIO_DADOS="$work/seg$t" NV_POSTER=1 NV_SEM_VIDRO_TV=1 NV_SO_SEGURAR=1 "$work/shot" COMP "$work" 0 > "$work/seg$t.log" 2>&1; then rc=1; fi
   grep -E "segurar|FALHOU" "$work/seg$t.log" || { echo "SEG$t: sem resultado"; rc=1; }
 done
+# OK em cada alvo da Home (destaque, cartaz, Continuar), nas Homes Moderna (0)
+# e Padrao (1): clique antes de 300 ms, cancelar de 300 a 700 ms com o
+# contorno, duplo clique e segurar (TCL, 28/11).
+for l in 0 1; do
+  mkdir -p "$work/ok$l"
+  if ! NV_LAYOUT=$l NUVIO_DADOS="$work/ok$l" NV_POSTER=1 NV_SEM_VIDRO_TV=1 NV_OK_ALVOS=1 "$work/shot" COMP "$work" 0 > "$work/ok$l.log" 2>&1; then rc=1; fi
+  grep -E "^layout|^ok|FALHOU|ok_alvos" "$work/ok$l.log" || { echo "OK$l: sem resultado"; rc=1; }
+done
 # Reduzir animacoes, nos dois casos.
 for d in "" 1; do
   mkdir -p "$work/red$d"
