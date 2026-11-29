@@ -103,6 +103,13 @@ int  spot_visivel(void);
 float spot_progresso(void);   // 0..1 curvo da entrada: o menu do topo e o relogio saem junto
 // Entrada assentada: o fundo de tras pode ser congelado (ver app.c).
 int  spot_cheio(void);
+// VERSAO 7 (Busca A, busca_a.inc): na TV a Home de tras vai a escala `esc`
+// (0,975) em torno de (960, 486) sob veu preto `veu` (0,8); spot_fundo_ativo
+// diz quando a copia parada deve ser usada (abrindo, aberta e fechando), e
+// spot_a se o desenho e o da versao 7 (a copia sai sem veu).
+void spot_fundo(float *esc, float *veu);
+int  spot_fundo_ativo(void);
+int  spot_a(void);
 void spot_evento(const SDL_Event *e);
 void spot_atualizar(float dt, Uint32 agora);
 // `veuPronto` = 1 quando o veu ja foi pintado na copia congelada do fundo.

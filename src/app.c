@@ -7209,6 +7209,15 @@ static void desenharTelas(Uint32 agora) {
 // faixas): a pilula ficaria boiando sobre o veu de outra coisa. Os AVISOS da
 // ilha nao passam por aqui — eles aparecem em qualquer tela fora do player.
 static int spotVeuPronto;   // o veu do Spotlight ja esta na copia congelada
+// A copia parada atras da Busca. Na Busca A (versao 7): recuada a 0,975 em
+// torno de (50 %, 45 %) e com o escuro de 80 % por cima da tela inteira.
+static void spotCopia(void) {
+  float esc = 1.0f, veu = 0.0f;
+  if (!spot_a()) { gfx_snap_desenhar(); return; }
+  spot_fundo(&esc, &veu);
+  gfx_snap_desenhar_xf(esc, 960.0f, 486.0f, 0.0f, 0.0f, 0.0f);
+  spot_veu();
+}
 static int relogioCamadaAberta(void) {
   return sintro_aberto() || novidades_aberto() || novidades11_aberto() || novidades12_aberto() ||
       novidades13_aberto() || novidades131_aberto() || novidades132_aberto() ||
@@ -7366,7 +7375,9 @@ void app_desenhar(Uint32 agora) {
     }
 #endif
     static const Uint32 REFAZ[] = { 400, 1500, 4000 };
-    int parar = !registro_aberto() && spot_cheio() && gfx_snap_ok() &&
+    // Versao 7 (Busca A): a copia vale da abertura ao fim do fechamento, para a
+    // Home recuar a 0,975 e voltar (spot_fundo).
+    int parar = !registro_aberto() && (spot_cheio() || spot_fundo_ativo()) && gfx_snap_ok() &&
                 !player_mini_ativo() && !player_aberto() && !spainel_visivel();
     // A decisao (copiar / repintar / direto) e pura e fica em fundoparado.h:
     // republicacao do catalogo, arte faltando e copia preta recomecam ou
@@ -7378,7 +7389,7 @@ void app_desenhar(Uint32 agora) {
       // de mais de 1,5 s, lia a ausencia como volta de outra tela e recomecava
       // a cascata de entrada, com as fileiras em opacidade 0 na copia.
       home_fileiras_vistas(SDL_GetTicks());
-      gfx_snap_desenhar(); spotVeuPronto = 1;
+      spotCopia(); spotVeuPronto = 1;
     } else if (acao == FP_PINTAR) {
       unsigned faltas0 = tex_n_falta;
       int mx = 0, preta;
@@ -7387,7 +7398,7 @@ void app_desenhar(Uint32 agora) {
       glClearColor(NV_COR_FUNDO_R, NV_COR_FUNDO_G, NV_COR_FUNDO_B, 1.0f);
       glClear(GL_COLOR_BUFFER_BIT);
       desenharTelas(agora);
-      spot_veu();
+      if (!spot_a()) spot_veu();   // na Busca A o veu vai por cima da copia recuada
       gfx_sem_recorte();
       preta = gfx_snap_vazio(&mx);
       gfx_snap_terminar();
@@ -7397,7 +7408,7 @@ void app_desenhar(Uint32 agora) {
         fflush(stdout);
         desenharTelas(agora);
       } else {
-        gfx_snap_desenhar();
+        spotCopia();
         spotVeuPronto = 1;
       }
     } else if (registro_aberto()) {

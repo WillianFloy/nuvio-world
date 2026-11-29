@@ -156,6 +156,23 @@ static void assentar(void) {
 static const char *topoId(void) { return cat_item(lin[1].ref)->imdb; }
 static void focoImediato(int tipo, const char *msg) {
   int ultimo = nLin - 1;
+  // VERSAO 7 (Busca A) na TV: a coluna da direita rola no mesmo quadro em
+  // que desenha; o foco que desce tem de aparecer inteiro na janela dela.
+  if (baAtivo()) {
+    int de;
+    SDL_Event e = {0};
+    painel = P_LISTA; baLayout(); baColRola = 0.0f;
+    focoL = primeiraFocavel(); de = focoL;
+    e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_DOWN;
+    { int k; for (k = 0; k < 6; k++) spot_evento(&e); }
+    spot_atualizar(1.0f / 60, 200);
+    baColuna(BA_X, BA_CORPO_Y, BA_CORPO_H, 1.0f);
+    { GfxRect r = baRet[focoL];
+      float h = BA_CORPO_H - 64.0f;
+      check(focoL != de && r.y - baColRola >= -0.1f && r.y + r.h - baColRola <= h + 0.1f, msg); }
+    (void)tipo;
+    return;
+  }
   Linha antes = lin[ultimo];
   // A ilha colada no topo (23/11) ganhou ~100 px de janela e uma lista de 6
   // linhas passou a caber inteira, sem nada a rolar. O comportamento sob teste
@@ -473,7 +490,10 @@ int main(void) {
       if (i == 36) em600 = pr;   // ~600 ms
     }
     check(crescente, "entrada nunca recua");
-    check(em200 < 0.45f, "aos 200 ms a ilha ainda esta no comeco (entrada lenta)");
+    // Versao 7 (Busca A): a barra do topo e o relogio saem em 160 ms (a
+    // pilula desce em 360 e cresce aos 220); a entrada de 560 ms era da ilha.
+    if (baAtivo()) check(em200 > 0.99f, "aos 200 ms a barra do topo ja saiu (versao 7: 160 ms)");
+    else check(em200 < 0.45f, "aos 200 ms a ilha ainda esta no comeco (entrada lenta)");
     check(em600 > 0.97f, "aos ~600 ms a ilha ja assentou");
     check(spot_progresso() >= 0.999f, "entrada completa"); }
   // ILHA DE BUSCA COLADA NO TOPO (dono, 23/11): a barra nasce em y = 0 (reta em

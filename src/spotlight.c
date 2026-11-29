@@ -61,6 +61,7 @@
 #include "celbotao.h"
 #define NV_ESCALA_TELA   // o arquivo inteiro mede pela tela virtual (escala.h)
 #include "escala.h"
+#include "v7.h"
 // ESCALA COM PISO (dono, 03/10): o Spotlight inteiro nasce a 130% e acompanha o
 // Tamanho da interface acima disso. A tela virtual do arquivo e a do fator
 // efetivo, e e so o desenho publico que liga a escala (ESCALA_MIN_INI/FIM).
@@ -188,7 +189,7 @@ static char  retornoAjustesConsulta[SP_MAX_TXT];
 static char  retornoAjustesChave[96];
 static float entrada;              // 0..1 (mola)
 // Onde esta o foco. O teclado do app so existe com kbAberto.
-enum { P_CAMPO = 0, P_MIC, P_TECLADO, P_LISTA, P_CEL };
+enum { P_CAMPO = 0, P_MIC, P_TECLADO, P_LISTA, P_CEL, P_LIMPAR };   // P_LIMPAR: o × do campo (versao 7)
 static int   painel;
 static int   kbAberto;
 static float kbAnim;               // 0..1, o teclado do app entrando
@@ -217,6 +218,7 @@ static int   temPedido;
 static int   okPress, okLongo;
 static Uint32 okDesde;
 static float nivelVoz;             // nivel do som suavizado (st_nivel)
+#include "busca_a_estado.inc"
 #ifdef NV_TOUCH_UI
 static int toqueSpotRolar(const PonteiroRolagem *e) {
   if (e->fase == PONT_ROL_INICIO) {
@@ -284,12 +286,17 @@ static void kbMontar(void) {
   kbNCmd = 0;
   kbCmd[kbNCmd++] = K_ESPACO;
   kbCmd[kbNCmd++] = K_APAGAR;
+  // Versao 7 (Busca A): na TV o teclado tem so Espaco e Apagar, um embaixo do
+  // outro; Limpar e o × do campo, Falar e o botao do campo, e o teclado do
+  // sistema abre com OK no campo.
+  if (!spTelefone()) return;
   kbCmd[kbNCmd++] = K_LIMPAR;
   if (ditadoDisponivel()) kbCmd[kbNCmd++] = K_FALAR;
   if (imeDisponivel()) kbCmd[kbNCmd++] = K_TECLADO;
 }
 
 static int kbColunas(int f) {
+  if (f >= kbFil && !spTelefone()) return 1;   // versao 7: uma tecla larga por fileira
   if (f < kbFil) {
     int resto = kbN - f * SP_KB_COLS;
     return resto > SP_KB_COLS ? SP_KB_COLS : resto;
@@ -297,8 +304,10 @@ static int kbColunas(int f) {
   return kbNCmd;
 }
 
+static GfxRect baTecla(int f, int c);
 static GfxRect teclaRect(int f, int c) {
   GfxRect r;
+  if (!spTelefone()) return baTecla(f, c);
   r.y = SP_KB_Y + f * SP_KB_PASSO;
 #ifdef NV_TOUCH_UI
   if (spTelefone()) r.y -= kbRol;
@@ -1065,6 +1074,10 @@ static void spotAbrirBase(int voz, int tecladoAuto) {
   if (!modoAjustes) guia_preparar_busca();
   aberto = 1;
   painel = P_CAMPO; kbF = 0; kbC = 0;
+  baAoAbrir();
+  // Versao 7: o foco nasce na primeira tecla. Onde o teclado da TV so abre com
+  // OK no campo (LG, Samsung), o campo continua sendo o primeiro foco.
+  if (!spTelefone() && !(imeDisponivel() && !st_abre_sozinho())) painel = P_TECLADO;
   kbAberto = 0; kbAnim = 0.0f; spBW = SP_BW_BASE;
   corpoH = corpoV = 0.0f; animMic = 0.0f; nivelVoz = 0.0f;
   nConsulta = 0; consulta[0] = 0; montada[0] = 0;
@@ -1147,6 +1160,7 @@ void spot_reabrir_ajustes(void) {
 
 void spot_fechar(void) {
   if (!aberto) return;
+  baAoFechar();
   aberto = 0;
   okPress = okLongo = 0;
   kbAberto = 0;
@@ -1157,7 +1171,8 @@ void spot_fechar(void) {
 int spot_aberto(void)  { return aberto; }
 // 0..1 curvo: quanto a ilha ja entrou. O menu do topo e o relogio saem na mesma medida.
 float spot_progresso(void) { return anim_suave(entrada); }
-int spot_visivel(void) { return aberto || entrada > 0.004f; }
+static int baVisivel(void);
+int spot_visivel(void) { return aberto || entrada > 0.004f || baVisivel(); }
 int spot_cheio(void)   { return aberto && entrada >= 0.999f; }
 const char *spot_consulta(void) { return consulta; }
 int spot_n_linhas(void) { return nLin; }
@@ -1235,6 +1250,14 @@ static void removerRecente(int i) {
   remontar();
 }
 
+// Versao 7: o primeiro botao do campo, onde o cima do teclado chega (Falar,
+// senao o celular, senao o ×, senao o proprio campo).
+static int baPrimeiroBotao(void) {
+  if (ditadoDisponivel()) return P_MIC;
+  if (celDisponivel()) return P_CEL;
+  if (nConsulta > 0) return P_LIMPAR;
+  return P_CAMPO;
+}
 static int primeiraFocavel(void) {
   int i;
   for (i = 0; i < nLin; i++) if (focavel(lin[i].tipo)) return i;
@@ -1264,7 +1287,7 @@ static void aplicarTecla(void) {
     int k = kbF * SP_KB_COLS + kbC;
     if (k < kbN) acrescentar(kbTeclas[k]);
   } else {
-    switch (kbCmd[kbC]) {
+    switch (kbCmd[spTelefone() ? kbC : kbF - kbFil]) {
       case K_ESPACO: if (nConsulta > 0 && consulta[nConsulta - 1] != ' ') acrescentar(" "); break;
       case K_APAGAR: apagar(); break;
       case K_LIMPAR: registrar(); nConsulta = 0; consulta[0] = 0; break;
@@ -1279,8 +1302,8 @@ static void aplicarTecla(void) {
 static void kbMover(int dx, int dy) {
   if (dy) {
     int nf = kbF + dy;
-    if (nf < 0) { painel = P_CAMPO; return; }   // cima da primeira fileira: o campo
-    if (nf > kbFil) return;
+    if (nf < 0) { painel = spTelefone() ? P_CAMPO : baPrimeiroBotao(); return; }   // cima da primeira fileira: o campo
+    if (nf > (spTelefone() ? kbFil : kbFil + kbNCmd - 1)) return;
     // Entre a grade e a fileira de comandos o x e o que conta: a coluna da
     // tecla mais perto do centro da tecla de onde se saiu.
     { GfxRect a = teclaRect(kbF, kbC);
@@ -1308,12 +1331,52 @@ static void focarLinha(int i, int b) {
 #endif
   if (i >= 0 && i < nLin && focavel(lin[i].tipo)) { painel = P_LISTA; focoL = i; }
 }
-static void focarCampo(int a, int b) { (void)b; painel = a == 2 ? P_CEL : a ? P_MIC : P_CAMPO; }
+static void focarCampo(int a, int b) { (void)b; painel = a == 3 ? P_LIMPAR : a == 2 ? P_CEL : a ? P_MIC : P_CAMPO; }
 
 // Baixo a partir da barra: o teclado do app (se aberto) ou a lista.
 static void descerDaBarra(void) {
   if (kbAberto) painel = P_TECLADO;
   else entrarLista();
+}
+
+// VERSAO 7 (Busca A): o campo e uma fileira (campo, ×, Falar, celular), o
+// teclado fica sempre a vista embaixo e a coluna da direita anda pela
+// geometria (cartazes e rostos em fileiras). Devolve 1 se tratou a tecla.
+static int baVizinho(int de, int dx, int dy);
+static void baLayout(void);
+static int baEvento(SDL_Keycode k, const SDL_Event *e) {
+  int fila[4], n = 0, i, pos = 0;
+  if (painel == P_CAMPO || painel == P_LIMPAR || painel == P_MIC || painel == P_CEL) {
+    fila[n++] = P_CAMPO;
+    if (nConsulta > 0) fila[n++] = P_LIMPAR;
+    if (ditadoDisponivel()) fila[n++] = P_MIC;
+    if (celDisponivel()) fila[n++] = P_CEL;
+    for (i = 0; i < n; i++) if (fila[i] == painel) pos = i;
+    switch (k) {
+      case SDLK_RIGHT: if (pos + 1 < n) painel = fila[pos + 1]; return 1;
+      case SDLK_LEFT:  if (pos > 0) painel = fila[pos - 1]; return 1;
+      case SDLK_DOWN: case SDLK_TAB:
+        if (ouvindo()) return 1;
+        painel = P_TECLADO; if (kbF >= kbFil + kbNCmd) kbF = 0; return 1;
+      case SDLK_RETURN: case SDLK_KP_ENTER:
+        if (e->key.repeat) return 1;
+        if (painel == P_LIMPAR) { registrar(); nConsulta = 0; consulta[0] = 0; remontar(); painel = P_TECLADO; return 1; }
+        return 0;   // campo, Falar e celular: como antes
+      default: return 0;
+    }
+  }
+  if (painel == P_LISTA && focoL >= 0 && focoL < nLin) {
+    int dx = k == SDLK_RIGHT ? 1 : k == SDLK_LEFT ? -1 : 0, dy = k == SDLK_DOWN ? 1 : k == SDLK_UP ? -1 : 0, v;
+    if (!dx && !dy) return 0;
+    baLayout();
+    v = baVizinho(focoL, dx, dy);
+    if (v >= 0) { focoL = v; return 1; }
+    if (dx < 0) { painel = P_TECLADO; if (kbF >= kbFil + kbNCmd) kbF = 0; kbC = kbF < kbFil ? kbColunas(kbF) - 1 : 0; }
+    else if (dy < 0) painel = baPrimeiroBotao();
+    return 1;
+  }
+  if (painel == P_TECLADO && (k == SDLK_RIGHT) && kbF >= kbFil) { entrarLista(); return 1; }
+  return 0;
 }
 
 void spot_evento(const SDL_Event *e) {
@@ -1371,6 +1434,10 @@ void spot_evento(const SDL_Event *e) {
   // VOLTAR desfaz na ordem inversa (ver o topo).
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || e->key.keysym.scancode == NV_SCANCODE_BACK) {
     if (ouvindo()) { st_fechar(ST_SPOT); painel = P_CAMPO; return; }
+    if (baAtivo() && painel == P_TECLADO && nConsulta == 0) { spot_fechar(); return; }
+    if (baAtivo() && (painel == P_LISTA || painel == P_CEL || painel == P_MIC || painel == P_LIMPAR)) {
+      painel = P_TECLADO; return;   // versao 7: Voltar volta ao teclado, que esta sempre a vista
+    }
     if (kbAberto || painel == P_LISTA || painel == P_TECLADO || painel == P_CEL) {
       kbAberto = 0; painel = P_CAMPO; return;
     }
@@ -1396,9 +1463,10 @@ void spot_evento(const SDL_Event *e) {
       acrescentar(um);
       remontar();
     }
-    if (painel == P_LISTA || painel == P_MIC || painel == P_CEL) painel = P_CAMPO;
+    if (painel == P_LISTA || painel == P_MIC || painel == P_CEL || painel == P_LIMPAR) painel = baAtivo() ? P_TECLADO : P_CAMPO;
     return;
   }
+  if (baAtivo() && baEvento(k, e)) return;
   switch (painel) {
     case P_CAMPO: case P_MIC: case P_CEL:
       switch (k) {
@@ -1496,8 +1564,15 @@ void spot_atualizar(float dt, Uint32 agora) {
   // ENTRADA CINEMATOGRAFICA (dono, 23/11: "mais lentinha, pra nao parecer que
   // brotou um icone"): relogio proprio, 560 ms para abrir e 400 para fechar,
   // com a curva suave no desenho. A mola de antes assentava em ~250 ms.
+  baAvancar(dt);
   if (ajustes_animacoes_reduzidas()) entrada = aberto ? 1.0f : 0.0f;
-  else entrada = anim_rampa(entrada, aberto ? 1.0f : 0.0f, dt, aberto ? 560.0f : 400.0f);
+  else if (baAtivo()) {
+    // Versao 7: a barra do topo e o relogio saem em 160 ms ao abrir e voltam
+    // quando a pilula sobe (420 ms depois de fechar).
+    Uint32 t = baT();
+    entrada = aberto ? v7_ease(v7_fracao(t, baAbriu, 160.0f))
+                     : baFechou ? 1.0f - v7_ease(v7_fracao(t, baFechou + 420u, 160.0f)) : 0.0f;
+  } else entrada = anim_rampa(entrada, aberto ? 1.0f : 0.0f, dt, aberto ? 560.0f : 400.0f);
   if (!aberto) {
     if (entrada < 0.004f) {
       entrada = 0.0f;
@@ -1509,6 +1584,7 @@ void spot_atualizar(float dt, Uint32 agora) {
   }
 
   lerSistema();
+  if (baAtivo()) baVozPasso();
   // A RESPOSTA DA REDE CHEGA DEPOIS DA TECLA: remonta quando a contagem do termo
   // corrente muda ou quando a busca termina (o aviso "Buscando..." sai).
   if (!modoAjustes) spotpessoa_atualizar(agora);
@@ -1595,6 +1671,14 @@ void spot_veu(void) {
   ESCALA_MIN_FIM();
 }
 static void spot_veuCorpo_(void) {
+  if (baAtivo()) {   // versao 7: o escuro da Home e o de spot_fundo (80 %)
+    float veu = 0.0f;
+    spot_fundo(NULL, &veu);
+    { ESCALA_REAL_INI();
+      v7_cor((GfxRect){ 0, 0, NV_LAYOUT_REAL_W, NV_LAYOUT_REAL_H }, 0, 0, 0, 0, veu);
+      ESCALA_REAL_FIM(); }
+    return;
+  }
   // O veu: preto a 30 % sobre a Home, so o bastante para a atencao ir para a
   // Busca (dono, 24/11: "escurece um pouco, mas nao tanto"); os cartazes seguem
   // inteiros e legiveis por tras.
@@ -2280,6 +2364,15 @@ static void desenhaRodape(float dy, float a) {
 static void spot_desenharCorpo_(Uint32 agora, int veuPronto);
 // Camada ampliada (escala.h): o corpo desenha na tela virtual.
 void spot_desenhar(Uint32 agora, int veuPronto) {
+  if (baAtivo()) {
+    if (!spot_visivel()) return;
+    if (!veuPronto) spot_veu();
+    { ESCALA_REAL_INI();
+      baDesenhar(baT());
+      ESCALA_REAL_FIM(); }
+    (void)agora;
+    return;
+  }
   ESCALA_MIN_INI(SP_ESCALA_MIN);
   spot_desenharCorpo_(agora, veuPronto);
   ESCALA_MIN_FIM();
@@ -2318,3 +2411,15 @@ static void spot_desenharCorpo_(Uint32 agora, int veuPronto) {
     desenhaRodape(dy, a);
   }
 }
+
+#include "busca_a.inc"
+static float kLargura24(const char *s) { return (float)txt_linha(TXT_R8_24M, s, 255, 255, 255, 255).w; }
+
+static int baVisivel(void) {
+  if (!baAtivo() || !baFechou || aberto) return 0;
+  return (Sint32)(baT() - baFechou) < 800;
+}
+// A copia parada da Home vale do comeco ao fim da animacao (a escala 0,975
+// tambem volta ao fechar): app.c a pinta sem veu e a desenha por spot_fundo.
+int spot_a(void) { return baAtivo(); }
+int spot_fundo_ativo(void) { return baAtivo() && (spot_cheio() || baVisivel()); }
