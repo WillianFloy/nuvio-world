@@ -6945,8 +6945,10 @@ static void desenharAtrasDoPainel(void *ctx) {
   // ficam onde estao (a barra nao abre sobre eles).
   float empurra = (!detail_aberto() && !player_aberto() && !ctx_aberto()) ? menu_empurra() : 0.0f;
   // A GAVETA DA CENTRAL (versao 7) recua a tela de tras 30 px para a esquerda.
-  float recuo = 0.0f;
+  float recuo = 0.0f, recuoS = 0.0f;
   central_gaveta_home(&recuo, NULL, NULL);
+  spainel_gaveta_home(&recuoS, NULL, NULL);   // Salvos C: a mesma gaveta
+  if (recuoS > recuo) recuo = recuoS;
   if (empurra > 0.5f || recuo > 0.0f) gfx_deslocar_base(floorf(empurra) - 30.0f * recuo);
   if (!detail_cobre_tela() && !vertudo_cobre_tela()) {
 #ifdef NV_TOUCH_UI
@@ -7018,8 +7020,10 @@ static void desenharAtrasDoPainel(void *ctx) {
   // uma vez; com a ilha inteira na tela nem se desenha.
   float menuSai = ajustes_menu_topo() ? spot_progresso() : 0.0f;
   // A gaveta da Central (versao 7) tambem apaga a barra do topo (160 ms).
-  { float topo = 0.0f;
+  { float topo = 0.0f, topoS = 0.0f;
     central_gaveta_home(NULL, NULL, &topo);
+    spainel_gaveta_home(NULL, NULL, &topoS);
+    if (topoS > topo) topo = topoS;
     if (ajustes_menu_topo() && topo > menuSai) menuSai = topo; }
   if (menu_visivel() && sidebar_permitida() && (!detail_aberto() || menu_sobre()) &&
       menuSai < 0.995f) {

@@ -15,6 +15,7 @@ int proof_new_recommendations(void) { return 0; }
 int proof_friends(void) { return 16; }
 #include <SDL2/SDL_image.h>
 #include <assert.h>
+#include <stdlib.h>
 #include "dados.h"
 
 static unsigned char *pixels;
@@ -68,10 +69,13 @@ int main(int argc, char **argv) {
   memset(linhas, 0, sizeof(*linhas) * 64);
   for (k = 0; k < 64; k++) snprintf(linhas[k].titulo, sizeof linhas[k].titulo, "Saved title %d", k + 1);
   entrada = entradaP = trocaT = 1; aberto = 1;
+  v7_trans_ja(&scClip, 1);   /* versao 7: a cortina aberta */
   for (s = 0; s < 3; s++) for (g = 0; g < 2; g++) for (c = 0; c < 2; c++) for (l = 0; l < 3; l++) {
     char path[1024]; FILE *settings;
     float scale = scales[s] / 100.0f;
-    int width = (int)ceilf(776 * scale), height = (int)ceilf(140 * scale);
+    /* Versao 7: a gaveta e desenhada em px reais (fora da escala de texto);
+       a folha guarda a fileira das abas (y 440..580) de cada caso. */
+    int width = 760, height = 140;
     SDL_Surface *sheet = SDL_CreateRGBSurfaceWithFormat(0, width, height * 6, 32, SDL_PIXELFORMAT_RGBA32);
     assert(sheet);
     snprintf(path, sizeof path, "%s/ajustes.txt", dir); settings = fopen(path, "w"); assert(settings);
@@ -84,20 +88,26 @@ int main(int argc, char **argv) {
       float previous = gfx_escala_entrar();
       float rowY = SP_ABAS_Y, kickY = SP_KICK_Y;
       TxtLinha mini = txt_linha(TXT_MINI, i18n("Ligue ou desligue as abas e mude a ordem."), 243, 242, 239, 255);
-      int x0 = (int)roundf(SP_X * scale), y0 = (int)roundf(SP_Y * scale), y;
+      int x0 = (int)roundf(SP_X), y0 = 440, y;
       gfx_escala_sair(previous);
       aba = t == 5 ? SP_ABA_SOCIAL : t; editando = t == 5; foco = 0;
       editLapis = 0; pilIni = 0; nAg = 0; nSocial = nAtv = 0;
       check(kickY + mini.h + 12 <= rowY + .01f, "kicker bottom + 12 <= tabs top", scales[s], g, c, l, t);
       for (k = 0; k < 2; k++) { frame(); SDL_Delay(2); }
       if (t != 5) {
-        /* Sample inside the moving selection, clear of its icon/count and rim. */
-        previous = gfx_escala_entrar();
-        int px = (int)roundf((pilX + pilW / 2) * scale);
-        int py = (int)roundf((SP_ABAS_Y + SP_SEG_PAD + 6) * scale);
-        gfx_escala_sair(previous);
-        const unsigned char *p = pixels + ((1079 - py) * 1920 + px) * 4;
-        check(!g || !c || p[0] > p[1] + 10, "selected pill accent tint", scales[s], g, c, l, t);
+        /* Versao 7: a aba aberta e o icone de 56 px com o aro de 2 px na cor
+           de destaque (Carmesim aqui); amostra no meio do aro, a esquerda. */
+        int pos = 0, q, px, py;
+        for (q = 0; q < SP_ABA_N && abaOrdem[q] != aba; q++) if (abaNaFaixa(abaOrdem[q])) pos++;
+        if (abaNaFaixa(aba)) {
+          px = (int)roundf(SP_X + 40.0f + (float)pos * 66.0f + 1.0f);
+          py = (int)roundf(464.0f + 28.0f);
+          const unsigned char *p = pixels + ((1079 - py) * 1920 + px) * 4;
+          float ar, ag, ab;
+          ajustes_acento(&ar, &ag, &ab);
+          check(abs(p[0] - (int)(ar * 255)) < 60 && abs(p[1] - (int)(ag * 255)) < 60 && abs(p[2] - (int)(ab * 255)) < 60,
+                "active tab accent ring", scales[s], g, c, l, t);
+        }
       }
       for (y = 0; y < height; y++)
         memcpy((char *)sheet->pixels + (t * height + y) * sheet->pitch,

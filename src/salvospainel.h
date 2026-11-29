@@ -75,4 +75,7 @@ int spainel_foco_indice(void);
 // do titulo `imdb` (a lista rola ate ele). Sem evento desse titulo, so a aba.
 void spainel_abrir_titulo(const char *imdb);
 
+// VERSAO 7 (Salvos C): quanto a Home recua (0..1 dos 30 px), o veu (0..1 dos
+// 50 %) e a barra do topo saindo (0..1), para o app.c.
+void spainel_gaveta_home(float *recuo, float *veu, float *topo);
 #endif

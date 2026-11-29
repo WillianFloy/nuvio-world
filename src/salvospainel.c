@@ -50,6 +50,9 @@
 #include "reacao.h"
 #define NV_ESCALA_TELA   // o arquivo inteiro mede pela tela virtual (escala.h)
 #include "escala.h"
+#include "v7.h"
+#include "horafmt.h"
+#include "ilha.h"
 #include "extras.h"
 #include "perfis.h"
 #include "dados.h"
@@ -65,20 +68,18 @@
 // camada no mesmo lugar, so com outro conteudo.
 #include "telefoneui.h"
 #include "menu.h"
-#define SP_X          (NV_TELA_W - SP_W - 24.0f)
-#define SP_W          telefoneui_largura(776.0f, NV_TELA_W, 24.0f)
+// VERSAO 7 (Salvos C, 28/11): a gaveta de 760 px colada na borda direita,
+// da altura toda, em px de 1920 x 1080 REAIS (salvos_c.inc).
+#define SP_X          (NV_LAYOUT_REAL_W - SP_W)
+#define SP_W          760.0f
 // A ILHA FLUTUA A NV_FOLHA_MARGEM das tres bordas e com o raio da folha de
 // Fontes (streams.c): as duas camadas da direita sao o mesmo objeto, e uma
 // colada no topo ao lado da outra solta leria como dois materiais.
 // COM A BARRA NO TOPO (layout Padrao, dono 23/11): a folha comeca ABAIXO da
 // barra (avatar, abas e relogio continuam visiveis) em vez de cobrir a ponta
 // dela; sem barra no topo, a margem de sempre e a altura toda.
-static float spYTopo(void) {
-  float r = menu_topo_reserva() / gfx_escala();
-  return r > NV_FOLHA_MARGEM ? r : NV_FOLHA_MARGEM;
-}
-#define SP_Y          spYTopo()
-#define SP_H          (NV_TELA_H - SP_Y - NV_FOLHA_MARGEM)
+#define SP_Y          0.0f
+#define SP_H          NV_LAYOUT_REAL_H
 #define SP_RAIO        NV_FOLHA_RAIO
 // A GRAMATICA DO MOCKUP APROVADO ("Glass UI — ilha", tela 3; o CSS esta em
 // design/glass-ilha/glass-ilha.html), em px de 1080p e RELATIVA AO TOPO E A
@@ -94,10 +95,10 @@ static float spYTopo(void) {
 // Era o painel "parecido": abas no lugar do titulo, rotulos de secao em
 // cinza 22, rosto e capa juntos a esquerda (foto do dono lado a lado com o
 // mockup, 02/10: "o mockup ta bem mais polido que a build").
-#define SP_PAD          48.0f   // do painel ao texto (26 da linha + 22 dela)
+#define SP_PAD          62.0f   // do painel ao texto (40 da linha + 22 dela; versao 7)
 #define SP_INTERNO    (SP_W - SP_PAD * 2.0f)
-#define SP_LINHA_X      26.0f   // do painel a superficie da linha
-#define SP_LINHA_W    (SP_W - SP_LINHA_X * 2.0f)
+#define SP_LINHA_X      40.0f   // do painel a superficie da linha (versao 7: 40)
+#define SP_LINHA_W    (SP_W - SP_LINHA_X * 2.0f)   // 680
 #define SP_LINHA_PADX   22.0f
 #define SP_LINHA_RAIO   22.0f
 // Reserve a full font line plus breathing room above the title/tab row.
@@ -109,8 +110,8 @@ static float spYTopo(void) {
 // A FAIXA DE ABAS MORA NA LINHA DO TITULO (pedido do dono, 07/10): o titulo grande
 // diz a aba aberta e as abas, compactas (icone + contagem), ficam a direita dele.
 // Era uma segunda fileira de 55 px abaixo do titulo; a lista subiu esses 77 px.
-#define SP_ABAS_Y      (SP_Y + 60.0f)
-#define SP_ABAS_H        52.0f
+#define SP_ABAS_Y      464.0f   // versao 7: os icones das abas
+#define SP_ABAS_H        56.0f
 #define SP_ABAS_X       42.0f
 // AR DO FOCO entre o recorte da lista e a primeira linha. A superficie da linha
 // focada comeca no `y` da linha, e a lista comecava exatamente no topo do
@@ -121,8 +122,8 @@ static float spYTopo(void) {
 // da linha focada. O recorte fica 12 px abaixo das abas, e o conteudo nasce
 // em 217 do topo do painel, onde o mockup poe a lista.
 #define SP_FOCO_AR      14.0f
-#define SP_LISTA_Y     (SP_Y + 140.0f - SP_FOCO_AR)
-#define SP_LISTA_BASE  (SP_Y + SP_H - 24.0f)
+#define SP_LISTA_Y     (544.0f - SP_FOCO_AR)   // versao 7: a lista comeca em y 544
+#define SP_LISTA_BASE  NV_LAYOUT_REAL_H
 // A LINHA DE SALVOS: cartaz 2:3 de 64x96 com 18 px de recuo em cima e
 // embaixo, a mesma altura de ritmo das linhas do feed (capa 52x76 e 114). O
 // cartaz de 92x138 de antes fazia a aba Salvos parecer outra tela ao lado da
@@ -130,10 +131,10 @@ static float spYTopo(void) {
 #define SP_POSTER_W     76.0f   // 64 antes: a lista com capa +19 % (pedido do dono, 03/10)
 #define SP_POSTER_H    114.0f   // 96 antes; 2:3 mantido
 #define SP_LINHA_PADY   21.0f   // 18 antes
-#define SP_LINHA_SALVO (SP_POSTER_H + SP_LINHA_PADY * 2.0f)
+#define SP_LINHA_SALVO 96.0f   // versao 7: a linha de 96 px (.cr)
 // As linhas se encostam, como no mockup: so uma tem superficie (a focada), e
 // o recuo de 18 de cada uma ja e o ar entre os textos.
-#define SP_PASSO       SP_LINHA_SALVO
+#define SP_PASSO       104.0f  // 96 + 8 de vao
 // ROTULO DE SECAO ("Hoje", "Continuar"): 22 bold em branco, 10 px ate um fio
 // de 1 px a 8 % de borda a borda da LINHA, e 6 px ate a primeira linha. Acima,
 // 6 px na primeira secao da lista e 22 nas outras (.sec do mockup, margem 6 e
@@ -167,7 +168,7 @@ static float spYTopo(void) {
 // O VEU DA FOLHA DE FONTES (streams.c): 30 % sobre o vidro, 42 % no solido.
 // Era 58 %: a arte atras do painel apagava, e o vidro nao tinha o que mostrar
 // — no mockup o fundo continua vivo a esquerda da ilha.
-#define SP_VEU   (ajustes_vidro() ? 0.30f : 0.42f)
+#define SP_VEU   0.50f   // versao 7: o veu de 50 % da gaveta
 // O RASTRO. A linha focada aqui e um bloco inteiro na cor de realce, e nao um
 // anel: com a mesma mola nos dois sentidos (95 % em 120 ms) e a tecla presa
 // descendo a ~10 linhas/s, duas ou tres linhas acima da focada ainda estavam
@@ -505,6 +506,8 @@ static float entrada, scrollY;
 // O MOVIMENTO e o da ilha (movimento.h). `entradaP` e a mola da abertura SEM
 // recorte (o repique e o "pulo" da forma); `entrada` e a mesma coisa em 0..1.
 static float entradaP, entradaV;
+// Versao 7 (salvos_c.inc): a cortina, o recuo da Home, o veu e a barra do topo.
+static V7Trans scClip, scHome, scVeu, scTopo;
 // TROCA DE ABA (e de/para a folha Editar): `trocaT` vai de 0 a 1 na mola do
 // corpo; a lista entra deslizando do lado em que a aba nova esta (`trocaDir`),
 // o titulo antigo sai para o lado oposto e a pilula do seletor anda ate a aba
@@ -514,7 +517,7 @@ static int trocaDir;
 static char tituloAnt[96];
 static float pilX, pilXv, pilW, pilWv, pilAlvoX, pilAlvoW;
 static int pilIni;     // 0 = a pilula ainda nao tem posicao (cola no alvo)
-#define SP_TROCA_DESLIZE 72.0f   // quanto a lista anda ao entrar
+#define SP_TROCA_DESLIZE 0.0f    // versao 7: a lista troca so por fusao (.clist opacity)
 #define SP_TITULO_DESLIZE 28.0f
 // Velocidade da rolagem de 2a ordem (anim_mola2): partida macia, como na home.
 static float velY;
@@ -601,7 +604,10 @@ int spainel_pediu_agenda(void) {
   temPedidoAgenda = 0;
   return 1;
 }
-int spainel_visivel(void) { return aberto || entrada > 0.002f; }
+static int scPilulaVolta(Uint32 t);
+static Uint32 scT(void);
+static Uint32 scRelogioAvancar(float dt);
+int spainel_visivel(void) { return aberto || entrada > 0.002f || scPilulaVolta(0); }
 
 const char *spainel_pediu_abrir(void) {
   if (!temPedido) return NULL;
@@ -972,6 +978,14 @@ static void montarLayout(void) {
       y += (y <= 0.0f ? SP_SECAO_H1 : SP_SECAO_H) + SP_VAZIA_H;
     }
   alturaConteudo = y;
+  // VERSAO 7: com um grupo so (o caso de quem nao agrupa nem tem o que
+  // retomar) o rotulo "Sua lista" nao separa nada; a lista comeca rente,
+  // como na proposta.
+  if (nSecoes == 1 && !secoes[0].vazia && !telefoneui_ativo()) {
+    for (i = 0; i < nLinhas; i++) linhas[i].ly -= SP_SECAO_H1;
+    alturaConteudo -= SP_SECAO_H1;
+    nSecoes = 0;
+  }
 }
 
 static void organizar(void) {
@@ -1127,7 +1141,8 @@ static int nVisiveis(void) {
   // adicionar alguem era preciso escolher um filme primeiro.
   if (aba == SP_ABA_COLECAO) return vertudo_opcoes_n();
   if (aba == SP_ABA_SOCIAL) return nSocial;
-  if (aba == SP_ABA_AVISOS) return avisos_lista_linhas();   // + "Dispensar todos"
+  // Versao 7: vazia, a aba de avisos tem o botao "Voltar aos Salvos".
+  if (aba == SP_ABA_AVISOS) return avisos_lista_n() == 0 ? 1 : avisos_lista_linhas();   // + "Dispensar todos"
   if (aba == SP_ABA_ATIVIDADE) return nAtv;
   if (aba == SP_ABA_AGENDA) return nAg + 1;   // + "Abrir a agenda completa"
   return nLinhas;
@@ -1142,8 +1157,9 @@ static int nVisiveis(void) {
 static int temBarra(void);
 static float barraAltura(void);
 static float listaTopo(void) {
-  if (!temBarra()) return SP_LISTA_Y;
-  return telefoneui_ativo() ? SP_OPC_Y + barraAltura() + 12 : SP_LISTA_Y + SP_OPC_EXTRA;
+  // Versao 7: "Ordenar" mora na fileira das abas; a lista nao desce.
+  if (!temBarra() || !telefoneui_ativo()) return SP_LISTA_Y;
+  return SP_OPC_Y + barraAltura() + 12;
 }
 
 // 1 enquanto a pergunta de primeira entrada esta na tela.
@@ -1535,7 +1551,7 @@ static int temBarra(void) {
 static int nChips(void) { return aba == SP_ABA_SALVOS ? SPB_N : 1; }
 
 enum { POP_NADA = 0, POP_ORDEM, POP_GRUPO, POP_ESTILO, POP_SOCIAL, POP_CATS,
-       POP_CAT_ACOES, POP_EXCLUIR, POP_MOVER };
+       POP_CAT_ACOES, POP_EXCLUIR, POP_MOVER, POP_ORGANIZAR };
 #define POP_MAX (SORG_CAT_MAX + 4)
 #define POP_LINHA_H   64.0f
 #define POP_LINHA_VAO  8.0f
@@ -1574,6 +1590,7 @@ static int contaNaCategoria(int id) {
   return n;
 }
 
+static void chipTextos(int k, const char **cap, const char **val, const char **icone, char *buf, size_t tam);
 static void popAbrir(int tipo) {
   int i, k;
   char b[SORG_NOME_MAX + 40];
@@ -1607,6 +1624,21 @@ static void popAbrir(int tipo) {
         const char *nome = sorg_categoria_nome_id(id);
         snprintf(b, sizeof b, "%s  ·  %d", nome ? nome : "", n);
         popLinha(b, "aj_folders", id, 0);
+      }
+      break;
+    case POP_ORGANIZAR:
+      // Versao 7: "Ordenar" e a porta das quatro escolhas que eram a barra
+      // de pilulas (Ordenar, Agrupar, Estilo e Categorias).
+      snprintf(popTitulo, sizeof popTitulo, "%s", "Ordenar");
+      for (i = 0; i < SPB_N; i++) {
+        const char *cap, *val, *ic;
+        char cb[24];
+        k = barraFoco; barraFoco = i;
+        chipTextos(i, &cap, &val, &ic, cb, sizeof cb);
+        barraFoco = k;
+        if (cap) snprintf(b, sizeof b, "%s \xc2\xb7 %s", i18n(cap), i18n(val));
+        else snprintf(b, sizeof b, "%s", i18n(val));
+        popLinha(b, ic, i, 0);
       }
       break;
     case POP_CAT_ACOES:
@@ -1661,6 +1693,7 @@ static void tecladoNome(int para, const char *inicial) {
 }
 
 // OK numa opcao da escolha aberta.
+static void chipOk(void);
 static void popOk(void) {
   int v;
   if (popFoco < 0 || popFoco >= popN) return;
@@ -1690,6 +1723,11 @@ static void popOk(void) {
     case POP_EXCLUIR:
       if (v == 1) { sorg_excluir_categoria(popCat); pop = POP_NADA; }
       else popAbrir(POP_CATS);
+      break;
+    case POP_ORGANIZAR:
+      pop = POP_NADA;
+      barraFoco = v;
+      chipOk();
       break;
     case POP_MOVER:
       if (v < 0) { tecladoNome(TK_MOVER, NULL); break; }
@@ -1809,8 +1847,14 @@ static void popAbrirMover(const char *imdb) {
 static int deIlha, destinoOk;
 static GfxRect origem, destino;
 
+static int scOrigemOk;
+static GfxRect scOrigem;
+static void scAoAbrir(void);
+static void scAoFechar(void);
+static int scPilula;
 void spainel_abrir_de(float x, float y, float w, float h) {
   if (aberto) return;
+  scOrigem = (GfxRect){ x, y, w, h }; scOrigemOk = 1;   // a pilula de onde o cabecalho nasce
   spainel_abrir();
   deIlha = 1;
   origem = (GfxRect){ x, y, w, h };
@@ -1821,7 +1865,8 @@ void spainel_recolher_para(int ok, float x, float y, float w, float h) {
   if (ok) destino = (GfxRect){ x, y, w, h };
 }
 
-int spainel_da_ilha(void) { return deIlha && spainel_visivel(); }
+// Versao 7: a ilha some enquanto a pilula dela e o cabecalho da gaveta.
+int spainel_da_ilha(void) { return scPilula && spainel_visivel(); }
 
 void spainel_abrir(void) {
   if (aberto) return;
@@ -1840,6 +1885,7 @@ void spainel_abrir(void) {
   memset(animBarra, 0, sizeof animBarra);
   abasCarregar();
   editando = 0; editLapis = 0;
+  scAoAbrir();
   aba = abaExiste(SP_ABA_COLECAO) ? SP_ABA_COLECAO : SP_ABA_SALVOS;
   if (aba == SP_ABA_COLECAO) {   // o foco nasce na exibicao em uso
     int i, m;
@@ -1869,6 +1915,7 @@ void spainel_abrir(void) {
 void spainel_fechar(void) {
   if (aberto && aba == SP_ABA_AVISOS) avisos_marcar_lidos();
   pop = POP_NADA;
+  if (aberto) scAoFechar();
   aberto = 0;
 }
 
@@ -2450,8 +2497,8 @@ void spainel_evento(const SDL_Event *e) {
     if (temAbas() && foco == SP_FOCO_ABAS && proximaAba(aba, -1) != aba) {
       trocarAba(proximaAba(aba, -1)); return;
     }
-    // Na barra e na grade a esquerda anda; so na primeira coluna ela sai.
-    if (foco == SP_FOCO_BARRA && barraFoco > 0) { barraFoco--; return; }
+    // Versao 7: "Ordenar" fica na fileira das abas, depois do lapis.
+    if (foco == SP_FOCO_BARRA) { foco = SP_FOCO_ABAS; editLapis = 1; return; }
     if (aba == SP_ABA_SALVOS && foco > 0 && foco < nLinhas &&
         linhas[foco - 1].fila == linhas[foco].fila) { foco--; return; }
     // COM O FOCO NA LISTA a esquerda (na primeira coluna) volta uma aba.
@@ -2459,13 +2506,16 @@ void spainel_evento(const SDL_Event *e) {
     spainel_fechar(); return;
   }
   if (k == SDLK_RIGHT) {
-    if (temAbas() && foco == SP_FOCO_ABAS && editLapis) return;
+    if (temAbas() && foco == SP_FOCO_ABAS && editLapis) {
+      if (temBarra()) { foco = SP_FOCO_BARRA; barraFoco = 0; editLapis = 0; }
+      return;
+    }
     if (temAbas() && foco == SP_FOCO_ABAS) {
       int p = proximaAba(aba, 1);
       if (p != aba) trocarAba(p);
       else editLapis = 1;           // da ultima aba o D-pad vai para o lapis (Editar)
     }
-    else if (foco == SP_FOCO_BARRA) { if (barraFoco + 1 < nChips()) barraFoco++; }
+    else if (foco == SP_FOCO_BARRA) { /* uma pilula so (versao 7) */ }
     else if (aba == SP_ABA_SALVOS && foco >= 0 && foco + 1 < nLinhas &&
              linhas[foco + 1].fila == linhas[foco].fila) foco++;
     // COM O FOCO NA LISTA a direita (na ultima coluna) avanca uma aba.
@@ -2482,9 +2532,9 @@ void spainel_evento(const SDL_Event *e) {
   }
   if (k == SDLK_DOWN) {
     if (foco == SP_FOCO_ABAS) {
+      // Versao 7: abas e "Ordenar" sao uma fileira so; baixo vai a lista.
       editLapis = 0;
-      if (temBarra()) { foco = SP_FOCO_BARRA; if (barraFoco >= nChips()) barraFoco = 0; }
-      else if (nVisiveis() > 0) foco = 0;
+      if (nVisiveis() > 0) foco = 0;
       return;
     }
     if (foco == SP_FOCO_BARRA) { if (nVisiveis() > 0) foco = 0; return; }
@@ -2501,25 +2551,35 @@ void spainel_evento(const SDL_Event *e) {
     // para lugar nenhum. Sem isto a unica forma de trocar de aba seria fechar
     // e reabrir o painel.
     // Sem abas a barra e o topo: CIMA para nela.
+    // Versao 7: "Ordenar" fica na fileira das abas, a direita; de cima da
+    // lista se sobe a ele (quando ha) e dele as abas.
     if (foco == SP_FOCO_BARRA) { if (temAbas()) foco = SP_FOCO_ABAS; return; }
     if (foco == SP_FOCO_ABAS) return;
     if (aba == SP_ABA_SALVOS && foco < nLinhas) {
       int v = celulaVizinha(foco, -1);
       if (v >= 0) { foco = v; return; }
-      if (temBarra()) foco = SP_FOCO_BARRA;
+      if (temBarra()) { foco = SP_FOCO_BARRA; barraFoco = 0; }
       else if (temAbas()) foco = SP_FOCO_ABAS;
       return;
     }
-    if (foco == 0 && temAbas()) { foco = temBarra() ? SP_FOCO_BARRA : SP_FOCO_ABAS; return; }
+    if (foco == 0 && temAbas()) { if (temBarra()) { foco = SP_FOCO_BARRA; barraFoco = 0; } else foco = SP_FOCO_ABAS; return; }
     if (foco > 0) foco--;
     return;
   }
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
-    if (foco == SP_FOCO_BARRA) { if (!e->key.repeat) chipOk(); return; }
+    if (foco == SP_FOCO_BARRA) {
+      if (!e->key.repeat) { if (aba == SP_ABA_SALVOS) popAbrir(POP_ORGANIZAR); else chipOk(); }
+      return;
+    }
     if (foco == SP_FOCO_ABAS) {
       // OK na linha de abas alterna, para quem nao descobriu a seta.
       if (editLapis) { abrirEditar(); return; }
       { int p = proximaAba(aba, 1); trocarAba(p == aba ? primeiraAba() : p); }
+      return;
+    }
+    if (aba == SP_ABA_AVISOS && avisos_lista_n() == 0) {
+      // Versao 7: o botao do estado vazio.
+      if (!e->key.repeat) { trocarAba(SP_ABA_SALVOS); foco = nVisiveis() > 0 ? 0 : SP_FOCO_ABAS; }
       return;
     }
     if (aba == SP_ABA_AVISOS) {
@@ -2583,6 +2643,8 @@ void spainel_atualizar(float dt, Uint32 agora) {
   reacao_painel_atualizar(dt, agora);
   if (!aberto && reacao_painel_aberta()) reacao_fechar();
   if (!aberto) okDesde = 0;
+  scRelogioAvancar(dt);
+  if (!aberto) entrada = v7_trans(&scClip, scT());
   if (!aberto && entrada < 0.002f) {
     if (entrada != 0.0f) entrada = 0.0f;
     entradaP = entradaV = 0.0f; pilIni = 0; trocaT = 1.0f; trocaV = 0.0f;
@@ -2659,8 +2721,9 @@ void spainel_atualizar(float dt, Uint32 agora) {
   }
 
   // A abertura e o fechamento na mola do modal da ilha (~0,7 s, repique curto).
-  entradaP = mov_mola_assenta(&entradaV, entradaP, aberto ? 1.0f : 0.0f, dt, MOV_MODAL_W, MOV_MODAL_Z);
-  entrada = anim_clamp(entradaP, 0.0f, 1.0f);
+  // Versao 7: a cortina, em tempo (440 ms abrindo, 280 fechando).
+  entrada = anim_clamp(v7_trans(&scClip, scT()), 0.0f, 1.0f);
+  entradaP = entrada;
   trocaT = mov_mola_assenta(&trocaV, trocaT, 1.0f, dt, MOV_CORPO_W, MOV_CORPO_Z);
   if (pilIni) {
     pilX = mov_mola_assenta(&pilXv, pilX, pilAlvoX, dt, MOV_PILULA_W, MOV_PILULA_Z);
@@ -2752,8 +2815,17 @@ void spainel_atualizar(float dt, Uint32 agora) {
     }
     // O ar do foco nas duas pontas: o conteudo ja nasce SP_FOCO_AR abaixo do
     // recorte (ver SP_FOCO_AR), entao em cima basta `topo` e embaixo sao dois.
+    if (aba == SP_ABA_SALVOS && sorg_estilo() == SORG_ESTILO_LISTA && expIdx() < 0) {
+      // Versao 7 (lister da proposta): rola so o que falta para a linha em
+      // foco e os 48 px de folga caberem, sem passar do fim da lista.
+      float fim = alturaConteudo - 8.0f + 48.0f;
+      janela = SP_LISTA_BASE - (listaTopo() + SP_FOCO_AR);
+      alvo = base + 48.0f - janela;
+      if (alvo > fim - janela) alvo = fim - janela;
+    } else {
     if (base + 2.0f * SP_FOCO_AR - alvo > janela) alvo = base + 2.0f * SP_FOCO_AR - janela;
     if (topo - alvo < 0.0f) alvo = topo;
+    }
   }
   if (alvo < 0.0f) alvo = 0.0f;
 #ifdef NV_TOUCH_UI
@@ -4786,7 +4858,7 @@ static int veuNoFundo;
 // e pintada fora da camada ampliada.
 static void veuInteiro(void) {
   ESCALA_REAL_INI();
-  gfx_cor((GfxRect){ 0, 0, NV_LAYOUT_REAL_W, 1080.0f }, 0.0f, 0, 0, 0, SP_VEU * entrada);
+  gfx_cor((GfxRect){ 0, 0, NV_LAYOUT_REAL_W, 1080.0f }, 0.0f, 0, 0, 0, SP_VEU * v7_trans(&scVeu, scT()));
   ESCALA_REAL_FIM();
 }
 
@@ -4942,17 +5014,21 @@ static void spRecorte(float x, float y, float w, float h) {
 }
 #define gfx_recorte spRecorte
 
+#include "salvos_c.inc"
+
 static void desenharPainel(Uint32 agora);
 static void spainel_desenharCorpo_(Uint32 agora);
 // Camada ampliada (escala.h): o corpo desenha na tela virtual.
 void spainel_desenhar(Uint32 agora) {
-  { ESCALA_INI();
+  { ESCALA_REAL_INI();   // versao 7: as medidas da proposta, em px reais
     spainel_desenharCorpo_(agora);
-    ESCALA_FIM(); }
+    ESCALA_REAL_FIM(); }
   reacao_painel_desenhar(agora);   // "Ja assisti" -> "O que achou?" (reacao.h)
 }
 static void spainel_desenharCorpo_(Uint32 agora) {
   desenharPainel(agora);
+  gfx_sem_recorte(); morfOn = 0;
+  if (scPilula) scPilulaDesenhar(SP_X, scT());
   if (entrada < 0.002f) return;
   // POR CIMA DE TUDO DO PAINEL: a escolha aberta e o teclado de nome.
   desenhaPop(entrada);
@@ -4969,142 +5045,36 @@ static void ponteiroTitulo(int i, int b) {
 }
 
 static void desenharPainel(Uint32 agora) {
-  float a = entrada, x, y, xp, xl, al;
+  float a = 1.0f, x = 0.0f, y, xp = 0.0f, al, cx, clip;
   int i;
-  char buf[160];
-  GfxRect forma = { SP_X, SP_Y, SP_W, SP_H };
-  float raioForma = SP_RAIO / SP_W;
+  Uint32 t = scT();
   morfOn = 0;
   spPont = 0;
-  if (entrada < 0.002f) return;
+  clip = v7_trans(&scClip, t);
+  if (clip <= 0.002f) return;
   spPont = entrada > 0.999f && trocaT >= 0.999f && spPontVale();
-
-  // Entra deslizando da BORDA DIREITA. `x` e o deslocamento: em a=0 o painel
-  // esta inteiro fora da tela.
-  x = (1.0f - a) * (NV_TELA_W - SP_X);
-  // ...ou NASCE DA ILHA: o retangulo vai da pilula (origem) ate o painel, o
-  // raio em pixels de meia altura da pilula ate o do painel, e o conteudo
-  // entra na segunda metade. Animacoes reduzidas: entrada ja e 0 ou 1 (anim.h).
-  if (deIlha) {
-    GfxRect o = (aberto || !destinoOk) ? origem : destino;
-    float e = entradaP < 0.0f ? 0.0f : entradaP;   // a mola ja tem o repique (movimento.h)
-    float rFim = raioForma * SP_H, rIni = o.h * 0.5f, ec = e > 1.0f ? 1.0f : e;
-    forma.x = o.x + (SP_X - o.x) * e;  forma.y = o.y + (SP_Y - o.y) * e;
-    forma.w = o.w + (SP_W - o.w) * e;  forma.h = o.h + (SP_H - o.h) * e;
-    raioForma = (rIni + (rFim - rIni) * ec) / (forma.h > 1.0f ? forma.h : 1.0f);
-    x = 0.0f;
-    a = (entrada - 0.45f) / 0.55f;
-    a = a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
-    morfOn = entrada < 0.999f;
-    morfR = forma;
-  }
   // Com o fundo parado o veu ja esta na copia (spainel_fundo).
-  //
-  // O VEU CONTINUA INTEIRO, e nao so em volta do painel. Tentei faixas em volta
-  // (o painel e 94 % opaco, o veu debaixo dele e quase todo desperdicio): a
-  // borda de todo gfx_cor e suavizada em ~0,6 % da ALTURA do retangulo, e numa
-  // faixa de tela inteira isso sao ~6 px de meio-veu colados no contorno do
-  // painel — um fio claro na comparacao pixel a pixel. Com o fundo parado o
-  // veu ja nao custa nada por quadro; o que sobra sao a entrada, a saida e o
-  // painel sobre outras telas.
   if (!veuNoFundo) veuInteiro();
-  gfx_vidro_cobrir();   // the veil covers the home glass drawn before: the island frosts
-  // Painel flutuante escuro e neutro; o veu separa a camada do conteudo sem
-  // uma luz decorativa colorida competindo com posters e selos.
-  { GfxRect p = { SP_X + x, SP_Y, SP_W, SP_H };
-    float as = a;
-    const int vid = 0;   // World 23/11: sem vidro; preto puro translucido como a Busca
-    if (deIlha) { p = forma; as = entrada > 0.08f ? 1.0f : entrada / 0.08f; }
-    // O PAINEL E UMA ILHA (Glass UI, mockup tela 3), no material da folha de
-    // Fontes: sombra curta, miolo de vidro (gfx_vidro_folha) ou solido e uma
-    // luz larga e fraca no canto de cima. Sem aro. Nascendo da pilula do
-    // relogio a forma e a mesma, so o retangulo muda.
-    gfx_sombra_sob((GfxRect){ p.x - 18.0f, p.y - 8.0f, p.w + 36.0f, p.h + 40.0f }, 1.0f, 0, 0.5f,
-                   0, 0, 0, .50f * as, p, raioForma * p.h, vid ? 0.0f : .90f * as);
-    if (vid) gfx_vidro_folha(p, raioForma, as);
-    else { gfx_cor(p, raioForma, 0.0f, 0.0f, 0.0f, .90f * as);
-           gfx_anel(p, raioForma, 1.5f, 1.0f, 1.0f, 1.0f, .12f * as); }
+  gfx_vidro_cobrir();   // the veil covers the home glass drawn before
+  scCapaAtualizar(t);
+  // A CORTINA (salvos_c.inc): o recorte anda da borda direita para dentro.
+  // Todo recorte de dentro do painel e cortado por ela (spRecorte).
+  cx = SP_X + SP_W * (1.0f - clip);
+  morfOn = 1;
+  morfR = (GfxRect){ cx, 0.0f, SP_X + SP_W - cx, SP_H };
+  if (spPont) {
+    ponteiro_camada();
+    ponteiro_alvo(0, 0, SP_X, SP_H, NULL, NULL, 0, 0);
   }
-
-  // Tudo daqui para baixo fica preso ao painel: sem o recorte, a lista rolada
-  // desenha por cima do cabecalho e por baixo da borda inferior.
-  gfx_recorte(SP_X + x, SP_Y, SP_W, SP_H);
-
-  // O CABECALHO DO MOCKUP (".kick" + ".ttl" + ".dsc"): o resumo da aba em
-  // caixa alta pequena e espacada a 45 %, "Social" em 40 bold embaixo (o
-  // disco de fechar do mockup saiu a pedido do dono, 03/10). Era a contagem
-  // solta a direita das abas e nenhum titulo — o painel nao dizia o nome
-  // dele (dono, 02/10, comparando com o mockup). As PARTES passam por i18n; a
-  // juncao, nao (ver metaTexto).
-  // recomenda_n() E NAO nRecs: com a pergunta de consentimento na tela a lista
-  // local esta vazia de proposito, e escrever "0 recomendações" ao lado de uma
-  // aba com o selo em 2 seria o painel se contradizendo em dois centimetros.
-  if (aba == SP_ABA_SOCIAL) {
-    int n = recomenda_n(), np = recomenda_n_pedidos();
-    if (np == 1) snprintf(buf, sizeof buf, "%s", i18n("1 pedido de amizade"));
-    else if (np > 1) snprintf(buf, sizeof buf, i18n("%d pedidos de amizade"), np);
-    else snprintf(buf, sizeof buf, "%d %s", n,
-                  i18n(n == 1 ? "recomendação" : "recomendações"));
-  }
-  else if (aba == SP_ABA_ATIVIDADE) {
-    int nv = socialvis_n_ao_vivo();
-    if (nv > 0) snprintf(buf, sizeof buf, "%d %s", nv, i18n("assistindo agora"));
-    else {
-      // Sem ninguem ao vivo, quantos amigos ha; sem amigos no modelo (o feed
-      // pode vir so de recomendacoes), o nome da aba — "0 amigos" em cima de
-      // uma lista cheia seria o painel se contradizendo.
-      int na = socialvis_n_amigos();
-      if (na > 0) snprintf(buf, sizeof buf, "%d %s", na, i18n(na == 1 ? "amigo" : "amigos"));
-      else snprintf(buf, sizeof buf, "%s", i18n("Atividade"));
-    }
-  }
-  else if (aba == SP_ABA_AVISOS) {
-    int n = avisos_lista_n(), nv = avisos_n_novos();
-    if (nv > 0) snprintf(buf, sizeof buf, i18n("%d avisos · %d novos"), n, nv);
-    else snprintf(buf, sizeof buf, "%d %s", n, i18n(n == 1 ? "aviso" : "avisos"));
-  }
-  else if (aba == SP_ABA_COLECAO) snprintf(buf, sizeof buf, "%s", i18n("Exibição"));
-  else if (aba == SP_ABA_AGENDA) {
-    if (nAg == 0) snprintf(buf, sizeof buf, "%s", i18n("Agenda"));
-    else if (nAg == 1) snprintf(buf, sizeof buf, "%s", i18n("1 próximo episódio"));
-    else snprintf(buf, sizeof buf, i18n("%d próximos episódios"), nAg);
-  }
-  else if (nCont > 0) {
-    snprintf(buf, sizeof buf, "%d %s \xc2\xb7 %d %s", nLinhas,
-             i18n(nLinhas == 1 ? "título" : "títulos"),
-             nCont, i18n("para retomar"));
-  }
-  else snprintf(buf, sizeof buf, "%d %s", nLinhas, i18n(nLinhas == 1 ? "título" : "títulos"));
-  if (editando) snprintf(buf, sizeof buf, "%s", i18n("Ligue ou desligue as abas e mude a ordem."));
-  xp = x;
-  // A TROCA DE ABA (e de/para a folha Editar). `tt` e a mola do corpo, `ft` o
-  // fade curto (some na primeira metade do deslize). O resumo e o titulo novos
-  // entram do lado da aba nova, o titulo antigo sai para o outro; so alfa e
-  // posicao, as linhas de texto ficam no cache de text.c.
-  { float tt = trocaT, ft = anim_clamp(tt / 0.55f, 0.0f, 1.0f);
-    caixaAltaIlha(buf, SPI_FG_R, SPI_FG_G, SPI_FG_B,
-                  SP_X + x + SP_PAD + (float)trocaDir * SP_TITULO_DESLIZE * 0.5f * (1.0f - tt),
-                  SP_KICK_Y, a * 0.45f * ft);
-    // O que vem abaixo (barra de opcoes e lista) entra deslizando.
-    xl = (float)trocaDir * SP_TROCA_DESLIZE * (1.0f - tt);
-    al = ft; }
-  // O TITULO GRANDE E A ABA ABERTA (pedido do dono, 07/10); as abas, compactas,
-  // ficam na mesma linha, a direita. O titulo cede se o idioma o faz comprido.
-  { float maxT = SP_W - SP_ABAS_X - SP_PAD - abasLargura(0) - 28.0f;
-    TxtLinha t = txt_linha_corta(TXT_ILHA_TITULO,
-                                 editando ? i18n("Editar abas") : i18n(rotuloAba(aba)),
-                                 SPI_FG_R, SPI_FG_G, SPI_FG_B, 255, editando ? SP_INTERNO : maxT);
-    { float tt = trocaT;
-      if (tt < 0.999f && tituloAnt[0]) {
-        TxtLinha o = txt_linha_corta(TXT_ILHA_TITULO, tituloAnt, SPI_FG_R, SPI_FG_G, SPI_FG_B, 255, maxT);
-        float fo = 1.0f - anim_clamp(tt / 0.35f, 0.0f, 1.0f);
-        if (fo > 0.0f) txt_desenhar_alpha(o, SP_X + x + SP_PAD - (float)trocaDir * SP_TITULO_DESLIZE * tt,
-                                          SP_TIT_Y, a * fo);
-      }
-      txt_desenhar_alpha(t, SP_X + x + SP_PAD + (float)trocaDir * SP_TITULO_DESLIZE * (1.0f - tt),
-                         SP_TIT_Y, a * anim_clamp((tt - 0.2f) / 0.5f, 0.0f, 1.0f)); }
-    if (temAbas() && !editando) desenhaAbas(x, a, SP_W - SP_ABAS_X - SP_PAD - (float)t.w - 28.0f); }
-  x = xp + xl; a *= al;   // dai para baixo e o corpo, que desliza na troca
+  gfx_recorte(cx, 0, SP_X + SP_W - cx, SP_H);
+  v7_sup_ret((GfxRect){ SP_X, 0, SP_W, SP_H }, 0, V7_SF, 1.0f);
+  scCapaDesenhar(SP_X, cx, t);
+  gfx_recorte(cx, 0, SP_X + SP_W - cx, SP_H);
+  scCabecalho(SP_X, t);
+  if (temAbas() && !editando) { scAbas(SP_X, 1.0f); scOrdenar(SP_X, 1.0f); }
+  // A TROCA DE ABA: a lista nova entra por fusao (.clist opacity .25s).
+  { float tt = trocaT, ft = anim_clamp(tt / 0.55f, 0.0f, 1.0f); al = ft; }
+  a *= al;
   if (editando) { desenhaEditar(x, a); gfx_sem_recorte(); return; }
 #ifdef NV_TOUCH_UI
   toquerol_vincular(&toquePainel, (GfxRect){SP_X + x, listaTopo(), SP_W, SP_LISTA_BASE - listaTopo()},
@@ -5112,7 +5082,8 @@ static void desenharPainel(Uint32 agora) {
   if (spPont || (telefoneui_ativo() && aberto && !pop && !tecladoPara && !editando && ctx_inline_painel_ativo()))
     ponteiro_rolagem(toquePainelRolar);
 #endif
-  if (temBarra()) desenhaBarra(x, a);
+  // Versao 7: na TV a barra virou o "Ordenar" da fileira das abas (scOrdenar).
+  if (temBarra() && telefoneui_ativo()) desenhaBarra(x, a);
 
   if (aba == SP_ABA_COLECAO) {
     int n = vertudo_opcoes_n();
@@ -5182,6 +5153,13 @@ static void desenharPainel(Uint32 agora) {
                                       ponteiroLinhaAba, NULL, nAg, 0);
       desenhaBotaoLinha(nAg, x, y, SPS_H_ACAO, a, i18n("Abrir a agenda completa"), NULL, "aj_calendar", 1);
     }
+    gfx_sem_recorte();
+    return;
+  }
+  if (aba == SP_ABA_AVISOS && avisos_lista_n() == 0) {
+    scVazio(SP_X, "!", "Nenhum aviso por enquanto",
+            "Estreias das séries que você acompanha e títulos que voltam ao catálogo aparecem aqui.",
+            "Voltar aos Salvos", foco == 0, a);
     gfx_sem_recorte();
     return;
   }
@@ -5289,11 +5267,19 @@ static void desenharPainel(Uint32 agora) {
     return;
   }
 
-  if (nLinhas == 0) { desenhaVazio(x, a); gfx_sem_recorte(); return; }
+  if (nLinhas == 0) {
+    const char *semSimkl = simkl_aviso_sem_vinculo(ajustes_salvos_no_simkl());
+    scVazio(SP_X, "aj_bookmark", semSimkl ? semSimkl : "Nada salvo por enquanto",
+            semSimkl ? "O + salva no Plan to Watch do Simkl, e ele ainda não está vinculado nesta TV."
+                     : "Aperte + em um filme ou série e ele aparece aqui.", NULL, 0, a);
+    gfx_sem_recorte();
+    return;
+  }
 
   // A lista rola dentro da propria janela, com um segundo recorte: o cabecalho
   // fica de fora dele e por isso nunca e coberto por um card subindo.
-  gfx_recorte(SP_X + xp, listaTopo(), SP_W, SP_LISTA_BASE - listaTopo());
+  // Versao 7: a janela (.cview) comeca em y 544, rente a primeira linha.
+  gfx_recorte(SP_X + xp, listaTopo() + SP_FOCO_AR, SP_W, SP_LISTA_BASE - listaTopo() - SP_FOCO_AR);
   y = listaTopo() + SP_FOCO_AR - scrollY;
 
   // OS ROTULOS DAS SECOES, onde montarLayout os pos. A categoria vazia leva
@@ -5335,7 +5321,8 @@ static void desenharPainel(Uint32 agora) {
         ponteiro_alvo_faixa(ra.x, ra.y, ra.w, ra.h, listaTopo(), SP_LISTA_BASE, ponteiroTitulo, NULL, i, 0); }
       if (estilo == SORG_ESTILO_GRADE) desenhaCelulaGrade(i, x, cy, a);
       else if (estilo == SORG_ESTILO_PAISAGEM) desenhaCelulaPaisagem(i, x, cy, a);
-      else desenhaLinha(i, x, cy, a);
+      else if (i == ex) desenhaLinha(i, x, cy, a);   // aberta pelo menu do cartaz
+      else scLinha(i, SP_X, cy, a, agora);           // versao 7 (.cr)
     }
     if (ex >= 0 && !lista) {
       float passo = estilo == SORG_ESTILO_GRADE ? SPG_PASSO : SPP_PASSO;
