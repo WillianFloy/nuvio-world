@@ -38,6 +38,9 @@
 // os avisos de fonte do player sao frases inteiras e nao ha nada ao lado.
 #define PLR_TEXTO_MAX 1300.0f
 
+static PlrIlhaPedido gav;   // a gaveta World (gavetaDesenhar)
+static char gavT[200], gavD[80], gavI[32];
+static int temGav, gavQuer, emGaveta, gavAberta;
 static PlrIlhaPedido ped, ult;      // o deste quadro e o ultimo com corpo
 static int temPed, temUlt, escondida;
 static char pedTexto[200], pedDir[80], pedIcone[32];
@@ -104,6 +107,11 @@ static Uint32 horaAte;
 static int prevVolta;
 
 void plrilha_pedir(const PlrIlhaPedido *p) {
+  if (p->gaveta) {   // a gaveta mora fora da ilha (gavetaDesenhar)
+    copiar(&gav, p, gavT, gavD, gavI);
+    temGav = 1; gavQuer = 1;
+    return;
+  }
   if (p->centro && p->w > 0.0f && p->h > 0.0f) {
     copiar(&cen, p, cenT, cenD, cenI);
     temCen = 1;
@@ -309,6 +317,71 @@ static void materialWorld(GfxRect r, float raioPx, float a, int semSombra) {
 
 static void plrilha_desenharCorpo_(Uint32 agora);
 // Camada ampliada (escala.h): o corpo desenha na tela virtual.
+// --- GAVETA WORLD (ver plrilha.h) ---------------------------------------------
+static float gavW;
+static Uint32 gavT0;
+int plrilha_em_gaveta(void) { return emGaveta; }
+int plrilha_gaveta_aberta(void) { return gavAberta; }
+static void gavetaDesenhar(Uint32 agora) {
+  float f, k, x, sf[3], sl[3];
+  static int vis;
+  char h[16], fim[64];
+  if (gavQuer && !vis) { vis = 1; gavT0 = agora ? agora : 1u; }
+  if (!gavQuer && vis) { vis = 0; gavT0 = agora ? agora : 1u; }
+  f = gavT0 ? (float)(Sint32)(agora - gavT0) / (vis ? 520.0f : 360.0f) : 1.0f;
+  f = anim_clamp(f, 0.0f, 1.0f);
+  if (anim_politica_reduzida || ajustes_animacoes_reduzidas()) f = 1.0f;
+  k = vis ? v7_bezier(0.2f, 0.0f, 0.0f, 1.0f, f) : 1.0f - v7_bezier(0.4f, 0.0f, 1.0f, 1.0f, f);
+  gavQuer = 0;
+  gavAberta = vis || k > 0.01f;
+  if (!temGav || k < 0.005f) { if (!vis) temGav = 0; gavAberta = vis; return; }
+  if (gav.w > 0.0f) gavW = gav.w;
+  x = NV_TELA_W - gavW * k;
+  v7_sup(V7_SF, &sf[0], &sf[1], &sf[2]);
+  v7_sup(V7_SFL, &sl[0], &sl[1], &sl[2]);
+  { GfxRect R = { x, 0.0f, gavW, NV_TELA_H };
+    float ca = anim_clamp(k * 1.4f - 0.2f, 0.0f, 1.0f);
+    gfx_sombra_sob((GfxRect){ R.x - 60.0f, R.y, R.w + 60.0f, R.h }, 1.0f, 0, 0.5f, 0, 0, 0, 0.55f * k, R, 0.0f, k);
+    gfx_cor(R, 0.0f, sf[0], sf[1], sf[2], 1.0f);
+    gfx_cor((GfxRect){ R.x, R.y, 1.0f, R.h }, 0.0f, sl[0], sl[1], sl[2], 1.0f);
+    gfx_recorte(R.x, R.y, R.w, R.h);
+    // O cabecalho: hora | nome  contagem ............ TITULO
+    { float yc = PLR_GAV_CAB * 0.5f, xx = R.x + 32.0f, dirX = R.x + R.w - 32.0f;
+      TxtLinha lh;
+      horaAgora(h, sizeof h, fim, sizeof fim);
+      lh = txt_linha(TXT_G23B, h, 243, 242, 239, 255);
+      txt_desenhar_alpha(lh, xx, yc - (float)lh.h * 0.5f, ca);
+      xx += (float)lh.w + 14.0f;
+      gfx_cor((GfxRect){ xx, yc - 15.0f, 1.0f, 30.0f }, 0.0f, 1, 1, 1, 0.18f * ca);
+      xx += 15.0f;
+      if (gav.texto && gav.texto[0]) {
+        TxtLinha ln = txt_linha(TXT_G23B, gav.texto, 243, 242, 239, 255);
+        txt_desenhar_alpha(ln, xx, yc - (float)ln.h * 0.5f, ca);
+        xx += (float)ln.w + 14.0f;
+      }
+      if (gav.direita && gav.direita[0]) {
+        TxtLinha ld = txt_linha(TXT_G19M, gav.direita, 141, 141, 150, 255);
+        txt_desenhar_alpha(ld, xx, yc - (float)ld.h * 0.5f + 1.0f, ca);
+        xx += (float)ld.w + 14.0f;
+      }
+      if (titulo[0] && dirX - xx > 80.0f) {
+        char up[256];
+        size_t i;
+        for (i = 0; titulo[i] && i + 1 < sizeof up; i++)
+          up[i] = (titulo[i] >= 'a' && titulo[i] <= 'z') ? (char)(titulo[i] - 32) : titulo[i];
+        up[i] = 0;
+        { TxtLinha lt = txt_linha_corta(TXT_G16B, up, 141, 141, 150, 255, dirX - xx - 24.0f);
+          txt_desenhar_alpha(lt, dirX - (float)lt.w, yc - (float)lt.h * 0.5f, ca); }
+      }
+      gfx_cor((GfxRect){ R.x, PLR_GAV_CAB, R.w, 1.0f }, 0.0f, sl[0], sl[1], sl[2], ca); }
+    if (gav.corpo) {
+      emGaveta = 1;
+      gav.corpo((GfxRect){ R.x, PLR_GAV_CAB + 1.0f, R.w, NV_TELA_H - PLR_GAV_CAB - 1.0f }, ca, gav.u);
+      emGaveta = 0;
+    }
+    gfx_sem_recorte(); }
+}
+
 static void cartaoCentro(Uint32 agora) {
   float dt = cenQuadro ? (float)(agora - cenQuadro) / 1000.0f : 1.0f / 60.0f;
   int quer = temCen;
@@ -355,6 +428,8 @@ static void cartaoCentro(Uint32 agora) {
 
 void plrilha_desenhar(Uint32 agora) {
   ESCALA_INI();
+  gavetaDesenhar(agora);
+  if (gavAberta) escondida = 1;   // a hora foi para o cabecalho da gaveta
   plrilha_desenharCorpo_(agora);
   cartaoCentro(agora);
   ESCALA_FIM();

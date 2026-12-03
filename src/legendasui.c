@@ -644,7 +644,7 @@ int legendasui_evento(const SDL_Event *e) {
 #define LU_PAD_X   18.0f
 #define LU_PAD_Y   22.0f
 #define LU_TIT_H   42.0f   // heading only: the title already sits in the header by the clock
-#define LU_LN_H    88.0f
+#define LU_LN_H    84.0f   // World 03/12: linhas de 84 na gaveta
 #define LU_LN_VAO   4.0f
 #define LU_PE_H    47.0f
 // PONTEIRO (#99). A linha sob o cursor ganha o foco pela mesma focar() das
@@ -692,7 +692,13 @@ int legendasui_teste_foco(int *alvoOut, int *syncOut) {
 }
 
 static int luVis(void) {
-  int n = (int)((NV_VTELA_H - 48.0f - 40.0f - 60.0f - 183.0f + 4.0f) / (LU_LN_H + LU_LN_VAO));
+  int n;
+  // GAVETA WORLD (World 03/12): na TV, a altura da tela inteira (plrilha.h).
+  if (!telefoneui_ativo()) {
+    n = (int)((NV_TELA_H - PLR_GAV_CAB - LU_PAD_Y - 54.0f - 14.0f - 14.0f - LU_PE_H - LU_PAD_Y + LU_LN_VAO) / (LU_LN_H + LU_LN_VAO));
+    return n < 2 ? 2 : n;
+  }
+  n = (int)((NV_VTELA_H - 48.0f - 40.0f - 60.0f - 183.0f + 4.0f) / (LU_LN_H + LU_LN_VAO));
   return n > 7 ? 7 : n < 2 ? 2 : n;
 }
 
@@ -705,7 +711,11 @@ float legendasui_altura(void) {
 }
 
 static void rosto(GfxRect r, const char *idioma, const char *icone, int sel, float a) {
-  if (ajustes_vidro()) gfx_cor(r, 16.0f / r.h, 1, 1, 1, (sel ? 0.12f : 0.07f) * a);
+  // World 03/12 (cores refinadas): so o idioma do perfil muda o fundo, verde-agua.
+  const char *pref = ling_legenda();
+  if (!icone && idioma && idioma[0] && pref && pref[0] && strcmp(pref, "none") && ling_casa(idioma, pref))
+    gfx_cor(r, 16.0f / r.h, 0.059f, 0.435f, 0.388f, a);
+  else if (ajustes_vidro()) gfx_cor(r, 16.0f / r.h, 1, 1, 1, (sel ? 0.12f : 0.07f) * a);
   else if (sel) gfx_cor(r, 16.0f / r.h, 0.22f, 0.227f, 0.259f, a);
   else gfx_cor(r, 16.0f / r.h, 0.125f, 0.129f, 0.153f, a);
   if (icone) {
@@ -1047,13 +1057,26 @@ void legendasui_corpo(GfxRect c, float a) {
     const char *rot[2] = { "Faixas", "Estilo" };
     int cont[2] = { nCand, -1 };
     float sw = plrui_seg(rot, cont, 2, 0, 0, -1.0f, 0, a);
+    if (plrilha_em_gaveta()) {
+      // Na gaveta: o segmentado a esquerda e, a direita, o que a lista mostra.
+      TxtLinha q = txt_linha(TXT_G19M, ver ? nomeIdioma(verIdioma) : mais ? "Todas as legendas" : "Recomendadas", 141, 141, 150, 255);
+      plrui_seg(rot, cont, 2, 0, 0, x0 + 10.0f, ty, a);
+      txt_desenhar_alpha(q, x0 + w - 10.0f - (float)q.w, ty + 27.0f - (float)q.h * 0.5f, a);
+      if (pont) {
+        float w0 = plrui_seg(rot, cont, 1, 0, 0, -1.0f, 0, a);
+        ponteiro_alvo(x0 + 10.0f + w0, ty, sw - w0, 54.0f, NULL, ponteiroAbaEstilo, 0, 0);
+      }
+      t.h = 54 + (int)(LU_TIT_H - 54.0f);   // a linha do segmentado ocupa o titulo
+      goto segFeito;
+    }
     txt_desenhar_alpha(t, x0 + 10.0f, ty, a);
     plrui_seg(rot, cont, 2, 0, 0, x0 + w - 10.0f - sw, ty + (float)t.h - 54.0f, a);
     if (pont) {   // a aba "Estilo": o que sobra depois do primeiro segmento
       float w0 = plrui_seg(rot, cont, 1, 0, 0, -1.0f, 0, a);
       ponteiro_alvo(x0 + w - 10.0f - sw + w0, ty + (float)t.h - 54.0f, sw - w0, 54.0f, NULL, ponteiroAbaEstilo, 0, 0);
-    } }
-  y += LU_TIT_H + 14.0f;
+    }
+  segFeito:; }
+  y += (plrilha_em_gaveta() ? 54.0f : LU_TIT_H) + 14.0f;
 #ifdef NV_TOUCH_UI
   if (telefoneui_ativo()) {
     if (!toquerol_livre(&toqueLegendas)) {
@@ -1090,6 +1113,7 @@ void legendasui_corpo(GfxRect c, float a) {
       desenharLinha(&linhas[i], i, i == foco, x0, y + (i - rolagem) * (LU_LN_H + LU_LN_VAO), w, a);
     y += (fim - rolagem) * LU_LN_H + (fim - rolagem > 0 ? (fim - rolagem - 1) * LU_LN_VAO : 0.0f) + 14.0f;
   }
+  if (plrilha_em_gaveta()) y = c.y + c.h - LU_PAD_Y - LU_PE_H;   // o rodape no pe da gaveta
   gfx_cor((GfxRect){ x0, y, w, 1.0f }, 0.0f, 1, 1, 1, 0.07f * a);
   { float yc = y + 16.0f + 15.0f;
     if (aviso[0] && (Sint32)(avisoAte - SDL_GetTicks()) > 0) {

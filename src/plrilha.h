@@ -52,7 +52,20 @@ typedef struct {
   int semSombra;            // 1 = material sem a sombra caida (Fontes)
   int tituloLeve;           // 1 = titulo delicado (PLR_TIT_*): Medium um degrau abaixo, cinza polido
   const char *sub;          // World 03/12 (alerta, Grupo 4): 2a linha em cinza, o que fazer; a linha vira 88 px e perde a hora
+  // GAVETA WORLD (World 03/12, Grupo 6 · paineis do player, aprovada): o corpo
+  // vira a gaveta pela direita, da altura da tela (O3: 520 ms entrando, 360
+  // saindo), com o cabecalho aprovado — a hora sai da ilha para o cabecalho,
+  // seguida de `texto` (o nome do painel) e de `direita` (a contagem); o
+  // titulo aberto vai a direita, em caixa alta. `w` e a largura da gaveta; `h`
+  // e ignorado (o corpo vai do fio ate o pe da tela).
+  int gaveta;
 } PlrIlhaPedido;
+// 1 enquanto a ilha chama o corpo de uma GAVETA (o corpo some com o proprio
+// titulo, que foi para o cabecalho, e estica a lista ate o pe).
+int plrilha_em_gaveta(void);
+// 1 se uma gaveta esta de pe (no ultimo quadro): o OSD sai enquanto isso.
+int plrilha_gaveta_aberta(void);
+#define PLR_GAV_CAB 96.0f
 
 // Titulo delicado (#205, "Central de controle"): #A8ADB5 no vidro escuro (~8:1).
 #define PLR_TIT_ESTILO TXT_G20M

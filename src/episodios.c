@@ -46,8 +46,16 @@
 // Linhas a vista: 4, ou menos quando a ilha nao cabe na altura da tela virtual
 // (escala.h: 3 em 120%, 2 em 150%). O miolo fixo da ilha sao 251, a pilula da
 // hora por cima ~60, e as margens de cima e de baixo.
+// GAVETA WORLD (World 03/12): na TV, a gaveta de 1120 px com o poster fixo a
+// esquerda; a lista vai do segmentado ate o rodape.
+#define EP_GAV_W   1120.0f
+#define EP_GAV_COL  340.0f   // a coluna do poster e da ficha
+static int epGaveta(void) { return !telefoneui_ativo(); }
 static int epVis(void) {
-  int n = (int)((NV_TELA_H - 48.0f - 40.0f - 60.0f - 251.0f) / 160.0f);
+  int n;
+  if (epGaveta())
+    return (int)((NV_TELA_H - PLR_GAV_CAB - EP_PAD_Y - EP_SEG_H - 14.0f - 14.0f - 47.0f - EP_PAD_Y) / EP_ROW);
+  n = (int)((NV_TELA_H - 48.0f - 40.0f - 60.0f - 251.0f) / 160.0f);
   return n > 4 ? 4 : n < 2 ? 2 : n;
 }
 #define EP_VIS    epVis()
@@ -835,7 +843,7 @@ void episodios_evento(const SDL_Event *ev) {
   int nt = nTemporadas(), n = nLinhas();
   if (k == SDLK_UP) { if (grupo == 1 && foco > 0) foco--; else grupo--; }
   if (k == SDLK_DOWN) { if (grupo < 1) grupo++; else if (foco < n - 1) foco++; }
-  if (grupo < -1) grupo = -1;
+  if (grupo < (epGaveta() ? 0 : -1)) grupo = epGaveta() ? 0 : -1;   // na gaveta nao ha o disco de fechar (Voltar fecha)
   // ESQUERDA/DIREITA TROCAM DE TEMPORADA TAMBEM COM O FOCO NUM EPISODIO (dono,
   // 03/10): a lista e vertical, entao os lados nao tem outro uso ali. O foco
   // continua na lista (no primeiro episodio da temporada nova); nas pontas
@@ -1092,9 +1100,44 @@ static void corpoIlha(GfxRect c, float a, void *u) {
     ponteiro_alvo(0, 0, NV_TELA_W, NV_TELA_H, NULL, ponteiroEpFora, 0, 0);
     ponteiro_alvo(ilha.x, ilha.y, ilha.w, ilha.h, NULL, NULL, 0, 0);
   }
-  // CABECALHO: kicker com a serie, "Episodios"; o fechar e um disco (grupo -1).
+  // GAVETA: o poster da serie e a ficha fixos a esquerda; a lista a direita.
+  if (plrilha_em_gaveta()) {
+    float px = c.x + 32.0f, pw = EP_GAV_COL - 32.0f - 8.0f, py = c.y + EP_PAD_Y;
+    if (ci) {
+      GLuint pt = ci->poster[0] ? tex_obter_larg(ci->poster, 300) : 0;
+      GfxRect pr = { px, py, pw, pw * 1.5f };
+      gfx_cor(pr, 14.0f / pr.h, 0.125f, 0.129f, 0.153f, a);
+      if (pt) { gfx_tex_aspect_atual = tex_aspecto(ci->poster); gfx_rect(pr, pt, GFX_CARD, 0, 0, 0, 14.0f / pr.h, 0, 0, 0, a); gfx_tex_aspect_atual = 0; }
+      py += pr.h + 20.0f;
+      { TxtLinha tn = txt_linha_corta(TXT_G23B, ci->titulo, 243, 242, 239, 255, pw);
+        txt_desenhar_alpha(tn, px, py, a); py += (float)tn.h + 8.0f; }
+      { char ficha[160], ano[8];
+        int nt = nTemporadas(), ne = cat_n_episodios(titulo);
+        snprintf(ano, sizeof ano, "%.4s", ci->dataEstreia);
+        snprintf(ficha, sizeof ficha, "%s%s%d %s · %d %s", ano[0] ? ano : "", ano[0] ? " · " : "",
+                 nt, i18n(nt == 1 ? "temporada" : "temporadas"), ne, i18n(ne == 1 ? "episódio" : "episódios"));
+        py += txt_bloco(TXT_G19M, ficha, 168, 173, 181, px, py, pw, 26.0f, a, 2) + 10.0f; }
+      // O progresso: quantos episodios ja assistidos da serie.
+      { int k, vistos = 0, ne = cat_n_episodios(titulo);
+        for (k = 0; k < ne; k++) { const CatEp *e = cat_episodio(titulo, k); if (e && vistoep_estado(ci->imdb, e->temporada, e->episodio) == 1) vistos++; }
+        if (ne > 0) {
+          char pg[64];
+          float ar, ag, ab;
+          ajustes_acento(&ar, &ag, &ab);
+          gfx_cor((GfxRect){ px, py, pw, 4.0f }, 0.5f, 1, 1, 1, 0.14f * a);
+          gfx_cor((GfxRect){ px, py, pw * (float)vistos / (float)ne, 4.0f }, 0.5f, ar, ag, ab, a);
+          snprintf(pg, sizeof pg, i18n("%d de %d assistidos"), vistos, ne);
+          { TxtLinha l = txt_linha(TXT_G16B, pg, 168, 173, 181, 255); txt_desenhar_alpha(l, px, py + 12.0f, a); }
+        } }
+    }
+    x0 = c.x + EP_GAV_COL; w = c.w - EP_GAV_COL - 24.0f;
+    ilha = (GfxRect){ c.x, c.y - PLR_GAV_CAB, c.w, c.h + PLR_GAV_CAB };
+    y -= EP_TIT_H + 14.0f;   // o nome ja esta no cabecalho
+  } else {
   txt_desenhar_alpha(txt_linha(TXT_ILHA_PERGUNTA, "Episódios", 243, 242, 239, 255), x0 + 10.0f, y, a);
-  { GfxRect d = { x0 + w - 10.0f - 56.0f, y - 7.0f, 56.0f, 56.0f };
+  }
+  // CABECALHO: kicker com a serie, "Episodios"; o fechar e um disco (grupo -1).
+  if (!plrilha_em_gaveta()) { GfxRect d = { x0 + w - 10.0f - 56.0f, y - 7.0f, 56.0f, 56.0f };
     int f = grupo == -1;
     float k = f ? plrui_tinta() / 255.0f : 0.85f;
     if (f) plrui_pilula_foco(d, a); else plrui_botao_repouso(d, a);
@@ -1166,6 +1209,7 @@ static void corpoIlha(GfxRect c, float a, void *u) {
     196, 198, 204, x0 + 10.0f, topo + 12.0f, w - 20.0f, 30, a, 3);
   gfx_recorte(ilha.x, ilha.y, ilha.w, ilha.h);   // de volta ao recorte da ilha
   y = base + 14.0f;
+  if (plrilha_em_gaveta()) y = c.y + c.h - EP_PAD_Y - EP_PE_H;
   // RODAPE sob um fio: "4 de 8 episodios" e a dica do gesto (pressao longa
   // nao se descobre sozinha num D-pad).
   gfx_cor((GfxRect){ x0, y, w, 1.0f }, 0.0f, 1, 1, 1, 0.07f * a);
@@ -1200,7 +1244,8 @@ static void episodios_desenharCorpo_(void) {
   if (!aberto) return;   // fechando: a ilha encolhe com o ultimo corpo
   { PlrIlhaPedido p;
     memset(&p, 0, sizeof p);
-    p.w = EP_W;
+    if (epGaveta()) { p.gaveta = 1; p.w = EP_GAV_W; p.texto = i18n("Episódios"); }
+    p.w = p.gaveta ? EP_GAV_W : EP_W;
     p.h = alturaCorpo();
     p.corpo = corpoIlha;
     p.modal = vmAberto && !vmSo;

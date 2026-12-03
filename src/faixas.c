@@ -64,7 +64,9 @@ static void ajustarRolagem(void);
 static float anim;
 // 0..1: a folha de legenda virando a BARRA DE ESTILO no topo (barra_desenhar).
 static float animTopo;
-#define FX_BARRA_COLS 5
+// World 03/12: na gaveta o Estilo e uma grade de DUAS colunas, com o controle
+// embaixo dela (e a amostra no video); fora dela (celular) as cinco de antes.
+#define FX_BARRA_COLS (telefoneui_ativo() ? 5 : 2)
 // As cores das legendas, na ordem de VIDEO_LEG_CORES (a mesma de player.c).
 static void corLegenda(int i, int *r, int *g, int *b) {
   static const unsigned char c[VIDEO_LEG_NCORES][3] = {
@@ -1481,14 +1483,24 @@ static void ajustarRolagem(void) {
 #define IL_PAD_X     18.0f
 #define IL_PAD_Y     22.0f
 #define IL_TIT_H     42.0f
-#define IL_LN_H      88.0f
+#define IL_LN_H      84.0f   // World 03/12: linhas de 84 na gaveta
 #define IL_LN_VAO     4.0f
 #define IL_PE_H      47.0f
 // Linhas da lista a vista: 6, ou menos se a ilha nao couber na altura da tela
 // virtual (escala.h; em 150% sao 4). A conta: o miolo fixo da ilha (183), a
 // pilula da hora por cima (~60) e as margens de cima e de baixo.
+// GAVETA WORLD (World 03/12): na TV a folha e a gaveta da altura da tela
+// (plrilha.h); cabem as linhas entre o cabecalho de 96 e o rodape.
+static int fxGaveta(void) { return !telefoneui_ativo(); }
 static int ilVisN(int extra) {
-  int n = (int)((NV_TELA_H - 48.0f - 40.0f - 60.0f - 183.0f + 4.0f) / (88.0f + 4.0f)) - extra;
+  int n;
+  if (fxGaveta()) {
+    // Legendas tem a linha do segmentado (54 + 14); Audio nao tem titulo.
+    float topo = extra == 0 ? 54.0f + 14.0f : 0.0f;
+    n = (int)((NV_TELA_H - PLR_GAV_CAB - 22.0f - topo - 14.0f - 47.0f - 22.0f + 4.0f) / (IL_LN_H + 4.0f)) - extra;
+    return n < 2 ? 2 : n;
+  }
+  n = (int)((NV_TELA_H - 48.0f - 40.0f - 60.0f - 183.0f + 4.0f) / (88.0f + 4.0f)) - extra;
   return n > 6 ? 6 : n < 2 ? 2 : n;
 }
 #define IL_VIS        ilVisN(0)
@@ -1529,7 +1541,11 @@ static void partirRotulo(const char *r, char *nome, size_t tn, char *sub, size_t
 
 // O "rosto" do idioma: o codigo em caixa alta num quadrado de 52.
 static void rostoIdioma(GfxRect r, const char *idioma, const char *icone, int sel, float a) {
-  if (ajustes_vidro()) gfx_cor(r, 16.0f / r.h, 1, 1, 1, (sel ? 0.12f : 0.07f) * a);
+  // World 03/12 (cores refinadas): so o idioma do perfil muda o fundo, verde-agua.
+  const char *pref = modo ? ling_legenda() : ling_audio();
+  if (!icone && idioma && idioma[0] && pref && pref[0] && strcmp(pref, "none") && ling_casa(idioma, pref))
+    gfx_cor(r, 16.0f / r.h, sel ? 0.06f : 0.059f, sel ? 0.44f : 0.435f, sel ? 0.39f : 0.388f, a);
+  else if (ajustes_vidro()) gfx_cor(r, 16.0f / r.h, 1, 1, 1, (sel ? 0.12f : 0.07f) * a);
   else if (sel) gfx_cor(r, 16.0f / r.h, 0.22f, 0.227f, 0.259f, a);
   else gfx_cor(r, 16.0f / r.h, 0.125f, 0.129f, 0.153f, a);
   if (icone) {
@@ -1762,7 +1778,9 @@ static void corpoLista(GfxRect c, float a) {
   int col = modo ? 1 : 0, n = nLinhas(col), r, fim, i;
   float x0 = c.x + IL_PAD_X, w = c.w - IL_PAD_X * 2.0f, y = c.y + IL_PAD_Y;
   // Titulo (o filme ja esta no cabecalho); a direita, a contagem (audio) ou o segmentado (legendas).
-  { TxtLinha t = txt_linha(TXT_ILHA_PERGUNTA, modo ? "Legendas" : "\xc3\x81udio", 243, 242, 239, 255);
+  // Na gaveta o nome e a contagem estao no cabecalho: sem linha de titulo.
+  if (plrilha_em_gaveta()) y -= IL_TIT_H + 14.0f;
+  else { TxtLinha t = txt_linha(TXT_ILHA_PERGUNTA, modo ? "Legendas" : "\xc3\x81udio", 243, 242, 239, 255);
     float ty = y;
     txt_desenhar_alpha(t, x0 + 10.0f, ty, a);
     if (!modo) {
@@ -1819,6 +1837,7 @@ static void corpoLista(GfxRect c, float a) {
   }
   if (!n) txt_bloco(TXT_ILHA_TEXTO, "Nenhuma faixa disponível nesta fonte.", 160, 160, 158, x0 + 10.0f, y + 12.0f, w - 20.0f, 28, a, 2);
   y += (n ? (fim - r) * IL_LN_H + (fim - r - 1) * IL_LN_VAO : 60.0f) + 14.0f;
+  if (plrilha_em_gaveta()) y = c.y + c.h - IL_PAD_Y - IL_PE_H;   // o rodape no pe da gaveta
   // RODAPE: "2 de 4" e as dicas do codigo, sob um fio de 1 px.
   gfx_cor((GfxRect){ x0, y, w, 1.0f }, 0.0f, 1, 1, 1, 0.07f * a);
   { char q[32];
@@ -2079,10 +2098,46 @@ static void controleEstilo(int i, GfxRect g, float a, int ativo) {
 
 static float alturaEstilo(void) { return IL_PAD_Y + IL_EST_TOPO + 14.0f + IL_EST_GRADE_H + IL_PAD_Y; }
 
+// O ESTILO NA GAVETA: o segmentado (Faixas | Estilo) no alto, a grade de duas
+// colunas e, quando um item abre, o controle EMBAIXO da grade (a grade fica,
+// o item aberto continua em foco); o rodape no pe.
+static void corpoEstiloGaveta(GfxRect c, float a, float x0, float w, float cw, int assentada) {
+  float y = c.y + IL_PAD_Y;
+  int i;
+  { const char *rot[2] = { "Faixas", "Estilo" };
+    int cont[2] = { nLinhas(1), -1 };
+    plrui_seg(rot, cont, 2, 1, 0, x0 + 10.0f, y, a);
+    if (assentada) ponteiro_alvo(x0 + 10.0f, y, plrui_seg(rot, cont, 1, 1, 0, -1.0f, 0, a), 54.0f, NULL, ponteiroAba, 0, 0); }
+  y += 54.0f + 14.0f;
+  for (i = 0; i < FX_N_ESTILO; i++) {
+    GfxRect r = { x0 + (i % FX_BARRA_COLS) * (cw + 6.0f), y + (i / FX_BARRA_COLS) * (IL_EST_CEL_H + 6.0f), cw, IL_EST_CEL_H };
+    celulaEstilo(i, r, a, assentada && ctl < 0);
+  }
+  y += IL_EST_FILEIRAS * (IL_EST_CEL_H + 6.0f) + 8.0f;
+  if (ctlAnim > 0.005f && ctlVis >= 0) {
+    float ac = a * anim_clamp((ctlAnim - 0.1f) * 1.4f, 0.0f, 1.0f);
+    float hc = estTipo(ctlVis) == 3 ? c.y + c.h - IL_PAD_Y - IL_PE_H - 14.0f - y : IL_EST_CEL_H;
+    GfxRect g = { x0, y + 12.0f * (1.0f - ctlAnim), w, hc };
+    if (estTipo(ctlVis) == 3) fontesCtl(g, ac, assentada && ctl >= 0 && ctlAnim > 0.99f);
+    else if (estTipo(ctlVis) == 1) sliderCtl(ctlVis, g, ac, assentada && ctl >= 0 && ctlAnim > 0.99f);
+    else paletaCtl(g, ac, assentada && ctl >= 0 && ctlAnim > 0.99f);
+  }
+  { float yf = c.y + c.h - IL_PAD_Y - IL_PE_H, yc = yf + 16.0f + 15.0f;
+    const char *k[3] = { "\xe2\x86\x90 \xe2\x86\x92", "OK", "Voltar" }, *rt[3];
+    int t0 = ctl >= 0 ? estTipo(ctl) : 0;
+    gfx_cor((GfxRect){ x0, yf, w, 1.0f }, 0.0f, 1, 1, 1, 0.07f * a);
+    if (ctl >= 0) {
+      rt[0] = t0 == 1 ? "Ajustar" : "Escolher"; rt[1] = "Pronto"; rt[2] = "Voltar";
+      if (t0 == 3) k[0] = "\xe2\x86\x91 \xe2\x86\x93 \xe2\x86\x90 \xe2\x86\x92";
+    } else { rt[0] = "Op\xc3\xa7\xc3\xa3o"; rt[1] = estTipo(foco[FX_COL_ESTILO]) ? "Abrir" : "Mudar"; rt[2] = "Fechar"; }
+    plrui_dicas(k, rt, 3, x0 + w - 10.0f, yc, 1, a); }
+}
+
 static void corpoEstilo(GfxRect c, float a) {
   float pad = estiloPadX(), x0 = c.x + pad, w = c.w - pad * 2.0f, y = c.y + IL_PAD_Y;
-  float cw = (w - 4.0f * 6.0f) / FX_BARRA_COLS;
+  float cw = (w - (float)(FX_BARRA_COLS - 1) * 6.0f) / FX_BARRA_COLS;
   int i, assentada = a > 0.99f && ponteiro_ativo();
+  if (plrilha_em_gaveta()) { corpoEstiloGaveta(c, a, x0, w, cw, assentada); return; }
   { TxtLinha t = txt_linha(TXT_G30B, "Legendas", 243, 242, 239, 255);
     const char *rot[2] = { "Faixas", "Estilo" };
     int cont[2] = { nLinhas(1), -1 };
@@ -2141,9 +2196,22 @@ static void faixas_desenharCorpo_(Uint32 agora) {
   { int dir = plrilha_direita(), est = faixas_estilo_topo();
     // O video fica sem veu cheio: so o degrade do lado da ilha (a lista) ou o
     // de cima (o estilo, com a previa no video), pelo shader com dither.
-    if (est) gfx_veu_css((GfxRect){ 0, 0, NV_TELA_W, 260.0f }, 1, 1.38f, 1.0f, 0.52f * anim);
+    if (fxGaveta()) gfx_veu_css((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 3, 1.38f, 1.0f, 0.42f * anim);
+    else if (est) gfx_veu_css((GfxRect){ 0, 0, NV_TELA_W, 260.0f }, 1, 1.38f, 1.0f, 0.52f * anim);
     else gfx_veu_css((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, dir ? 3 : 2, 1.38f, 1.0f, 0.42f * anim);
     if (!aberta) return;   // fechando: a ilha encolhe com o ultimo corpo
+    if (fxGaveta()) {
+      // World 03/12: a gaveta pela direita; o nome e a contagem no cabecalho.
+      static char cont[48];
+      PlrIlhaPedido p;
+      memset(&p, 0, sizeof p);
+      p.gaveta = 1; p.w = est ? 860.0f : 760.0f;
+      p.texto = (est || modo) ? i18n("Legendas") : i18n("\xc3\x81udio");
+      if (!est && !modo) { snprintf(cont, sizeof cont, i18n("%d faixas"), nLinhas(0)); p.direita = cont; }
+      p.corpo = corpoIlha;
+      plrilha_pedir(&p);
+      return;
+    }
     { PlrIlhaPedido p;
       memset(&p, 0, sizeof p);
       p.w = est ? NV_TELA_W - 192.0f : IL_W;
