@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include "gavdestr.h"
 #include "ajustes.h"
+#include "addonlogo.h"
 // World: sem vidro no Android (ver ajustes_vidro). As capturas do vidro
 // (NV_VIDRO_TESTE) continuam podendo liga-lo.
 #if defined(NV_ANDROID) && !defined(NV_VIDRO_TESTE) && !defined(NV_SEM_VIDRO)
@@ -763,6 +764,7 @@ typedef enum {
   AJ_RAIL_TAMANHO,         // World 22/11: tamanho da barra lateral: 0 Pequeno | 1 Medio (o de sempre) | 2 Grande (local)
   AJ_MENU_SEGURAR,         // APOSENTADO (27/11): era Folha | Desdobrar; so a Folha ficou. A chave fica (dados gravados)
   AJ_RELOGIO_REPOUSO,      // World 03/12: o relogio em repouso: 0 Capsula (S1) | 1 Hora livre (S2) (local)
+  AJ_ADDON_LOGOS,          // World 03/12: Exibir logos dos addons (o campo logo do manifesto): V_LIGA, ligado (local)
   AJ_N
 } OpcaoId;
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
@@ -1918,6 +1920,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Tamanho do menu lateral",         V_MENU_TOPO_TAMANHO, 3), // railTamanhoLocal (World 22/11)
   ESC("Menu de opções",                  V_MENU_SEGURAR, 1),      // menuSegurarLocal: aposentada (27/11), fora da tela
   ESC("Relógio em repouso",              V_RELOGIO_REPOUSO, 2),   // relogioRepousoLocal (World 03/12)
+  ESC("Exibir logos dos addons",         V_LIGA, 2),   // addonLogosLocal (World 03/12)
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2263,6 +2266,7 @@ static const char *CHAVE[] = {
   "railTamanhoLocal",
   "menuSegurarLocal",
   "relogioRepousoLocal",
+  "addonLogosLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -3124,6 +3128,7 @@ int ajustes_relogio_pos(void) { return valor[AJ_RELOGIO_POS]; }
 int ajustes_classif_player(void) { return lig(AJ_PLR_CLASSIF); }
 int ajustes_relogio_12h(void) { return valor[AJ_RELOGIO_12H] == 1; }
 int ajustes_relogio_livre(void) { return valor[AJ_RELOGIO_REPOUSO] == 1; }
+int ajustes_addon_logos(void) { return lig(AJ_ADDON_LOGOS); }
 // GB da faixa de tamanho da escolha automatica; 0 = "Sem limite".
 int ajustes_tamanho_max_gb(void) { int v = valor[AJ_TAM_MAX]; return v < 0 || v >= (int)(sizeof TAMANHO_GB / sizeof *TAMANHO_GB) ? 0 : TAMANHO_GB[v]; }
 int ajustes_tamanho_min_gb(void) { int v = valor[AJ_TAM_MIN]; return v < 0 || v >= (int)(sizeof TAMANHO_GB / sizeof *TAMANHO_GB) ? 0 : TAMANHO_GB[v]; }
@@ -6166,6 +6171,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_DET_TRAILER_SOM: /* o web nao tem */
     case AJ_COL_ARTE_CONTA: /* arte do addon: o web nao tem estas escolhas */
     case AJ_SELOS_CORES:    /* no web a cor vem do pacote de selos importado */
+    case AJ_ADDON_LOGOS:    /* World 03/12: o web nao le o logo do manifesto */
     case AJ_SELOS_PACOTE: case AJ_SELOS_PACOTE_ADD: case AJ_SELOS_PACOTE_REM: /* a escolha e por perfil, em selospacote.c */
     case AJ_URL_LISTA: case AJ_URL_M3U_ADD: case AJ_URL_XMLTV_ADD: case AJ_URL_REM: /* por perfil, em ltv-urls-p<N>.txt */
     case AJ_LIVETV_RES: case AJ_LIVETV_FORMATO: case AJ_LIVETV_ESPERA:
@@ -7858,6 +7864,7 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_LIVETV_SUGERIR: return "Os canais que a lista não separa em categorias são agrupados por sugestão do Jev, que recebe só o nome do canal. As categorias que a lista já traz não mudam.";
     case AJ_LIVETV_MODO: return "Teste para TVs em que o canal chega mas não aparece. A é o modo de sempre; B não escolhe a faixa de vídeo antes de o canal abrir; C também manda o pedido no formato de transmissão ao vivo. O diagnóstico da Live TV testa os três.";
     case AJ_LIVETV_DIAG: return "Mede a rede até o provedor, lê a conta Xtream e testa vários canais: se tocam, em que formato, com que resolução e em quanto tempo. No fim sugere ajustes da Live TV e pode aplicá-los.";
+    case AJ_ADDON_LOGOS: return "O logo que o addon manda no manifesto aparece onde o nome dele aparece: nas Fontes, no Áudio, nas Legendas e na lista de addons. Sem logo, fica a inicial do nome. Desligado, nem o logo nem o espaço dele aparecem.";
     case AJ_SELOS_CORES: return "Na lista de fontes, cada selo (4K, HDR, Dolby, codec, serviço) ganha a cor do seu tipo, como no pacote de selos do Nuvio. Desligado, os selos ficam brancos.";
     case AJ_SELOS_PACOTE: return "Qual pacote de selos desenha a lista de fontes. Do Nuvio é o pacote que vem no app; os outros são os pacotes da sua conta (importados no Nuvio web) e os que você adiciona aqui. Vale para este perfil. Se nenhum selo do pacote combinar com a fonte, ela usa os selos do app.";
     case AJ_SELOS_PACOTE_ADD: return "Adiciona um pacote de selos pelo link do JSON dele (no máximo 3 no total, contando os da conta). O pacote entra já escolhido.";
@@ -10910,7 +10917,7 @@ static AjPreview familiaPreviaOpcao(int op) {
     case AJ_LEG_FORCADA:
     case AJ_AUD_LINGUA: case AJ_AUD_LINGUA2: case AJ_PAUSA_OVERLAY: case AJ_PLR_CLASSIF: case AJ_TELA_ABERTURA: case AJ_ABERTURA_ADDON: case AJ_ABERTURA_FUNDO: case AJ_ABERTURA_ESTILO: case AJ_FONTE_MANUAL:
     case AJ_PLR_FORMATO:
-    case AJ_FONTE_AUTO: case AJ_FONTE_REPOR: case AJ_FONTE_TEXTO: case AJ_FONTE_ORDEM_ADDON: case AJ_SELOS_CORES: case AJ_FONTE_TOCAR_CONFERINDO: case AJ_FONTE_AQUECER: case AJ_FONTE_CONFERIR_VARIAS: case AJ_FONTE_PREPARAR: case AJ_FONTE_PRECARREGAR:
+    case AJ_FONTE_AUTO: case AJ_FONTE_REPOR: case AJ_FONTE_TEXTO: case AJ_FONTE_ORDEM_ADDON: case AJ_SELOS_CORES: case AJ_ADDON_LOGOS: case AJ_FONTE_TOCAR_CONFERINDO: case AJ_FONTE_AQUECER: case AJ_FONTE_CONFERIR_VARIAS: case AJ_FONTE_PREPARAR: case AJ_FONTE_PRECARREGAR:
     case AJ_FONTE_GRUPO: case AJ_FONTE_GRUPO_SESSOES:
     case AJ_LINK_REUSAR: case AJ_LINK_PRAZO:
     case AJ_FONTE_PRIORIDADE: case AJ_FONTE_HDR: case AJ_FONTE_IDIOMA_AUDIO:

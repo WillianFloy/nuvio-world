@@ -1575,7 +1575,8 @@ static void ajSubLista(const AjSubLinha *L, int n, int foco, const AjDica *d, in
     if (L[i].icone) {
       ajNeutro((GfxRect){ r.x + 22, yc - 26, 52, 52 }, 15, 0.09f, 0.141f, 0.149f, 0.173f, a);
       ajIcone(L[i].icone, r.x + 22 + 14, yc - 12, 24, 0.85f * a);
-    } else ajRosto(L[i].nome, r.x + 22, yc - 26, 52, 15, 0.09f, 0.85f * a, TXT_ILHA_INICIAL);
+    } else if (!addonlogo_desenhar(r.x + 22, yc - 26, 52, L[i].nome, a))   // World 03/12: o logo do manifesto
+      ajRosto(L[i].nome, r.x + 22, yc - 26, 52, 15, 0.09f, 0.85f * a, TXT_ILHA_INICIAL);
     if (L[i].pilula >= 0) cw = aj2PilulaEstado(-1, r.x + r.w - 22.0f, yc, L[i].pilula, a) + 16.0f;
     if (L[i].chevron) {
       float dir = r.x + r.w - 22.0f - cw;

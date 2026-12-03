@@ -99,7 +99,10 @@ const char *addons_base(int i);   // URL base, sem /manifest.json
 void addons_catalogo_chave(const char *id, const char *base, const char *tipo,
                            const char *catalogo, char *dst, unsigned tam);
 const char *addons_id_manifesto(int i);   // "id" do manifesto; "" ate a sonda ler
-const char *addons_nome_por_id(const char *id);   // nome de exibicao; "" se nao ha
+const char *addons_nome_por_id(const char *id);
+// World 03/12: o "logo" do manifesto (addonlogo.h); "" = sem logo.
+const char *addons_logo(int i);
+const char *addons_logo_por_nome(const char *nome);   // nome de exibicao; "" se nao ha
 const char *addons_base_por_id(const char *idManifesto);   // "" ate a sonda conhecer o id
 int addons_base_por_id_copiar(const char *idManifesto, char *base, unsigned tam);
 typedef enum {

@@ -533,7 +533,8 @@ void  ajustes_ui_saida(int w, int h);
 int   ajustes_relogio_ligado(void);
 int   ajustes_relogio_pos(void);
 int   ajustes_relogio_12h(void);
-int   ajustes_relogio_livre(void);  // World 03/12: 1 = S2 Hora livre (so o texto em repouso)   // 1 = 12 h com AM/PM (relogio.h)
+int   ajustes_relogio_livre(void);
+int   ajustes_addon_logos(void);   // World 03/12: 1 = mostrar o logo do manifesto (addonlogo.h)  // World 03/12: 1 = S2 Hora livre (so o texto em repouso)   // 1 = 12 h com AM/PM (relogio.h)
 // Local interface factor: 0.8..1.5, or automatic from physical panel size.
 // #477: synopsis typography follows the local Synopsis size (Normal/Grande).
 int ajustes_sinopse_tamanho(void);

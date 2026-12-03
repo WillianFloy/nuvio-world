@@ -66,6 +66,7 @@ static struct {
   int meta;      // declara o resource "meta" (ficha e lista de episodios)
   int ativo, sondado;
   char id[96];   // "id" do manifesto; as colecoes da conta apontam para ele
+  char logo[512];   // World 03/12: o "logo" (opcional) da RAIZ do manifesto; "" = sem logo
   int identidadeFalhou;   // tentativa terminou sem id; nao e ausencia confirmada
   // Catalogos de canal do manifesto (ver addons_catalogos_canal). `canalLido`
   // separa "nao declara nenhum" de "manifesto ainda nao lido".
@@ -715,6 +716,16 @@ const char *addons_nome_por_id(const char *id) {
   int i;
   if (!id || !id[0]) return "";
   for (i = 0; i < nAddon; i++) if (addon[i].id[0] && !strcmp(addon[i].id, id)) return addon[i].nome;
+  return "";
+}
+
+// World 03/12: o logo do manifesto pelo nome de exibicao (Stream.provedor,
+// faixas de outra fonte) ou pela posicao; "" quando o addon nao manda.
+const char *addons_logo(int i) { return (i >= 0 && i < nAddon) ? addon[i].logo : ""; }
+const char *addons_logo_por_nome(const char *nome) {
+  int i;
+  if (!nome || !nome[0]) return "";
+  for (i = 0; i < nAddon; i++) if (!strcmp(addon[i].nome, nome)) return addon[i].logo;
   return "";
 }
 
@@ -2009,6 +2020,11 @@ static void capacidadesDoManifesto(int i, const char *corpo) {
   { char nome[64];
     if (js_texto_raiz(corpo, "name", nome, sizeof nome) && nome[0])
       snprintf(addon[i].nome, sizeof addon[i].nome, "%s", nome); }
+  // World 03/12 (Grupo 7 · logo dos addons): o "logo" da raiz, so http(s).
+  { char lg[512];
+    addon[i].logo[0] = 0;
+    if (js_texto_raiz(corpo, "logo", lg, sizeof lg) && (!strncmp(lg, "https://", 8) || !strncmp(lg, "http://", 7)))
+      snprintf(addon[i].logo, sizeof addon[i].logo, "%s", lg); }
   ws_decl_ler(corpo, &addon[i].ws);   // antes dos retornos cedo, como o id
   // CATALOGOS DE CANAL, antes do retorno cedo de "resources": um manifesto
   // sem resources legivel ainda declara catalogs[], e o guia precisa deles.

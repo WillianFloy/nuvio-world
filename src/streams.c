@@ -1,4 +1,5 @@
 #include "streams.h"
+#include "addonlogo.h"
 #include "plrui.h"
 #include "ondever.h"
 #include "naovideo.h"
@@ -5243,7 +5244,10 @@ static void desenhaDetalhe(float x, float w, int ptr) {
   plrui_kicker("Detalhes da fonte",ix,y,243,242,239,a*.45f);
   gfx_icone((GfxRect){ix+iw-24,y-3,24,24},"aj_info",.7f,.7f,.7f,a*.8f);
   y+=34.0f;
-  if(detProv[0]) txt_desenhar_alpha(txt_linha_corta(TXT_PAINEL_ITEM,detProv,(int)(ar*255),(int)(ag*255),(int)(ab*255),255,iw),ix,y,a);
+  if(detProv[0]) {   // World 03/12: o logo do addon na ficha
+    float lgw=addonlogo_desenhar(ix,y,32.0f,detProv,a);
+    float dx=lgw>0?lgw+12.0f:0.0f;
+    txt_desenhar_alpha(txt_linha_corta(TXT_PAINEL_ITEM,detProv,(int)(ar*255),(int)(ag*255),(int)(ab*255),255,iw-dx),ix+dx,y,a); }
   y+=48.0f;
   // CORPO ROLAVEL
   float jy=y, jh=DET_JAN_H-60.0f;
@@ -5738,15 +5742,18 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
       { char pv[160];
         legendaProvedor(s,pv,sizeof pv);
         lp=txt_linha_corta(TXT_PG_FIM,pv,150,150,148,255,340); }
-      colW=lp.w;
+      // World 03/12: o logo do addon (ou a inicial) antes do nome; 0 com o ajuste desligado.
+      { float lgw=addonlogo_desenhar(-9999.0f,0,26.0f,s->provedor,anim);
+        colW=lp.w+(lgw>0?lgw+8.0f:0.0f); }
       if(gb[0] && lg.w+6+lu.w>colW) colW=lg.w+6+lu.w;
       cy=y+20+(temMarca(i,automatica)?FOLHA_MARCA_H:0);
       if(gb[0]){
         txt_desenhar_alpha(lu,tr-lu.w,cy+(lg.h-lu.h)-3,anim);
         txt_desenhar_tom(lg,tr-lu.w-6-lg.w,cy,cg/250.0f,cg/250.0f,(cg-2)/248.0f,anim); }
       txt_desenhar_tom(lp,tr-lp.w,gb[0]?cy+40:cy+6,sel?1:110.0f/150,sel?1:110.0f/150,sel?1:108.0f/148,anim);
-      // Dica da tecla Info/Amarela: so na linha em foco, no canto do addon.
-      if(sel) gfx_icone((GfxRect){tr-lp.w-30,(gb[0]?cy+40:cy+6)+3,20,20},"aj_info",.62f,.62f,.62f,anim*.85f); }
+      { float yl=gb[0]?cy+40:cy+6, lgw=addonlogo_desenhar(tr-lp.w-8.0f-26.0f,yl+(lp.h-26.0f)*0.5f,26.0f,s->provedor,anim);
+        // Dica da tecla Info/Amarela: so na linha em foco, no canto do addon.
+        if(sel) gfx_icone((GfxRect){tr-lp.w-30-(lgw>0?lgw+8.0f:0.0f),yl+3,20,20},"aj_info",.62f,.62f,.62f,anim*.85f); } }
     txtW=tr-tx-colW-28;
     cy=y+20;
     // A MARCA: o que esta tocando (com o equalizador), a escolha anterior e a

@@ -8,6 +8,7 @@
 #include "player.h"
 #include "plrui.h"
 #include "plrilha.h"
+#include "addonlogo.h"
 #include "text.h"
 #include "ajustes.h"
 #include "rede.h"
@@ -985,13 +986,21 @@ static void desenharLinha(const LuiLinha *l, int idx, int sel, float x, float y,
                             (int)((tx + tw * 0.5f) * gfx_escala()));
     dir = tx - 18.0f;
   }
-  { float tx = x + 22.0f + 52.0f + 18.0f, tw = dir - tx;
+  { float tx = x + 22.0f + 52.0f + 18.0f, tw = dir - tx, lgw = 0.0f;
     int c = sel ? 255 : 219, cs = 122;
+    // World 03/12: a legenda de addon leva o logo dele (ou a inicial) antes da
+    // linha de baixo; addonlogo_desenhar devolve 0 com o ajuste desligado.
+    const char *org = (l->tipo == LR_CAND || l->tipo == LR_PAR) && l->cand >= 0 && l->cand < nCand ? cand[l->cand].origem : "";
+    if (org[0] && sub[0]) lgw = addonlogo_desenhar(-9999.0f, 0, 22.0f, org, aL);
     TxtLinha ln = txt_linha_corta(TXT_ILHA_FORTE, nome, c, c, c - 2, 255, tw);
-    TxtLinha ls = txt_linha_corta(TXT_ILHA_GENERO, sub, cs, cs, cs - 2, 255, tw);
+    TxtLinha ls = txt_linha_corta(TXT_ILHA_GENERO, sub, cs, cs, cs - 2, 255, tw - (lgw > 0 ? lgw + 8.0f : 0.0f));
     float th = (float)ln.h + (sub[0] ? 5.0f + (float)ls.h : 0.0f), ty = y + (LU_LN_H - th) * 0.5f;
     txt_desenhar_alpha(ln, tx, ty, aL);
-    if (sub[0]) txt_desenhar_alpha(ls, tx, ty + (float)ln.h + 5.0f, aL); }
+    if (sub[0]) {
+      float ys = ty + (float)ln.h + 5.0f;
+      if (lgw > 0.0f) { addonlogo_desenhar(tx, ys + ((float)ls.h - 22.0f) * 0.5f, 22.0f, org, aL); tx += lgw + 8.0f; }
+      txt_desenhar_alpha(ls, tx, ys, aL);
+    } }
 }
 
 static void ponteiroMenu(int i, int b) { (void)b; if (menu) menuFoco = i; }
