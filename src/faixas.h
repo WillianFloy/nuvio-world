@@ -59,4 +59,7 @@ void faixas_escolher_externa(const Legenda *copia);
 // The ASS/collector state label of embedded track `i` (NULL = nothing to say).
 const char *faixas_legenda_marca(int i);
 
+// World 03/12: "CH+ desfaz" (5 s) depois de restaurar o estilo da legenda. 1 = consumiu.
+int faixas_desfazer_tecla(const SDL_Event *e);
+
 #endif

@@ -343,10 +343,43 @@ void faixas_shot_pilula(int estado, const char *idioma, const char *provedor, Ui
 // ele o clique caia no fundo do player (pausar/tocar).
 static void ponteiroPilula(int a, int b) { (void)a; (void)b; }
 
+static VideoLegendaEstilo estAnterior;   // "CH+ desfaz" (ver ciclarEstilo)
+static Uint32 desfazAte, desfeitoAte;
+static int desfazEngoleUp;
+// "CH+ desfaz": a linha da ilha enquanto a janela de 5 s esta aberta, e o
+// "Desfeito" depois.
+static void desfazPedir(void) {
+  Uint32 t = SDL_GetTicks();
+  PlrIlhaPedido p;
+  memset(&p, 0, sizeof p);
+  if (desfazAte && (Sint32)(desfazAte - t) > 0) {
+    p.icone = "pl_check"; p.corIcone = 0; p.texto = i18n("Estilo da legenda restaurado · CH+ desfaz");
+  } else if (desfeitoAte && (Sint32)(desfeitoAte - t) > 0) {
+    p.icone = "pl_rotate-ccw"; p.texto = i18n("Desfeito");
+  } else { desfazAte = desfeitoAte = 0; return; }
+  p.semFim = 1; p.aberta = 1;
+  plrilha_pedir(&p);
+}
+int faixas_desfazer_tecla(const SDL_Event *e) {
+  int ch = e->key.keysym.scancode == NV_SCANCODE_CH_UP || e->key.keysym.sym == SDLK_PAGEUP;
+  if (!ch || (e->type != SDL_KEYDOWN && e->type != SDL_KEYUP)) return 0;
+  if (e->type == SDL_KEYUP) { if (desfazEngoleUp) { desfazEngoleUp = 0; return 1; } return 0; }
+  if (!desfazAte || (Sint32)(desfazAte - SDL_GetTicks()) <= 0 || !player_aberto()) return 0;
+  if (!e->key.repeat) {
+    *player_leg_estilo() = estAnterior;
+    player_leg_estilo_tocou(PLR_LEG_NADA);
+    player_leg_estilo_mudou();
+    desfazAte = 0; desfeitoAte = SDL_GetTicks() + 1500u;
+  }
+  desfazEngoleUp = 1;
+  return 1;
+}
+
 static void pilPedir(void) {
   static char texto[200], dir[48];
   char nome[64];
   PlrIlhaPedido p;
+  if (!aberta) desfazPedir();
   if (pil.estado == PIL_OFF || aberta) return;
   memset(&p, 0, sizeof p);
   snprintf(nome, sizeof nome, "%s", i18n(ling_nome(pilIdioma)));
@@ -650,6 +683,9 @@ static void valorEstilo(int linha, char *dst, size_t tam) {
 // OK nas linhas SEM controle proprio (Fundo, Borda, Negrito, Restaurar): cicla
 // o valor e aplica na hora. As demais (Tamanho, Fonte, Cor, Opacidade, Posicao,
 // Atraso) abrem um controle dentro do painel (ver estiloTecla).
+// NO PLAYER NADA PERGUNTA (World 03/12, Grupo 5 · 6): a acao reversivel
+// aplica na hora e a ilha oferece "CH+ desfaz" por 5 s. Hoje: restaurar o
+// estilo da legenda.
 static void ciclarEstilo(int linha) {
   VideoLegendaEstilo *e = player_leg_estilo();
   switch (linha) {
@@ -657,6 +693,8 @@ static void ciclarEstilo(int linha) {
     case 6: e->borda   = (e->borda + 1) % 3; player_leg_estilo_tocou(PLR_LEG_BORDA); break;
     case 8: e->negrito = !e->negrito; player_leg_estilo_tocou(PLR_LEG_NEGRITO); break;
     case EST_RESTAURAR:
+      estAnterior = *e;
+      desfazAte = SDL_GetTicks() + 5000u; desfeitoAte = 0;
       *e = (VideoLegendaEstilo){ 120, 0, 0, 3, 1, 0, 0, TXT_FAMILIA_INTER };
       // Restaurar e voltar ao normal do app, e o normal e respeitar o arquivo.
       player_leg_estilo_tocou(PLR_LEG_NADA);

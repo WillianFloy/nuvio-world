@@ -11,6 +11,7 @@
 #include <SDL2/SDL.h>
 #include "tpkteclas.h"
 #include "central.h"
+#include "faixas.h"
 #include "sdlcompat.h"
 #include <SDL2/SDL_image.h>
 #include "gl_compat.h"
@@ -2068,6 +2069,7 @@ int main(int argc, char **argv) {
 #endif
       // CH+ segurado x tocado (central.h). Com canal na tela (zap) ele segue
       // direto, sem atraso.
+      if (teclaCh(&e) && faixas_desfazer_tecla(&e)) continue;   // World 03/12: "CH+ desfaz" no player
       if (teclaCh(&e) && central_tecla(&e, !app_zap_ativo() && app_central_pode())) continue;
       remapCanal(&e);
       // TECLA DESCONHECIDA, UMA LINHA CADA, UMA VEZ SO.

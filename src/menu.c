@@ -615,6 +615,8 @@ static int tvPastasTotal(const int **v);
 // perfil, a confirmacao ja diz para qual. Abre com o foco em Cancelar: um
 // segundo OK sem querer nao troca. ESQUERDA/DIREITA, OK e Voltar.
 static int confTrocar, confFoco = 1;   // confFoco: 0 = Trocar, 1 = Cancelar
+static Uint32 confSaindo;               // Trocar confirmado: a cena de saida (450 ms)
+static GfxRect confOrigem;              // o avatar do menu (a cena da troca nasce e volta dele)
 static float confA, confFocoA[2];
 static const ContaPerfil *confDestino(void) {
   int n = perfis_n(), outro = -1, k;
@@ -658,14 +660,17 @@ void menu_evento(const SDL_Event *e) {
   if (!aberto) return;
   if (confTrocar) {
     SDL_Keycode k;
-    if (e->type != SDL_KEYDOWN) return;
+    if (e->type != SDL_KEYDOWN || confSaindo) return;   // saindo (Trocar): a cena termina sozinha
     k = e->key.keysym.sym;
     if (k == SDLK_LEFT) confFoco = 0;
     else if (k == SDLK_RIGHT) confFoco = 1;
     else if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE || k == SDLK_DELETE) confTrocar = 0;
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      confTrocar = 0;
-      if (confFoco == 0) { escolheu = 1; pediuTrocar = 1; aberto = 0; linha = destino; }
+      // World 03/12 (Grupo 5 · 3): Trocar segura a cena um instante (o anel em
+      // volta do avatar, o fundo na cor do perfil, o avatar subindo); so
+      // entao a tela de escolha de perfil abre, como sempre.
+      if (confFoco == 0) { confSaindo = SDL_GetTicks(); if (!confSaindo) confSaindo = 1; }
+      else confTrocar = 0;
     }
     return;
   }
@@ -729,6 +734,10 @@ void menu_evento(const SDL_Event *e) {
 }
 
 void menu_atualizar(float dt, Uint32 agora) {
+  if (confSaindo && SDL_GetTicks() - confSaindo >= 450u) {
+    confSaindo = 0; confTrocar = 0; confA = 0.0f;
+    escolheu = 1; pediuTrocar = 1; aberto = 0; linha = destino;
+  }
   if (!aberto) confTrocar = 0;
   confA = anim_mola(confA, confTrocar ? 1.0f : 0.0f, dt, NV_MOLA_FOCO);
   for (int k = 0; k < 2; k++) confFocoA[k] = anim_mola(confFocoA[k], confTrocar && confFoco == k ? 1.0f : 0.0f, dt, NV_MOLA_FOCO);
@@ -944,37 +953,63 @@ float menu_rail_borda(void) {
 // o avatar (do destino, quando ha so um outro perfil; senao o atual), o titulo
 // e os dois botoes em pilula (o em foco branco com texto escuro).
 static void desenharConfTrocar(void) {
-  float a = limita01(confA);
+  // WORLD 03/12 (Grupo 5 · 3, aprovado): a troca vira CENA, sem cartao. O
+  // avatar sai do menu ate o centro (180 px); o perfil atual fica pequeno
+  // acima da pergunta; botoes largos e centrados. Trocar: um anel gira em
+  // volta do avatar, o fundo toma a cor do perfil e o avatar sobe; so entao a
+  // tela de escolha de perfil abre (ela nao muda). Cancelar: o avatar volta ao
+  // menu (a mesma mola, ao contrario).
+  float a = limita01(confA), k, sai = 0.0f;
   const ContaPerfil *dst, *at;
-  char linha1[160], linha2[160];
+  char linha1[160];
   if (a <= 0.004f) return;
   dst = confDestino(); at = perfis_item_ativo();
-  gfx_cor((GfxRect){ 0, 0, NV_TELA_W + 4.0f, NV_TELA_H + 4.0f }, 0.0f, 0, 0, 0, 0.62f * a);
-  { float cw = MK(620.0f), ch = MK(380.0f), s = anim_mistura(0.96f, 1.0f, a);
-    GfxRect c = { (NV_TELA_W - cw * s) * 0.5f, (NV_TELA_H - ch * s) * 0.5f, cw * s, ch * s };
-    float cx = c.x + c.w * 0.5f, y = c.y + MK(40.0f) * s, av = MK(96.0f) * s;
-    gfx_rect((GfxRect){ c.x - 30, c.y - 10, c.w + 60, c.h + 70 }, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, 0, 0, 0, 0.45f * a);
-    gfx_vidro_ou_solido(c, MK(28.0f) / c.h, 0.92f, a, 0x15 / 255.0f, 0x16 / 255.0f, 0x1a / 255.0f, 1.0f);
-    avatarDe(dst ? dst : at, (GfxRect){ cx - av * 0.5f, y, av, av }, a);
-    y += av + MK(22.0f) * s;
-    if (dst) { snprintf(linha1, sizeof linha1, i18n("Trocar para %s?"), dst->nome); }
-    else snprintf(linha1, sizeof linha1, "%s", i18n("Trocar de perfil?"));
-    if (at && at->nome[0]) snprintf(linha2, sizeof linha2, i18n("Você está no perfil %s."), at->nome);
-    else linha2[0] = 0;
-    { TxtLinha t = txt_linha_corta(TXT_TITULO2, linha1, 245, 245, 243, 255, c.w - MK(60.0f));
-      txt_desenhar_alpha(t, cx - t.w * 0.5f, y, a); y += t.h + MK(8.0f) * s; }
-    if (linha2[0]) { TxtLinha t = txt_linha_corta(TXT_CALLOUT, linha2, 200, 204, 212, 255, c.w - MK(60.0f));
-      txt_desenhar_alpha(t, cx - t.w * 0.5f, y, a * 0.9f); }
-    { const char *rot[2] = { "Trocar", "Cancelar" };
-      float bw = MK(220.0f) * s, bh = MK(64.0f) * s, vao = MK(20.0f) * s, by = c.y + c.h - bh - MK(32.0f) * s;
-      for (int k = 0; k < 2; k++) {
-        GfxRect b = { cx - bw - vao * 0.5f + k * (bw + vao), by, bw, bh };
-        float f = limita01(confFocoA[k]), cor = anim_mistura(0.96f, 0.07f, f);
-        gfx_cor(b, 0.5f, 1, 1, 1, anim_mistura(0.12f, 0.0f, f) * a);
-        if (f > 0.004f) gfx_cor(b, 0.5f, 0.96f, 0.96f, 0.95f, f * a);
-        { TxtLinha t = txt_linha_corta(TXT_BODY, rot[k], 255, 255, 255, 255, bw - MK(24.0f));
-          txt_desenhar_tom(t, b.x + (b.w - t.w) * 0.5f, b.y + (b.h - t.h) * 0.5f, cor, cor, cor, a); }
-      } } }
+  if (confSaindo) { sai = (float)(SDL_GetTicks() - confSaindo) / 450.0f; sai = sai > 1.0f ? 1.0f : sai; }
+  k = a * a * (3.0f - 2.0f * a);
+  gfx_cor((GfxRect){ 0, 0, NV_TELA_W + 4.0f, NV_TELA_H + 4.0f }, 0.0f, 0, 0, 0, 0.78f * a);
+  { const ContaPerfil *q = dst ? dst : at;
+    float cr, cg, cb;
+    corAvatar(q ? q->corHex : NULL, &cr, &cg, &cb);
+    if (sai > 0.0f) gfx_cor((GfxRect){ 0, 0, NV_TELA_W + 4.0f, NV_TELA_H + 4.0f }, 0.0f, cr * 0.35f, cg * 0.35f, cb * 0.35f, 0.85f * sai); }
+  { float av = MK(180.0f), cx = NV_TELA_W * 0.5f, cy = NV_TELA_H * 0.40f;
+    GfxRect fim = { cx - av * 0.5f, cy - av * 0.5f, av, av }, o = confOrigem, r;
+    if (o.w <= 0.0f) o = (GfxRect){ cx - 24.0f, NV_TELA_H, 48.0f, 48.0f };
+    r.x = o.x + (fim.x - o.x) * k; r.y = o.y + (fim.y - o.y) * k;
+    r.w = o.w + (fim.w - o.w) * k; r.h = o.h + (fim.h - o.h) * k;
+    if (sai > 0.0f) { float e = sai * sai; r.y -= (r.y + r.h) * e * 0.9f; r.x += (r.w * 0.5f) * e; r.w *= 1.0f - 0.5f * e; r.h *= 1.0f - 0.5f * e; }
+    gfx_rect((GfxRect){ r.x - 20, r.y - 4, r.w + 40, r.h + 40 }, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, 0, 0, 0, 0.5f * a);
+    avatarDe(dst ? dst : at, r, 1.0f);
+    if (sai > 0.0f) {   // o anel de carregamento em volta do avatar
+      float ar, ag, ab;
+      ajustes_acento(&ar, &ag, &ab);
+      gfx_arco((GfxRect){ r.x - 10, r.y - 10, r.w + 20, r.h + 20 }, 4.0f, fmodf(sai * 1.6f, 1.0f), 0.3f, ar, ag, ab, 1.0f - sai * 0.3f);
+    }
+    { float ta = a * (1.0f - sai);
+      float y = fim.y + av + MK(30.0f);
+      // o perfil atual, pequeno, acima da pergunta (so quando o destino e outro)
+      if (dst && at) {
+        float pa = MK(44.0f);
+        avatarDe(at, (GfxRect){ cx - pa * 0.5f, fim.y - pa - MK(36.0f), pa, pa }, ta * 0.85f);
+      }
+      if (dst) snprintf(linha1, sizeof linha1, i18n("Trocar para %s?"), dst->nome);
+      else snprintf(linha1, sizeof linha1, "%s", i18n("Trocar de perfil?"));
+      { TxtLinha t = txt_linha_corta(TXT_TITULO2, linha1, 245, 245, 243, 255, MK(1100.0f));
+        txt_desenhar_alpha(t, cx - t.w * 0.5f, y, ta); y += t.h + MK(14.0f); }
+      if (at && at->nome[0]) {
+        char l2[160];
+        snprintf(l2, sizeof l2, i18n("Você está no perfil %s."), at->nome);
+        { TxtLinha t = txt_linha_corta(TXT_CALLOUT, l2, 200, 204, 212, 255, MK(1100.0f));
+          txt_desenhar_alpha(t, cx - t.w * 0.5f, y, ta * 0.9f); y += t.h; } }
+      { const char *rot[2] = { "Trocar", "Cancelar" };
+        float bw = MK(300.0f), bh = MK(64.0f), vao = MK(20.0f), by = y + MK(40.0f);
+        for (int j = 0; j < 2; j++) {
+          GfxRect b = { cx - bw - vao * 0.5f + j * (bw + vao), by, bw, bh };
+          float f = limita01(confFocoA[j]), cor = anim_mistura(0.96f, 0.07f, f);
+          gfx_cor(b, 0.5f, 1, 1, 1, anim_mistura(0.12f, 0.0f, f) * ta);
+          if (f > 0.004f) gfx_cor(b, 0.5f, 0.96f, 0.96f, 0.95f, f * ta);
+          { TxtLinha t = txt_linha_corta(TXT_BODY, rot[j], 255, 255, 255, 255, bw - MK(24.0f));
+            txt_desenhar_tom(t, b.x + (b.w - t.w) * 0.5f, b.y + (b.h - t.h) * 0.5f, cor, cor, cor, ta); }
+        } } } }
 }
 
 static void menu_desenharCorpo_(Uint32 agora);
@@ -1388,7 +1423,7 @@ static void tvCirculoPasta(const ColFolder *pf, float cx, float cy, float alfa) 
   }
 }
 
-static void tvAvatar(GfxRect av, float alfa) { avatarDe(perfis_item_ativo(), av, alfa); }
+static void tvAvatar(GfxRect av, float alfa) { confOrigem = av; avatarDe(perfis_item_ativo(), av, alfa); }
 static void avatarDe(const ContaPerfil *p, GfxRect av, float alfa) {
   // Como o avatar do menu: pela largura com que desenha (tex_obter_larg).
   GLuint tex = (p && p->avatarUrl[0]) ? tex_obter_larg(p->avatarUrl, av.w) : 0;
