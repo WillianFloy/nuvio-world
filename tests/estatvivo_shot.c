@@ -219,6 +219,27 @@ int main(int argc, char **argv) {
     snprintf(nome, sizeof nome, "%s-completo-fixado.png", saida);
     captura(nome, 90); }
 
+  // 7. ESTILO (World 03/12): ↑ foca o seletor "Coluna | Regua"; OK troca para a
+  // regua do topo (E1), nos tamanhos completo e compacto; OK de novo volta.
+  { claro = 0;
+    ajustes_definir_vidro(0);
+    estatvivo_fechar();
+    estatvivo_abrir();
+    SDL_Delay(650);
+    while (estatvivo_tamanho() != EV_TAM_COMPLETO) { ok.key.keysym.sym = SDLK_RETURN; estatvivo_evento(&ok, 0); }
+    ok.key.keysym.sym = SDLK_UP; assert(estatvivo_evento(&ok, 0) == 1);
+    snprintf(nome, sizeof nome, "%s-e-seletor.png", saida); captura(nome, 60);
+    ok.key.keysym.sym = SDLK_RETURN; assert(estatvivo_evento(&ok, 0) == 1);
+    snprintf(nome, sizeof nome, "%s-e-trocando.png", saida); captura(nome, 8);
+    snprintf(nome, sizeof nome, "%s-e-regua-completo.png", saida); captura(nome, 90);
+    ok.key.keysym.sym = SDLK_DOWN; estatvivo_evento(&ok, 0);
+    ok.key.keysym.sym = SDLK_RETURN; estatvivo_evento(&ok, 0);
+    assert(estatvivo_tamanho() == EV_TAM_COMPACTO);
+    snprintf(nome, sizeof nome, "%s-e-regua-compacto.png", saida); captura(nome, 90);
+    ok.key.keysym.sym = SDLK_UP; estatvivo_evento(&ok, 0);
+    ok.key.keysym.sym = SDLK_RETURN; estatvivo_evento(&ok, 0);
+    snprintf(nome, sizeof nome, "%s-e-coluna-compacto.png", saida); captura(nome, 90); }
+
   tex_encerrar(); txt_encerrar(); gfx_encerrar();
   SDL_GL_DeleteContext(gl); SDL_DestroyWindow(w); SDL_Quit();
   puts("PASS: capturas das estatisticas");

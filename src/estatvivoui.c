@@ -43,7 +43,8 @@
 #define EVU_TILE_W     ((EVU_W - 2.0f * EVU_PAD - EVU_GAP) * 0.5f)
 #define EVU_GAP        12.0f
 #define EVU_CW         448.0f    // compacto
-#define EVU_CH         410.0f
+#define EVU_SEL_DESCE  66.0f   // World 03/12: o seletor de estilo no alto do compacto
+#define EVU_CH         (410.0f + EVU_SEL_DESCE)
 #define EVU_MW         480.0f    // minimo: a linha fina
 #define EVU_PH         56.0f     // PIL_H de plrilha.c
 #define EVU_TX         243, 242, 239, 255
@@ -65,6 +66,24 @@ typedef struct {
 #define EVU_ARQ_TAMANHO "estatvivo-tamanho.txt"
 
 static int aberto, fixado, temSessao, tamanho;
+// ESTILO (World 03/12, aprovado 03/12 10:39): E2 · Coluna (padrao) ou E1 ·
+// Regua no topo, escolhido no proprio painel pelo seletor "Coluna | Regua"
+// (↑ dos numeros leva o foco a ele, OK troca). A escolha fica gravada. O
+// minimo e o mesmo nos dois.
+#define EVU_ARQ_ESTILO "estatvivo-estilo.txt"
+#define EVU_RG_TOPO   112.0f   // a linha dos numeros da regua
+#define EVU_RG_LINHA   66.0f   // cada linha da grade de detalhes
+static int regua = -1, seletorFoco;
+static float seletorA, reguaA;
+static int estiloRegua(void) {
+  if (regua < 0) { char *t = dados_ler(EVU_ARQ_ESTILO); regua = t && t[0] == '1'; free(t); }
+  return regua;
+}
+static void trocarEstilo(void) {
+  regua = !estiloRegua();
+  dados_gravar(EVU_ARQ_ESTILO, regua ? "1\n" : "0\n");
+}
+static int reguaEm(int tam) { return estiloRegua() && tam != EV_TAM_MINIMO; }
 static int editando, focoEd, perfilTiles = -1, nTiles[EV_TAM_N], tiles[EV_TAM_N][6];
 static const char *const tileNome[] = {
   "Velocidade", "Buffer à frente", "Fonte", "Conexões e servidor", "Erros e reconexões", "Quadros perdidos"
@@ -218,7 +237,7 @@ void estatvivo_abrir(void) {
   printf("[estatisticas] aberto (tamanho %d)\n", tamanho);
   fflush(stdout);
 }
-void estatvivo_fechar(void) { aberto = 0; fixado = 0; editando = 0; }
+void estatvivo_fechar(void) { aberto = 0; fixado = 0; editando = 0; seletorFoco = 0; }
 int  estatvivo_aberto(void) { return aberto; }
 int  estatvivo_fixado(void) { return fixado; }
 int  estatvivo_tamanho(void) { return tamanho; }
@@ -272,6 +291,17 @@ int estatvivo_evento(const SDL_Event *e, int cimaDela) {
   if (e->key.repeat) return 1;   // segurar OK/seta nao corre pelos tres tamanhos
   // OK anda de tamanho; Esquerda/Direita mandam o painel para o lado (e o
   // Ajustes guarda); Baixo fixa onde esta, no tamanho escolhido.
+  // O SELETOR DE ESTILO (E2/E1): ↑ dos numeros chega nele; OK troca; ↓ volta;
+  // ↑ de novo edita os ladrilhos (como antes).
+  if (seletorFoco && tamanho != EV_TAM_MINIMO) {
+    if (k == SDLK_RETURN || k == SDLK_KP_ENTER) trocarEstilo();
+    else if (k == SDLK_DOWN) seletorFoco = 0;
+    else if (k == SDLK_LEFT && estiloRegua()) trocarEstilo();
+    else if (k == SDLK_RIGHT && !estiloRegua()) trocarEstilo();
+    else if (k == SDLK_UP) { seletorFoco = 0; ptEditar(0, 0); }
+    return 1;
+  }
+  if (k == SDLK_UP && !fixado && tamanho != EV_TAM_MINIMO) { seletorFoco = 1; return 1; }
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER) proximoTamanho();
   else if (k == SDLK_LEFT && !graca()) ajustes_definir_estat_lado(1);
   else if (k == SDLK_RIGHT && !graca()) ajustes_definir_estat_lado(0);
@@ -814,7 +844,7 @@ static void conteudoCompleto(float ox, float oy, float fase, float a) {
     testeGeo.header = (GfxRect){ x, c.y + 32, cw, 104 };
   donoTeste = c;
 #endif
-  { TxtLinha t = txt_linha_corta(TXT_ILHA_PERGUNTA, tela.titulo[0] ? tela.titulo : i18n("Tocando agora"), EVU_TX, cw);
+  { TxtLinha t = txt_linha_corta(TXT_ILHA_PERGUNTA, tela.titulo[0] ? tela.titulo : i18n("Tocando agora"), EVU_TX, cw - 260.0f);
     txt_desenhar_alpha(t, x, c.y + 56, a); }
   // One meta line replaces the old stacked badges: subtitle, cadence, platform.
   // Too long, it takes the smaller size, then drops the cadence, then the platform.
@@ -870,7 +900,7 @@ static void conteudoCompleto(float ox, float oy, float fase, float a) {
 // COMPACTO: o essencial em cinco linhas (resolucao, codec, velocidade, buffer,
 // quadros perdidos).
 static void conteudoCompacto(float ox, float oy, float a) {
-  float x = ox + EVU_PAD, w = EVU_CW - 2 * EVU_PAD, y = oy + 60;
+  float x = ox + EVU_PAD, w = EVU_CW - 2 * EVU_PAD, y = oy + 60 + EVU_SEL_DESCE;
   char n[48], p[32], q[32], t[96];
 #ifdef ESTATVIVO_TESTE
   donoTeste = (GfxRect){ ox, oy, EVU_CW, EVU_CH };
@@ -961,6 +991,58 @@ static void atualizarVis(void) {
 // it; a card only grows when its text needs a second line.
 #define EVU_HINT_H(tam) (EVU_KEY_H * ((tam) == EV_TAM_COMPLETO ? 1 : 2))
 #define EVU_RODAPE(tam) (EVU_GAP + 10.0f + EVU_HINT_H(tam) + EVU_PAD)
+// E1 · REGUA: os numeros numa linha (velocidade com a faisca, buffer,
+// perdidos) e, no completo, a grade de quatro colunas com os detalhes. So os
+// dados que o painel ja tem (os mesmos da coluna).
+static void reguaNumero(const char *rot, const char *n, const char *un, float *x, float yc, float a) {
+  TxtLinha r = txt_linha(TXT_ILHA_HORA, rot, 180, 180, 182, 255);
+  TxtLinha v = txt_linha(TXT_R8_34B, n, EVU_TX);
+  txt_desenhar_alpha(r, *x, yc - (float)r.h * 0.5f, a); *x += (float)r.w + 12.0f;
+  txt_desenhar_alpha(v, *x, yc - (float)v.h * 0.5f, a); *x += (float)v.w;
+  if (un && un[0]) {
+    TxtLinha u = txt_linha(TXT_ILHA_HORA, un, 180, 180, 182, 255);
+    txt_desenhar_alpha(u, *x + 8.0f, yc - (float)u.h * 0.5f + 4.0f, a); *x += 8.0f + (float)u.w;
+  }
+  *x += 44.0f;
+}
+static void conteudoRegua(GfxRect p, int completo, float fase, float a) {
+  char n[48], t[96], q[32], pc[32];
+  float x = p.x + EVU_PAD, yc = p.y + EVU_RG_TOPO * 0.5f;
+  fmtVel(n, sizeof n);
+  reguaNumero(i18n("Velocidade"), vis.kbps >= 0 ? n : "—", vis.kbps >= 0 ? "Mbps" : "", &x, yc, a);
+  if (vis.nHist > 1) { faisca(vis.hist, vis.nHist, (GfxRect){ x - 32.0f, yc - 9.0f, 140.0f, 18.0f }, fase, a); x += 140.0f; }
+  if (vis.bufOrigem == EVO_MEDIDO) { snprintf(t, sizeof t, "%d", (int)(vis.bufSeg + 0.5)); reguaNumero(i18n("Buffer à frente"), t, "s", &x, yc, a); }
+  else if (vis.bufOrigem == EVO_SO_PCT) { snprintf(t, sizeof t, "%d", vis.bufPct); reguaNumero(i18n("Buffer à frente"), t, "%", &x, yc, a); }
+  if (vis.quadrosOrigem == EVO_MEDIDO) { ev_fmt_milhar(q, sizeof q, vis.perdidos); reguaNumero(i18n("Quadros perdidos"), q, "", &x, yc, a); }
+  if (!completo) return;
+  { const char *k[8], *v[8];
+    char fal[96], qd[64], pb[24];
+    int nk = 0, i;
+    float cw = (p.w - 2.0f * EVU_PAD - 3.0f * 40.0f) / 4.0f, y0 = p.y + EVU_RG_TOPO + 8.0f;
+    k[nk] = i18n("Add-on"); v[nk++] = tela.addon[0] ? tela.addon : "—";
+    k[nk] = i18n("Resolução"); v[nk++] = tela.resolucao[0] ? tela.resolucao : "—";
+    k[nk] = i18n("Codec · HDR"); v[nk++] = tela.codecHdr[0] ? tela.codecHdr : "—";
+    k[nk] = i18n("Áudio"); v[nk++] = tela.audio[0] ? tela.audio : "—";
+    k[nk] = i18n("Legenda"); v[nk++] = tela.legenda[0] ? tela.legenda : "—";
+    if (vis.quadrosOrigem == EVO_MEDIDO) {
+      ev_fmt_milhar(q, sizeof q, vis.perdidos); ev_fmt_pct2(pc, sizeof pc, vis.perdidos, vis.quadros, sepDec());
+      snprintf(qd, sizeof qd, "%s (%s %%)", q, pc);
+    } else snprintf(qd, sizeof qd, "%s", i18n("Indisponível"));
+    k[nk] = i18n("Quadros perdidos"); v[nk++] = qd;
+    if (vis.primeiroByteMs >= 0) snprintf(pb, sizeof pb, "%d ms", vis.primeiroByteMs); else snprintf(pb, sizeof pb, "—");
+    k[nk] = i18n("Resposta do 1º byte"); v[nk++] = pb;
+    snprintf(fal, sizeof fal, "%d · %d", vis.erros, vis.reconexoes);
+    k[nk] = i18n("Falhas"); v[nk++] = fal;
+    gfx_cor((GfxRect){ p.x + EVU_PAD, y0 - 4.0f, p.w - 2.0f * EVU_PAD, 1.0f }, 0, 1, 1, 1, 0.07f * a);
+    for (i = 0; i < nk; i++) {
+      float cx = p.x + EVU_PAD + (float)(i % 4) * (cw + 40.0f), cy = y0 + 10.0f + (float)(i / 4) * EVU_RG_LINHA;
+      TxtLinha lk = txt_linha_corta(TXT_ILHA_HORA, k[i], 180, 180, 182, 255, cw);
+      TxtLinha lv = txt_linha_corta(TXT_G22M, v[i], EVU_TX, cw);
+      txt_desenhar_alpha(lk, cx, cy, a);
+      txt_desenhar_alpha(lv, cx, cy + (float)lk.h + 4.0f, a);
+    } }
+}
+
 void estatvivo_retangulo(int tam, int esquerda, float *g) {
   float w = tam == EV_TAM_COMPLETO ? EVU_W : tam == EV_TAM_COMPACTO ? EVU_CW : EVU_MW;
   carregarTiles();
@@ -974,6 +1056,13 @@ void estatvivo_retangulo(int tam, int esquerda, float *g) {
     miniPadrao() ? EVU_PH : fmaxf(EVU_PH, nTiles[tam] * 44.0f + 32.0f);
   if (tam == EV_TAM_MINIMO && aberto) g[3] += EVU_RODAPE(tam);
   if (fixado && !aberto && tam != EV_TAM_MINIMO) g[3] -= EVU_HINT_H(tam) + EVU_PAD + 12.0f;
+  // E1 · Regua: a faixa do topo, de margem a margem; o completo ganha a grade.
+  if (reguaEm(tam) && !editando) {
+    g[0] = EVU_MARG;
+    g[2] = NV_LAYOUT_REAL_W / gfx_escala() - 2.0f * EVU_MARG;
+    g[3] = EVU_RG_TOPO + (tam == EV_TAM_COMPLETO ? 8.0f + 2.0f * EVU_RG_LINHA + 10.0f : 0.0f);
+    if (aberto || !fixado) g[3] += EVU_GAP + 10.0f + EVU_KEY_H + EVU_PAD;
+  }
   if (editando) g[3] = 480;
 }
 void estatvivo_retangulo_atual(float *g) { estatvivo_retangulo(tamanho, ajustes_estat_lado(), g); }
@@ -992,10 +1081,12 @@ static void ptLado(int a, int b) { (void)a; (void)b; ajustes_definir_estat_lado(
 // never truncated. No Menu key: UP edits or unpins.
 static void dicas(GfxRect p, float a) {
   const char *K[EVU_N_DICAS] = { "Ok", "← →", "↓", "Voltar", "↑" };
-  const char *L[EVU_N_DICAS] = { "Tamanho", "Lado", "Fixar", "Fechar", fixado ? "Desafixar" : "Editar" };
+  const char *L[EVU_N_DICAS] = { seletorFoco ? "Trocar estilo" : "Tamanho", "Lado", "Fixar", "Fechar",
+                                 fixado ? "Desafixar" : seletorFoco ? "Editar" : "Estilo" };
   static const int sai[] = { 1, 0, 4, 2 };
   int n = tamanho == EV_TAM_COMPACTO && !fixado ? 4 : 5, i, shown = 0, fica[EVU_N_DICAS];
-  float x = p.x + EVU_PAD, y = p.y + p.h - EVU_PAD - EVU_HINT_H(tamanho), avail = p.w - 2 * EVU_PAD;
+  float hintH = reguaEm(tamanho) ? EVU_KEY_H : EVU_HINT_H(tamanho);
+  float x = p.x + EVU_PAD, y = p.y + p.h - EVU_PAD - hintH, avail = p.w - 2 * EVU_PAD;
   float rowW = 0;
   int rows = 1;
   TxtLinha k[EVU_N_DICAS], l[EVU_N_DICAS];
@@ -1014,13 +1105,13 @@ static void dicas(GfxRect p, float a) {
       if (rowW > 0 && rowW + 22 + wi[i] > avail) { rows++; rowW = 0; }
       rowW += (rowW > 0 ? 22 : 0) + wi[i];
     }
-    if (rows * EVU_KEY_H <= EVU_HINT_H(tamanho) || drop == 4) break;
+    if (rows * EVU_KEY_H <= hintH || drop == 4) break;
     if (sai[drop] < n) fica[sai[drop]] = 0;
   }
   GfxRect separator = { x, y - 10, avail, 1 };
 #ifdef ESTATVIVO_TESTE
   testeGeo.separator = separator;
-  memcpy(testeDicas, (float[]){ x, y, avail, EVU_HINT_H(tamanho) }, sizeof testeDicas);
+  memcpy(testeDicas, (float[]){ x, y, avail, hintH }, sizeof testeDicas);
   testeGeo.dicas[0] = 0;
   testeGeo.bodyTextH = (float)txt_linha(TXT_AJ_TEXTO, "Ag", 255, 255, 255, 255).h;
   testeGeo.hintTextH = fminf((float)k[0].h, (float)l[0].h);
@@ -1135,11 +1226,12 @@ static void desenharVirtual(Uint32 agora) {
   }
   for (i = 0; i < 4; i++) ret[i] = anim_mola2(&retV[i], ret[i], alvoRet[i], dtq, EVU_W_RET);
   for (i = 0; i < EV_TAM_N; i++) contA[i] = anim_mola(contA[i], i == desenho ? 1.0f : 0.0f, dtq, EVU_K_CONT);
+  reguaA = inicial ? (float)estiloRegua() : anim_mola(reguaA, (float)estiloRegua(), dtq, EVU_K_CONT);
   p = (GfxRect){ ret[0], ret[1], ret[2], ret[3] };
   // So o painel de pe ocupa o canto da ilha. Fechado (lado padrao e a
   // direita) a pilula do relogio e as folhas (Audio, Legendas, Fontes)
   // continuam — esconder aqui as apagava no mesmo quadro.
-  if ((aberto || fixado) && !ajustes_estat_lado()) plrilha_esconder();
+  if ((aberto || fixado) && (!ajustes_estat_lado() || reguaEm(tamanho))) plrilha_esconder();
   if (aberto && ponteiro_ativo() && o > 0.5f) {
     ponteiro_camada();
     ponteiro_alvo(0, 0, NV_LAYOUT_REAL_W / escP, NV_LAYOUT_REAL_H / escP, NULL, ptFora, 0, 0);
@@ -1162,11 +1254,31 @@ static void desenharVirtual(Uint32 agora) {
     float a = o * contA[i];
     if (a < 0.01f) continue;
     larguraBase = i * 8; larguraI = 0;
+    // A troca de estilo: a coluna apaga enquanto o painel se alarga e sobe, e
+    // a regua entra (o retangulo anda na mola de sempre).
+    if (i != EV_TAM_MINIMO) {
+      if (reguaA > 0.01f) conteudoRegua(p, i == EV_TAM_COMPLETO, fase, a * reguaA * reguaA);
+      a *= (1.0f - reguaA) * (1.0f - reguaA);
+      if (a < 0.01f) continue;
+    }
     if (i == EV_TAM_COMPLETO) conteudoCompleto(ancora(&p, EVU_W), p.y, fase, a);
     else if (i == EV_TAM_COMPACTO) conteudoCompacto(ancora(&p, EVU_CW), p.y, a);
     else conteudoMinimo(ancora(&p, EVU_MW), p.y, fase, a);
   }
   if (aberto && !editando) dicas(p, o);
+  // O seletor "Coluna | Regua" no alto do painel (fora do minimo).
+  seletorA = anim_mola(seletorA, seletorFoco && aberto ? 1.0f : 0.0f, dtq, EVU_K_CONT);
+  if (!editando && tamanho != EV_TAM_MINIMO && (aberto || !fixado)) {
+    const char *rot[2] = { i18n("Coluna"), i18n("Régua") };
+    float sw = plrui_seg(rot, NULL, 2, reguaA, 0.0f, -1.0f, 0.0f, 0.0f);
+    // Coluna completa: na ponta da linha do titulo; coluna compacta (estreita):
+    // na linha de baixo do titulo; regua: na ponta da faixa dos numeros.
+    float sx = p.x + p.w - EVU_PAD - sw, sy = p.y + 20.0f;
+    if (tamanho == EV_TAM_COMPACTO) { sx = ancora(&p, EVU_CW) + EVU_PAD; sy = p.y + 62.0f; }
+    sx = anim_mistura(sx, p.x + p.w - EVU_PAD - sw, reguaA);
+    sy = anim_mistura(sy, p.y + (EVU_RG_TOPO - 54.0f) * 0.5f, reguaA);
+    plrui_seg(rot, NULL, 2, reguaA, seletorA, sx, sy, o * contA[tamanho]);
+  }
   gfx_sem_recorte();
 }
 
