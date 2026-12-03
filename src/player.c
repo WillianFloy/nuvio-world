@@ -133,6 +133,7 @@ static void avisarCascaAberto(int v) { (void)v; tex_pressao_reproducao(v); }
 #include "plrui.h"
 #include "escala.h"
 #include "plrilha.h"
+#include "v7.h"
 #include "cacheboost.h"
 #include "audioinfo.h"
 #include "legendasui.h"   /* F04: second subtitle band */
@@ -5984,7 +5985,11 @@ static void desenharCinema(Uint32 agora, const CatItem *c, int furou) {
   // bottom left (x 96, 0.744 of the A3 size), the 44 px ring under it, lines beside the ring.
   int canto = ajustes_abertura_estilo();
   float sc = canto ? 0.744f : 1.0f, lx = 96.0f, gap = canto ? 40.0f : 64.0f;
-  GfxRect anel = canto ? (GfxRect){ lx, 940.0f, 44.0f, 44.0f } : (GfxRect){ cx - 28.0f, 756.0f, 56.0f, 56.0f }, ra = anel;
+  // WORLD 03/12 (Grupo 4 B, aprovado): no centro, o logo e o elemento
+  // principal, com o topo em ~330 px; o carregamento fica embaixo, a ~120 px:
+  // o arco de 52 px na cor de destaque e "Abrindo" (depois "So mais um
+  // instante..."). O Canto (B3) continua como era.
+  GfxRect anel = canto ? (GfxRect){ lx, 940.0f, 44.0f, 44.0f } : (GfxRect){ cx - 26.0f, 612.0f, 52.0f, 52.0f }, ra = anel;
   if (v <= 0.0f) return;
   if (morphDe != cine.desde) {
     morphDe = cine.desde; l0 = morphLogo; p0 = morphPlay;
@@ -6016,7 +6021,13 @@ static void desenharCinema(Uint32 agora, const CatItem *c, int furou) {
   // sempre, gfx_desfocado). Pelo GFX_SNAP com o nv_dither e o B-spline ligados
   // (uPar.x = 2) e o escurecimento na mesma passada (uFoco): sem o ruido, a
   // arte desfocada e escura saia em faixas de 8 bits no OLED (dono, 11/10).
-  if (tb) gfx_rect(tela, tb, GFX_SNAP, 0.55f * f, 2.0f, 0.0f, 0.0f, 0, 0, 0, v);
+  // World 03/12: a arte ampliada (1,12) atras do desfoque, e uma vinheta leve.
+  if (tb) gfx_rect((GfxRect){ -NV_TELA_W * 0.06f, -NV_TELA_H * 0.06f, NV_TELA_W * 1.12f, NV_TELA_H * 1.12f },
+                   tb, GFX_SNAP, 0.62f * f, 2.0f, 0.0f, 0.0f, 0, 0, 0, v);
+  if (tb && f > 0.0f) {
+    gfx_veu_css((GfxRect){ 0, 0, NV_TELA_W, 260.0f }, 1, 1.0f, 1.0f, 0.45f * v * f);
+    gfx_veu_css((GfxRect){ 0, NV_TELA_H - 300.0f, NV_TELA_W, 300.0f }, 0, 1.0f, 1.0f, 0.55f * v * f);
+  }
   { float as = v * (tb ? 1.0f - f : 1.0f - 0.55f * f);
     if (ts && as > 0.01f) gfx_rect(tela, ts, GFX_CARD, 0, 0, 0, 0.0f, 0, 0, 0, as); }
   }
@@ -6028,7 +6039,7 @@ static void desenharCinema(Uint32 agora, const CatItem *c, int furou) {
     float ar = tex_aspecto(marca), lw = 560.0f * sc, lh = ar > 0.0f ? lw / ar : 172.0f * sc;
     GfxRect r;
     if (lh > 172.0f * sc) { lh = 172.0f * sc; lw = lh * ar; }
-    r = (GfxRect){ canto ? lx : cx - lw * 0.5f, anel.y - gap - lh, lw, lh };
+    r = canto ? (GfxRect){ lx, anel.y - gap - lh, lw, lh } : (GfxRect){ cx - lw * 0.5f, 330.0f, lw, lh };
     if (morph && l0.w > 0.0f) {
       r.x = l0.x + (r.x - l0.x) * k; r.y = l0.y + (r.y - l0.y) * k;
       r.w = l0.w + (r.w - l0.w) * k; r.h = l0.h + (r.h - l0.h) * k;
@@ -6038,7 +6049,7 @@ static void desenharCinema(Uint32 agora, const CatItem *c, int furou) {
              v * entra);
   } else {
     TxtLinha l = txt_linha_corta(TXT_TITULO2, c ? c->titulo : "", 255, 255, 255, 255, 1400.0f);
-    topo = anel.y - gap - l.h;
+    topo = canto ? anel.y - gap - l.h : 330.0f;
     txt_desenhar_alpha(l, canto ? lx : cx - l.w * 0.5f, topo, v * entra);
   }
   // Dolby Vision slot 1: the mark above the logo (dvtelaui.c); the rest is this same drawing.
@@ -6060,8 +6071,9 @@ static void desenharCinema(Uint32 agora, const CatItem *c, int furou) {
     float r, g, b, aa = v * entra * (morph ? (tm - 0.6f) / 0.4f : 1.0f);
     video_estatisticas(&stats);
     pct = !esperandoFonte && stats.bufferPct >= 0 && stats.bufferPct <= 100 ? stats.bufferPct : -1;
-    // O arco leva a cor do logo, como a Imersiva (dono, 14/10); sem paleta, o realce.
-    if (!corviva_logo_acento(&r, &g, &b)) corFocoPlayer(&r, &g, &b);
+    // World 03/12: o arco na cor de destaque (era a cor do logo).
+    if (canto) { if (!corviva_logo_acento(&r, &g, &b)) corFocoPlayer(&r, &g, &b); }
+    else ajustes_acento(&r, &g, &b);
     if (aa > 0.0f) {
       if (pct > 0) gfx_arco(ra, 3.0f, 0.0f, pct / 100.0f, r, g, b, 0.9f * aa);
       else if (pct < 0 && !reduz) gfx_arco(ra, 3.0f, fmodf(t / 1.2f, 1.0f), 0.25f, r, g, b, 0.9f * aa);
@@ -6069,8 +6081,15 @@ static void desenharCinema(Uint32 agora, const CatItem *c, int furou) {
 
   // UMA LINHA QUIETA sob o anel: o episodio (so serie). O add-on so com o
   // ajuste ligado; a de demora so depois de 8 s.
-  base = canto ? ra.y + 4.0f : ra.y + ra.h + 30.0f; y = base;
+  base = canto ? ra.y + 4.0f : ra.y + ra.h + 18.0f; y = base;
   tx = ra.x + ra.w + 20.0f;
+  // No centro: "Abrindo", que vira "So mais um instante..." quando demora.
+  if (!canto) {
+    int dem = abrecine_demorando(&cine, agora);
+    TxtLinha l = txt_linha(TXT_R8_22M, dem ? i18n("Só mais um instante…") : i18n("Abrindo"), 255, 255, 255, 255);
+    txt_desenhar_alpha(l, cx - l.w * 0.5f, y, 0.78f * v * entra);
+    y += 40.0f;
+  }
   if (linhaEp[0]) {
     TxtLinha l = txt_linha_corta(TXT_ILHA_SUB, linhaEp, 243, 242, 239, 170, 1100.0f);
     txt_desenhar_alpha(l, canto ? tx : cx - l.w * 0.5f, y, v * entra);
@@ -6093,8 +6112,9 @@ static void desenharCinema(Uint32 agora, const CatItem *c, int furou) {
       txt_desenhar_alpha(d, canto ? tx : cx - d.w * 0.5f, y, v * entra);
       y += 34.0f;
     } }
-  // DEMOROU: uma linha so, curta e calma, que entra devagar.
-  if (abrecine_demorando(&cine, agora)) {
+  // DEMOROU: uma linha so, curta e calma, que entra devagar (no Canto; no
+  // centro ela ja e o texto sob o arco).
+  if (canto && abrecine_demorando(&cine, agora)) {
     float d = (float)(agora - cine.desde - ABRECINE_DEMORA_MS) / 600.0f;
     TxtLinha l = txt_linha(TXT_G19M, i18n("Só mais um instante…"), 243, 242, 239, 255);
     txt_desenhar_alpha(l, canto ? tx : cx - l.w * 0.5f, y, 0.62f * v * (reduz || d > 1.0f ? 1.0f : d));
@@ -6355,6 +6375,9 @@ void player_desenhar(Uint32 agora) {
                  : e == VIDEO_DTS_CONVERTIDO ? i18n("Áudio DTS convertido nesta TV")
                  : e == VIDEO_DTS_FALHOU ? i18n("Não deu para converter o áudio DTS")
                  : i18n("Esta TV não toca áudio DTS");
+        // World 03/12 (alerta, Grupo 4): quando a pessoa precisa agir, a
+        // segunda linha diz o que fazer, apontando o botao do OSD.
+        if (e == VIDEO_DTS_FALHOU || e == VIDEO_DTS_SEM_SOM) pd.sub = i18n("Troque a fonte ou o áudio em Áudio");
         pd.semFim = 1; pd.aberta = 1;
         plrilha_pedir(&pd);
       }
@@ -6399,10 +6422,32 @@ void player_desenhar(Uint32 agora) {
   // Agora so os pontos, cada um com a sombra suave propria (plrui_anel_solto).
   // Com o veu da Cinema ainda na tela o trilho dela ja e o sinal (dono, 11/10:
   // o anel por cima do logo ficava feio).
-  else if (comVideo && !erroFonte && !saindo && video_bufferando_ms() >= 600 && cine.veu <= 0.01f) {
-    ESCALA_INI();
-    plrui_anel_solto(NV_VTELA_W * 0.5f, NV_VTELA_H * 0.5f, 56.0f, agora, entrada);
-    ESCALA_FIM();
+  // WORLD 03/12 (Grupo 4 B, aprovado): o buffering volta a composicao da
+  // abertura -- so depois de 400 ms (travadinha curta nao pisca), o quadro
+  // parado escurece e o logo e o arco voltam com "Carregando". O quadro do
+  // video nao passa pelo GL (camada propria do decoder), entao ele escurece
+  // mas nao borra.
+  else if (comVideo && !erroFonte && !saindo && video_bufferando_ms() >= 400 && cine.veu <= 0.01f) {
+    float k = (float)(video_bufferando_ms() - 400) / 450.0f, cx = NV_TELA_W * 0.5f, r, g, b;
+    const CatItem *ci = item();
+    const char *marca = ci ? artehero_logo_sessao(ci) : NULL;
+    GLuint lg = marca ? tex_obter_larg_qualquer(marca, 640) : 0;
+    GfxRect ra = { cx - 26.0f, 612.0f, 52.0f, 52.0f };
+    k = k > 1.0f ? 1.0f : k;
+    if (ajustes_animacoes_reduzidas()) k = 1.0f;
+    k = v7_bezier(0.4f, 0.0f, 0.2f, 1.0f, k) * entrada;
+    gfx_cor(tela, 0.0f, 0, 0, 0, 0.55f * k);
+    if (lg) {
+      float ar = tex_aspecto(marca), lw = 560.0f, lh = ar > 0.0f ? lw / ar : 172.0f;
+      if (lh > 172.0f) { lh = 172.0f; lw = lh * ar; }
+      gfx_rect((GfxRect){ cx - lw * 0.5f, 330.0f, lw, lh }, lg, tex_marca_escura(marca) ? GFX_MARCA : GFX_TEXTO,
+               0, 0, 0, 0, .96f, .96f, .97f, k);
+    }
+    ajustes_acento(&r, &g, &b);
+    gfx_anel(ra, 0.5f, 3.0f, 1, 1, 1, 0.16f * k);
+    gfx_arco(ra, 3.0f, ajustes_animacoes_reduzidas() ? 0.0f : fmodf((float)agora / 1200.0f, 1.0f), 0.25f, r, g, b, 0.9f * k);
+    { TxtLinha l = txt_linha(TXT_R8_22M, i18n("Carregando"), 255, 255, 255, 255);
+      txt_desenhar_alpha(l, cx - l.w * 0.5f, ra.y + ra.h + 18.0f, 0.78f * k); }
   }
   if (erroFonte && ehCanal()) {
     // Cartao no estilo do ao vivo: a marca do canal e a causa (provedor, conta)

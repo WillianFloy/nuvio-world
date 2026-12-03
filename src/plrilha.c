@@ -16,6 +16,7 @@
 #include "desempenho.h"
 #include "velocidade.h"
 #include "ponteiro.h"
+#include "v7.h"
 #define NV_ESCALA_TELA   // o arquivo inteiro mede pela tela virtual (escala.h)
 #include "escala.h"
 #include <math.h>
@@ -32,7 +33,7 @@
 #define Y_TOPO  NV_ILHA_Y
 #define CAB_H   64.0f      // cabecalho do corpo = a pilula aberta
 #define PIL_H   56.0f
-#define RAIO_CORPO 36.0f
+#define RAIO_CORPO 20.0f   // World 03/12: 14 na linha, 20 no corpo (Grupo 3/4)
 // A frase do aviso no player: mais larga que a da ilha de fora (760), porque
 // os avisos de fonte do player sao frases inteiras e nao ha nada ao lado.
 #define PLR_TEXTO_MAX 1300.0f
@@ -46,7 +47,7 @@ static double falta = -1.0;
 // #202: a velocidade da reproducao (centesimos); fora de 1x vai na pilula,
 // depois do "termina as", no acento.
 static int velCent = VEL_NORMAL;
-static float W, vW, H, vH, A, corpoA, textoA = 1.0f;
+static float W, vW, H, vH, A, corpoA, textoA = 1.0f, slDx;
 static GfxRect ultRect;
 static int ultOk;
 static Uint32 ultQuadro;
@@ -143,7 +144,7 @@ float plrilha_corpo_alfa(void) { return temUlt ? corpoA : 0.0f; }
 
 // --- a linha da pilula ------------------------------------------------------------
 typedef struct {
-  TxtLinha txt, hora, fim, dir, vel;
+  TxtLinha txt, hora, fim, dir, vel, sub;
   float w;                 // largura do conteudo (sem o recuo)
   float ds;                // o trecho do medidor no fim da linha (0 = nada)
   int temIcone, temTxt, temFim, temVel;
@@ -170,7 +171,18 @@ static float montar(const PlrIlhaPedido *p, Linha *L) {
   L->temTxt = p && p->texto;
   L->temFim = (!p || !p->semFim) && fim[0];
   L->hora = txt_linha(TXT_ILHA_NOME, h, 243, 242, 239, 255);
-  if (L->temIcone) w += 24.0f + 12.0f;
+  // ALERTA (World 03/12): duas linhas -- o que aconteceu e, em cinza, o que
+  // fazer. Sem a hora: a linha e so o alerta.
+  if (p && p->sub && p->texto) {
+    L->temIcone = p->icone != NULL;
+    L->txt = txt_linha_corta(TXT_ILHA_NOME, p->texto, 243, 242, 239, 255, PLR_TEXTO_MAX);
+    L->sub = txt_linha_corta(TXT_G19M, p->sub, 169, 169, 177, 255, PLR_TEXTO_MAX);
+    L->temTxt = 1; L->temFim = 0;
+    w = (L->temIcone ? 32.0f + 16.0f : 0.0f) + (float)(L->txt.w > L->sub.w ? L->txt.w : L->sub.w);
+    L->w = w;
+    return w;
+  }
+  if (L->temIcone) w += 32.0f + 14.0f;
   if (p && p->respira) w += 10.0f + 14.0f;
   if (L->temTxt) {
     if (p->tituloLeve) L->txt = txt_linha_corta(PLR_TIT_ESTILO, p->texto, PLR_TIT_R, PLR_TIT_G, PLR_TIT_B, 255, PLR_TEXTO_MAX);
@@ -207,11 +219,30 @@ static float montar(const PlrIlhaPedido *p, Linha *L) {
 static void desenharLinha(const PlrIlhaPedido *p, const Linha *L, float x, float yc, float a, float tOff, float tK) {
   float cr = 1, cg = 1, cb = 1;
   if (a < 0.01f) return;
+  if (p && p->sub && p->texto) {   // o alerta de duas linhas
+    float s3[3], ar = 0.961f, ag = 0.725f, ab = 0.259f, th = (float)L->txt.h + 4.0f + (float)L->sub.h;
+    if (p->corIcone == 0) ar = ag = ab = 1.0f;
+    else if (p->corIcone == 2) ajustes_acento(&ar, &ag, &ab);
+    if (L->temIcone) {
+      v7_sup(V7_SF3, &s3[0], &s3[1], &s3[2]);
+      gfx_cor((GfxRect){ x, yc - 16.0f, 32.0f, 32.0f }, 9.0f / 32.0f, s3[0], s3[1], s3[2], a);
+      gfx_icone((GfxRect){ x + 7.0f, yc - 9.0f, 18.0f, 18.0f }, p->icone, ar, ag, ab, a);
+      x += 32.0f + 16.0f;
+    }
+    txt_desenhar_alpha(L->txt, x, yc - th * 0.5f, a);
+    txt_desenhar_alpha(L->sub, x, yc - th * 0.5f + (float)L->txt.h + 4.0f, a);
+    (void)tOff; (void)tK;
+    return;
+  }
   if (L->temIcone) {
-    if (p->corIcone == 1) { cr = 0.941f; cg = 0.725f; cb = 0.290f; }
+    // World 03/12: o icone num quadrado de 32 (raio 9, sf3); a cor so nele.
+    float s3[3];
+    if (p->corIcone == 1) { cr = 0.961f; cg = 0.725f; cb = 0.259f; }
     else if (p->corIcone == 2) ajustes_acento(&cr, &cg, &cb);
-    gfx_icone((GfxRect){ x, yc - 12.0f, 24.0f, 24.0f }, p->icone, cr, cg, cb, a);
-    x += 24.0f + 12.0f;
+    v7_sup(V7_SF3, &s3[0], &s3[1], &s3[2]);
+    gfx_cor((GfxRect){ x, yc - 16.0f, 32.0f, 32.0f }, 9.0f / 32.0f, s3[0], s3[1], s3[2], a);
+    gfx_icone((GfxRect){ x + 7.0f, yc - 9.0f, 18.0f, 18.0f }, p->icone, cr, cg, cb, a);
+    x += 32.0f + 14.0f;
   }
   if (p && p->respira) {
     plrui_respira(x + 5.0f, yc, 10.0f, SDL_GetTicks(), a);
@@ -260,6 +291,22 @@ static void desenharLinha(const PlrIlhaPedido *p, const Linha *L, float x, float
 #endif
 }
 
+// O MATERIAL WORLD (03/12, Grupos 3 e 4): a superficie do tom com fio de 1 px
+// e sombra caida, igual a ilha de fora (acabou o vidro/cinza do player nos
+// paineis que nascem daqui).
+static void materialWorld(GfxRect r, float raioPx, float a, int semSombra) {
+  float sf[3], sl[3], raio;
+  if (r.w <= 0.0f || r.h <= 0.0f || a <= 0.002f) return;
+  raio = raioPx / (r.h > 1.0f ? r.h : 1.0f);
+  if (raio > 0.5f) raio = 0.5f;
+  v7_sup(V7_SF, &sf[0], &sf[1], &sf[2]);
+  v7_sup(V7_SFL, &sl[0], &sl[1], &sl[2]);
+  if (!semSombra) gfx_sombra_sob((GfxRect){ r.x - 16.0f, r.y + 2.0f, r.w + 32.0f, r.h + 30.0f }, 1.0f, 0, 0.5f,
+                                 0, 0, 0, 0.45f * a, r, raio * r.h, a);
+  gfx_cor(r, raio, sf[0], sf[1], sf[2], 0.96f * a);
+  gfx_anel(r, raio, 1.0f, sl[0], sl[1], sl[2], a);
+}
+
 static void plrilha_desenharCorpo_(Uint32 agora);
 // Camada ampliada (escala.h): o corpo desenha na tela virtual.
 static void cartaoCentro(Uint32 agora) {
@@ -295,12 +342,10 @@ static void cartaoCentro(Uint32 agora) {
 #endif
     if (c->ancoraTopo) F.y = R.y;   // o conteudo desce/sobe com a forma (nao salta para o centro novo)
     // O raio acompanha a forma como na ilha: da pilula (meia altura) ao do corpo.
-    float cresce = anim_clamp((h - PIL_H) / 120.0f, 0.0f, 1.0f);
-    float raio = RAIO_CORPO * cresce + h * 0.5f * (1.0f - cresce);
+    float raio = h > 70.0f ? RAIO_CORPO : 14.0f;
     if (raio > h * 0.5f) raio = h * 0.5f;
     if (raio > w * 0.5f) raio = w * 0.5f;
-    if (c->video) plrui_material_video(R, raio, cenA);
-    else plrui_material_s(R, raio, c->modal, cenA, c->semSombra);
+    materialWorld(R, raio, cenA, c->semSombra);
     gfx_recorte(R.x, R.y, R.w, R.h);
     // O corpo fica no tamanho final e o recorte da forma o corta (centrado, ou
     // preso ao topo da forma com `ancoraTopo`).
@@ -346,7 +391,7 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
   // O medidor entra so na hora sozinha: aviso, lista ou carregamento na ilha
   // o tiram (e ele volta quando ela fica so com a hora).
   dsP = p == &vazio && quer ? desempenho_forma() : DS_DESLIGADO;
-  pilH = p->aberta || corpo ? CAB_H : PIL_H;
+  pilH = p->sub && p->texto && !corpo ? 88.0f : p->aberta || corpo ? CAB_H : PIL_H;
   pad = pilH > PIL_H + 0.5f ? 28.0f : 24.0f;
   conteudoW = montar(p, &L);
   alvoW = corpo ? ped.w : conteudoW + pad * 2.0f;
@@ -356,11 +401,34 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
     if (bh > 0.0f) { if (bw > alvoW) alvoW = bw; alvoH = CAB_H + bh; }
     dsA = (anim_politica_reduzida || ajustes_animacoes_reduzidas()) ? (bh > 0.0f ? 1.0f : 0.0f)
         : anim_mola(dsA, bh > 0.0f && fabsf(H - alvoH) < 0.2f * alvoH ? 1.0f : 0.0f, dt, 12.0f); }
-  if (!quer) { alvoW = PIL_H * 0.6f; alvoH = PIL_H * 0.6f; }
-  if (W <= 0.0f) { W = alvoW; H = alvoH; }
-  W = mola(&vW, W, alvoW, dt);
-  H = mola(&vH, H, alvoH, dt);
-  A = anim_mola(A, quer ? 1.0f : 0.0f, dt, quer ? 9.0f : 12.0f);
+  // WORLD 03/12 (Grupos 3 e 4): a forma anda numa curva unica de 420 ms, sem
+  // repique e sem a gota. Aparecendo do nada (OSD escondido), a linha entra
+  // inteira pela direita (420 ms) e sai pela direita (300 ms) levando o que
+  // tinha; com a hora na tela (OSD visivel), o aviso cresce dela e volta.
+  if (!quer && W > 0.0f) { alvoW = W; alvoH = H; }
+  { static float w0, h0, w1 = -1.0f, h1 = -1.0f;
+    static Uint32 t0;
+    float f, k;
+    if (W <= 0.0f) { W = alvoW; H = alvoH; w1 = alvoW; h1 = alvoH; t0 = 0; }
+    if (fabsf(alvoW - w1) > 0.5f || fabsf(alvoH - h1) > 0.5f) { w0 = W; h0 = H; w1 = alvoW; h1 = alvoH; t0 = agora ? agora : 1u; }
+    f = t0 ? (float)(Sint32)(agora - t0) / 420.0f : 1.0f;
+    if (f > 1.0f || f < 0.0f || anim_politica_reduzida || ajustes_animacoes_reduzidas()) f = 1.0f;
+    k = v7_bezier(0.4f, 0.0f, 0.2f, 1.0f, f);
+    W = w0 + (w1 - w0) * k; H = h0 + (h1 - h0) * k;
+    if (f >= 1.0f) { W = w1; H = h1; }
+    vW = vH = 0.0f; }
+  { static int vis;
+    static Uint32 tv;
+    float f;
+    if (quer && !vis) { vis = 1; tv = A > 0.5f ? 0 : (agora ? agora : 1u); }
+    if (!quer && vis) { vis = 0; tv = agora ? agora : 1u; }
+    f = tv ? (float)(Sint32)(agora - tv) / (vis ? 420.0f : 300.0f) : 1.0f;
+    if (f < 0.0f) f = 0.0f;
+    if (f > 1.0f) f = 1.0f;
+    if (anim_politica_reduzida || ajustes_animacoes_reduzidas()) {
+      A = anim_mola(A, quer ? 1.0f : 0.0f, dt, 14.0f); slDx = 0.0f;
+    } else if (vis) { A = 1.0f; slDx = 1.0f - v7_bezier(0.4f, 0.0f, 0.2f, 1.0f, f); }
+    else { slDx = v7_bezier(0.4f, 0.0f, 1.0f, 1.0f, f); A = f >= 1.0f ? 0.0f : 1.0f; } }
   // Corpo: entra quando a forma chegou perto do tamanho final, sai antes de ela
   // encolher (a lista nunca e espremida dentro da pilula).
   { float alvoC = 0.0f;
@@ -374,11 +442,11 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
   if (A < 0.01f) { ultOk = 0; W = H = 0.0f; vW = vH = 0.0f; return; }
 
   x = dir ? NV_TELA_W - X_ESQ : X_ESQ;
+  if (slDx > 0.0f) x += (dir ? 1.0f : -1.0f) * slDx * (W + X_ESQ + 40.0f);
   { float w = (W < H && H <= CAB_H) ? H : W, h = H < 8.0f ? 8.0f : H;
     GfxRect R = { dir ? x - w : x, Y_TOPO, w, h };
-    float raioPx = h * 0.5f;
+    float raioPx = h > 70.0f ? RAIO_CORPO : 14.0f;
     cresce = anim_clamp((h - pilH) / 120.0f, 0.0f, 1.0f);
-    if (raioPx > RAIO_CORPO * cresce + h * 0.5f * (1.0f - cresce)) raioPx = RAIO_CORPO * cresce + h * 0.5f * (1.0f - cresce);
     if (raioPx > h * 0.5f) raioPx = h * 0.5f;
     ultRect = R; ultOk = 1;
     // PONTEIRO (#99): a pilula que pediu clique (ponteiroOk), so assentada —
@@ -388,11 +456,10 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
     // ele mesmo, na camada da folha, quando a ilha o chama abaixo.
     if (p->ponteiroOk && !corpo && A > 0.99f && fabsf(W - alvoW) < 1.0f && fabsf(H - alvoH) < 1.0f)
       ponteiro_alvo(R.x, R.y, R.w, R.h, p->ponteiroOk, NULL, 0, 0);
-    if (temUlt && ult.video) plrui_material_video(R, raioPx, A);
-    else plrui_material_s(R, raioPx, (temUlt ? ult.modal : 0), A, temUlt ? ult.semSombra : 0);
+    materialWorld(R, raioPx, A, temUlt ? ult.semSombra : 0);
     central_segurar_desenhar(R, raioPx / (R.h > 1.0f ? R.h : 1.0f), A, agora);
     gfx_recorte(R.x, R.y, R.w, R.h);
-    { float cabH = h < CAB_H ? h : CAB_H;
+    { float cabH = p->sub && p->texto && !corpo ? h : h < CAB_H ? h : CAB_H;
       float yc = R.y + cabH * 0.5f;
       // A linha: centrada na pilula; com corpo, encostada a DIREITA do
       // cabecalho — dono, 11/10: o relogio do lado direito nos paineis que
