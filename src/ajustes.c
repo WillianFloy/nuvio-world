@@ -3,6 +3,8 @@
 // cancela. A lista mostra valor e chevron, a ficha explica alcance e padrao.
 // IDs, chaves persistidas e indices de valores continuam os legados.
 #include "v7.h"
+#include <stdint.h>
+#include "gavdestr.h"
 #include "ajustes.h"
 // World: sem vidro no Android (ver ajustes_vidro). As capturas do vidro
 // (NV_VIDRO_TESTE) continuam podendo liga-lo.
@@ -9817,7 +9819,57 @@ void ajustes_evento(const SDL_Event *e) {
   AJ_ESCALA_FIM();
 }
 
+static void eventoTela(const SDL_Event *e);
+// A GAVETA DESTRUTIVA (World 03/12, Grupo 5 · 2): sair da conta, remover TV ao
+// vivo, sair do Jellyfin/Emby/Plex. Era o "OK de novo"; agora a gaveta pela
+// direita com o que fica e o que some, foco em Cancelar e SEGURAR OK 1,2 s.
+// Confirmada, a acao corre pelo mesmo caminho do antigo segundo OK.
+static void ajGdConfirmar(void *u) {
+  int op = (int)(intptr_t)u;
+  SDL_Event e;
+  memset(&e, 0, sizeof e);
+  e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_RETURN;
+  sairArmado = op;
+  eventoTela(&e);
+}
+static void ajGdAbrir(int op) {
+  GavDestr g;
+  memset(&g, 0, sizeof g);
+  g.confirmar = ajGdConfirmar; g.u = (void *)(intptr_t)op;
+  g.acao = i18n("Segure OK para remover"); g.feito = i18n("Removido");
+  switch (op) {
+    case AJ_SAIR:
+      g.cab = i18n("Conta Nuvio"); g.titulo = i18n("Sair da conta nesta TV?");
+      g.fica = i18n("Addons, Salvos e progresso continuam na conta");
+      g.some = sync_servidor_fora() ? i18n("Servidor da conta fora do ar: entrar de novo só quando ele voltar")
+                                    : i18n("Esta TV volta para a tela de entrada");
+      g.acao = i18n("Segure OK para sair"); g.feito = i18n("Saindo…");
+      break;
+    case AJ_IPTV_REMOVER:
+      g.cab = i18n("TV ao vivo"); g.titulo = i18n("Remover esta conta de TV ao vivo?");
+      g.fica = i18n("Os outros provedores e os canais deles continuam");
+      g.some = i18n("A conta, os canais e o guia dela saem desta TV");
+      break;
+    case AJ_STALKER_LIMPAR: case AJ_XTREAM_LIMPAR: case AJ_M3U_LIMPAR:
+      g.cab = i18n("TV ao vivo");
+      g.titulo = op == AJ_STALKER_LIMPAR ? i18n("Remover o portal Stalker?") : op == AJ_XTREAM_LIMPAR ? i18n("Remover a conta Xtream?") : i18n("Remover a lista M3U?");
+      g.fica = i18n("Os outros provedores e os canais deles continuam");
+      g.some = i18n("O endereço e as credenciais digitados saem desta TV");
+      break;
+    default:   // AJ_JF_SAIR, AJ_EM_SAIR, AJ_PX_SAIR
+      g.cab = op == AJ_JF_SAIR ? "Jellyfin" : op == AJ_EM_SAIR ? "Emby" : "Plex";
+      g.titulo = op == AJ_JF_SAIR ? i18n("Sair do Jellyfin nesta TV?") : op == AJ_EM_SAIR ? i18n("Sair do Emby nesta TV?") : i18n("Sair do Plex nesta TV?");
+      g.fica = i18n("Seus arquivos continuam no servidor");
+      g.some = i18n("A biblioteca some desta TV até você entrar de novo");
+      g.acao = i18n("Segure OK para sair"); g.feito = i18n("Pronto");
+      break;
+  }
+  gavdestr_abrir(&g);
+}
+
 static void eventoTela(const SDL_Event *e) {
+  // A gaveta destrutiva por cima de tudo (soltar o OK tambem e dela).
+  if (gavdestr_evento(e)) return;
   // A MODAL DE DIGITACAO VEM ANTES DE TUDO, como em biblioteca.c e recenviar.c:
   // enquanto ela esta em pe, nenhuma tecla pertence a lista de opcoes atras.
   // Sem esta linha, o D-pad moveria o foco da lista por baixo da modal.
@@ -9994,7 +10046,7 @@ static void eventoTela(const SDL_Event *e) {
       return;
     }
     // O primeiro OK so arma (ver pedeConfirmacao); o segundo age.
-    if (pedeConfirmacao(focoOp) && sairArmado != focoOp) { sairArmado = focoOp; return; }
+    if (pedeConfirmacao(focoOp) && sairArmado != focoOp) { ajGdAbrir(focoOp); return; }
     sairArmado = 0;
     if(focoOp==AJ_IPTV_REMOVER) {
       IptvConta c;

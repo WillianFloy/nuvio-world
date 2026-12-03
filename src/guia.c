@@ -41,6 +41,7 @@
 // nunca tocam no staging — mesma disciplina do epg.c.
 #include "horafmt.h"
 #include "guia.h"
+#include "gavdestr.h"
 #include "idcanal.h"
 #include "registro.h"
 #include "guiaaddons.h"
@@ -3965,6 +3966,19 @@ static void fopCanalOk(void) {
   fopAberto = 0;
 }
 static int limparConfirm, limparFoco;   // confirmacao do "Limpar lista"
+// LIMPAR A LISTA (World 03/12, Grupo 5 · 2): o cartao central da
+// confirmacao virou a gaveta destrutiva pela direita (gavdestr.h).
+static void limparConfirmar(void *u) { (void)u; guia_limpar_lista(); }
+static void limparGaveta(void) {
+  GavDestr g;
+  memset(&g, 0, sizeof g);
+  g.cab = i18n("Guia de TV"); g.titulo = i18n("Limpar a lista de canais?");
+  g.fica = i18n("As contas e os provedores continuam salvos");
+  g.some = i18n("Os canais e o guia baixados saem da tela até carregar de novo");
+  g.acao = i18n("Segure OK para limpar"); g.feito = i18n("Lista limpa");
+  g.confirmar = limparConfirmar;
+  gavdestr_abrir(&g);
+}
 static void fopMudar(int dir) {
   int f = fontesCol - 2;
   LtvPref *p;
@@ -3985,7 +3999,7 @@ static void fopMudar(int dir) {
     else { estado = G_PARADO; ultTentativa = 0; iniciarCarga(); }
   } else if (fopFoco == FOP_LIMPAR && dir == 0) {
     fopAberto = 0;
-    limparConfirm = 1; limparFoco = 1;
+    limparGaveta();
   }
 }
 // OK na confirmacao do Limpar: foco 0 = executa, 1 = cancela.
@@ -4107,7 +4121,7 @@ static void topoAcionar(int item) {
   else if (item == G_TOPO_ADDONS) painelAbrir();
   else if (item == G_TOPO_FILTROS) filtrosAbrir();
   else if (item == G_TOPO_DIAG) pedLivetvDiag = 1;
-  else if (item == G_TOPO_LIMPAR) { limparConfirm = 1; limparFoco = 1; }
+  else if (item == G_TOPO_LIMPAR) limparGaveta();
   else if (item == G_TOPO_PREVIEW) {
     previewLigado = !previewLigado;
     previewGravar();
@@ -4118,6 +4132,7 @@ static void topoAcionar(int item) {
 }
 
 void guia_evento(const SDL_Event *e) {
+  if (gavdestr_evento(e)) return;   // World 03/12: a gaveta destrutiva por cima
   if (!guia_visivel()) return;
 #ifdef NV_TOUCH_UI
   if (toquerol_navegacao(e)) toqueGuiaRetomar();
@@ -7788,6 +7803,7 @@ void guia_desenhar(Uint32 agora) {
   if (painel) { if (paModo == 1) desenharPainelFiltros(a); else desenharPainelAddons(a); }
   desenharGrupos(a);
   desenharLimpar(a);
+  gavdestr_desenhar(SDL_GetTicks());   // World 03/12: limpar a lista (gavdestr.h)
   // O CANAL NO AR ENCOLHENDO para o preview: o furo segue o degrau da janela
   // do player por cima de tudo, e o video "pousa" no preview.
   { float x, y, w, h;

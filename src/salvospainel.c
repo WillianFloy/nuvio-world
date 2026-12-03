@@ -16,6 +16,8 @@
 // atalho mais rapido do controle abriria vazio por ~20 s toda vez que a TV
 // liga, que e justamente quando alguem aperta.
 #include "salvospainel.h"
+#include "gavdestr.h"
+#include <stdint.h>
 #include "vertudo.h"
 #include "home.h"
 #include "cwretido.h"
@@ -1592,6 +1594,24 @@ static int contaNaCategoria(int id) {
 }
 
 static void chipTextos(int k, const char **cap, const char **val, const char **icone, char *buf, size_t tam);
+// EXCLUIR CATEGORIA (World 03/12, Grupo 5 · 2): era o popover "Cancelar /
+// Excluir"; agora a gaveta destrutiva pela direita, com o que fica e o que
+// some, foco em Cancelar e segurar OK 1,2 s.
+static void excluirConfirmar(void *u) { sorg_excluir_categoria((int)(intptr_t)u); pop = POP_NADA; }
+static void excluirGaveta(int cat) {
+  static char tit[160];
+  const char *nome = sorg_categoria_nome_id(cat);
+  GavDestr g;
+  memset(&g, 0, sizeof g);
+  snprintf(tit, sizeof tit, i18n("Excluir \xe2\x80\x9c%s\xe2\x80\x9d?"), nome ? nome : "");
+  g.cab = i18n("Excluir categoria"); g.titulo = tit;
+  g.fica = i18n("Os títulos continuam nos Salvos");
+  g.some = i18n("A categoria e a ordem dela deixam de existir");
+  g.acao = i18n("Segure OK para excluir"); g.feito = i18n("Categoria excluída");
+  g.confirmar = excluirConfirmar; g.u = (void *)(intptr_t)cat;
+  pop = POP_NADA;
+  gavdestr_abrir(&g);
+}
 static void popAbrir(int tipo) {
   int i, k;
   char b[SORG_NOME_MAX + 40];
@@ -1719,7 +1739,7 @@ static void popOk(void) {
       break;
     case POP_CAT_ACOES:
       if (v == 1) tecladoNome(TK_RENOMEAR, sorg_categoria_nome_id(popCat));
-      else popAbrir(POP_EXCLUIR);
+      else excluirGaveta(popCat);
       break;
     case POP_EXCLUIR:
       if (v == 1) { sorg_excluir_categoria(popCat); pop = POP_NADA; }
@@ -2431,6 +2451,7 @@ static void trocarAbaDaLista(int d) {
   if (aba == nova && nVisiveis() > 0) foco = antes < nVisiveis() ? antes : 0;
 }
 void spainel_evento(const SDL_Event *e) {
+  if (gavdestr_evento(e)) return;   // World 03/12: a gaveta destrutiva por cima
 #ifdef NV_TOUCH_UI
   if (toquerol_navegacao(e)) { toquerol_limpar(&toquePainel); toquerol_limpar(&toquePop); toquerol_limpar(&toqueEditar); }
 #endif
@@ -5025,6 +5046,7 @@ void spainel_desenhar(Uint32 agora) {
     spainel_desenharCorpo_(agora);
     ESCALA_REAL_FIM(); }
   reacao_painel_desenhar(agora);   // "Ja assisti" -> "O que achou?" (reacao.h)
+  gavdestr_desenhar(agora);        // World 03/12: excluir categoria (gavdestr.h)
 }
 static void spainel_desenharCorpo_(Uint32 agora) {
   desenharPainel(agora);

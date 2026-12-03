@@ -1475,6 +1475,7 @@ static void ajDesenharTela(void) {
   ajDesenharModais();
   if (registro_envio_aberto()) registro_envio_desenhar();
   if (registro_diag_aberto()) registro_diag_desenhar();
+  gavdestr_desenhar(SDL_GetTicks());   // World 03/12: a gaveta destrutiva, por cima de tudo
 }
 
 // --- ADDONS (addonsui.c) COMO UMA CATEGORIA DE AJUSTES ------------------------------
