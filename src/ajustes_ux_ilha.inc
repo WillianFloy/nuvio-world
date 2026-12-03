@@ -769,6 +769,7 @@ static void ajDesenharModais(void) {
 // A folha do aviso de memoria das setas (riscoFolha), no mesmo modal.
 static void desenhaRiscoFolha(void) {
   char de[64], para[64];
+  if (ajFolhaRisco()) return;   // World 03/12: presa a linha (ajFolha), sem cartao
   int fil = riscoFolha == SEG_AVISO_FILEIRAS;
   int v = riscoAtual(riscoFolhaOp), nv = v + riscoFolhaDir * (OPCOES[riscoFolhaOp].tipo == OP_NUMERO ? OPCOES[riscoFolhaOp].passo : 1);
   ponteiro_camada();
@@ -1348,7 +1349,7 @@ static void aj2InspetorDiferencas(void) {
 
 // --- A TELA ---------------------------------------------------------------------
 static int ajModalAberto(void) {
-  return (uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) || riscoFolha || frAberta || hcAberta || ajVinculoAtivo() ||
+  return (uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2)) || (riscoFolha && !ajFolhaRisco()) || frAberta || hcAberta || ajVinculoAtivo() ||
          teclado_aberto() || registro_envio_aberto() || registro_diag_aberto() || apoioAberto;
 }
 #ifdef NV_TOUCH_UI

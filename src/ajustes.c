@@ -8980,6 +8980,9 @@ void ajustes_seguro_iniciar(int caiu) {
 // Modal dentro desta tela (mesma razao da folha de fileiras: ajustes.c nao pede
 // nada a app.c). Depois de aceita uma vez, vale por aparelho (seguro.txt) e as
 // proximas mudancas nao perguntam — mas continuam vigiadas pelo diario.
+// World 03/12: o ✓ na linha depois da folha presa (1,5 s).
+static int ajFolhaOk = -1;
+static Uint32 ajFolhaOkAte;
 static int  riscoFolha;          // 0 fechada; senao SEG_AVISO_*
 static int  riscoFolhaOp, riscoFolhaDir;
 static int  riscoFolhaFoco;      // 0 = Continuar, 1 = Cancelar
@@ -9037,6 +9040,7 @@ static void riscoFolhaEvento(SDL_Keycode k) {
     if (!ok) return;
     seguro_aviso_marcar(bit);
     mudarValor(op, dir);   // agora vista: aplica de verdade
+    if (!filAberta) { ajFolhaOk = op; ajFolhaOkAte = SDL_GetTicks() + 1500; }   // World 03/12: o ✓ na linha
   }
 }
 static void desenhaRiscoFolha(void);
@@ -9792,8 +9796,6 @@ static int ehInterruptor(int op) {
 
 #include "ajustes_ux_dados.inc"
 // World 03/12: a linha que acabou de confirmar na folha presa (o ✓; ajustes_ux_desenho.inc).
-static int ajFolhaOk = -1;
-static Uint32 ajFolhaOkAte;
 #include "ajustes_ux_interacao.inc"
 
 static const char *uxCaminho(int op);
@@ -11159,7 +11161,7 @@ void ajustes_teste_ux_captura(int cenario) {
     ajustes_teste_tema(getenv("NUVIO_SHOT_TEMA") ? atoi(getenv("NUVIO_SHOT_TEMA")) : -1,
                        getenv("NUVIO_SHOT_VIDRO") && atoi(getenv("NUVIO_SHOT_VIDRO")));
   valor[AJ_IDIOMA] = IDIOMA_PT + 1;
-  uxCancelar(); uxAviso[0] = 0; uxRetornarOp = -1;
+  uxCancelar(); uxAviso[0] = 0; uxRetornarOp = -1; riscoFolha = 0;
   scrollY = velY = 0; paginaA = 1;
   focarSecao(0); focoIndice = 1;
   if (cenario == 1 || cenario == 2) focarOpcao(AJ_HOME_LAYOUT);
@@ -11193,6 +11195,8 @@ void ajustes_teste_ux_captura(int cenario) {
     ajustes_trailer_hero_vetar("Mali-450");
     focarOpcao(AJ_HERO_TRAILER);
   }
+  // World 03/12: o risco das setas (mais itens por fileira) na folha presa a linha.
+  if (cenario == 25) { focarOpcao(AJ_ITENS_FILEIRA); riscoPedirConfirmacao(AJ_ITENS_FILEIRA, 1); }
   if (cenario >= 10 && cenario < 21) { focarSecao(cenario - 10); focoIndice = 1; }
 }
 

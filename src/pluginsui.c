@@ -5,6 +5,7 @@
 //       OK liga/desliga o scraper; remover pede o OK duas vezes.
 // Sem motor neste alvo (plugins_disponivel() == 0) so ha a linha que diz isso.
 #include "pluginsui.h"
+#include "gavdestr.h"
 #include "registro.h"
 #include "plugins.h"
 #include "ajustes.h"
@@ -40,6 +41,11 @@ static void voltar(void) {
   else sair = 1;
 }
 
+static void removerConfirmar(void *u) {
+  (void)u;
+  if (plugins_remover_repo(repo)) { nivel = 0; foco = repo + 2 < linhas() ? repo + 2 : linhas() - 1; }
+}
+
 static void ok(void) {
   if (!plugins_disponivel()) return;
   aviso[0] = 0;
@@ -55,9 +61,20 @@ static void ok(void) {
     return;
   }
   if (foco == 0) {
-    if (!armado) { armado = 1; snprintf(aviso, sizeof aviso, "%s", i18n("OK de novo remove o repositório")); return; }
+    // World 03/12 (Grupo 5 · 2): a gaveta destrutiva no lugar do "OK de novo".
+    // O que some e o texto do inspetor desta linha.
+    GavDestr g;
+    PlugRepo q;
+    static char tit[200];
+    plugins_repo(repo, &q);
+    snprintf(tit, sizeof tit, i18n("Remover \xe2\x80\x9c%s\xe2\x80\x9d?"), q.nome[0] ? q.nome : q.url);
+    memset(&g, 0, sizeof g);
+    g.cab = i18n("Remover repositório"); g.titulo = tit;
+    g.some = i18n("Remove o repositório desta TV e da sua conta. Remover o último deixa a lista vazia também na conta.");
+    g.acao = i18n("Segure OK para remover"); g.feito = i18n("Removido");
+    g.confirmar = removerConfirmar;
     armado = 0;
-    if (plugins_remover_repo(repo)) { nivel = 0; foco = repo + 2 < linhas() ? repo + 2 : linhas() - 1; }
+    gavdestr_abrir(&g);
     return;
   }
   plugins_alternar_scraper(repo, foco - 1);
@@ -81,6 +98,7 @@ void pluginsui_detalhes(int i, int b) {
 void pluginsui_evento(const SDL_Event *e) {
   int n;
   pediuRelogio = 0;
+  if (gavdestr_evento(e)) return;   // World 03/12: a gaveta destrutiva por cima
   if (teclado_aberto()) { teclado_evento(e); return; }
   if (e->type != SDL_KEYDOWN) return;
   n = linhas();
@@ -128,6 +146,7 @@ void pluginsui_desenhar(Uint32 agora) {
   v.nivel = nivel; v.foco = foco; v.repo = repo; v.armado = armado; v.aviso = aviso;
   ajustes_desenhar_plugins(&v);
   if (teclado_aberto()) teclado_desenhar(agora);
+  gavdestr_desenhar(agora);   // World 03/12: remover repositorio (gavdestr.h)
 }
 
 #ifdef AJUSTES_TESTE

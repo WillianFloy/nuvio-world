@@ -39,6 +39,7 @@
 #include "telefoneui.h"
 #include <stdio.h>
 #include <string.h>
+#include "gavdestr.h"
 
 #define PE_W         1040.0f
 #define PE_PAD         56.0f
@@ -149,6 +150,14 @@ static void dizer(const char *s, Uint32 agora, unsigned ms) {
 static void dizerErro(const char *s, Uint32 agora) {
   dizer(s, agora, 7000);
   avisoErro = 1;
+}
+
+// O fim da gaveta de "Apagar meus dados sociais" (segurou OK 1,2 s).
+static void apagarConfirmar(void *u) {
+  (void)u;
+  recomenda_apagar_dados_sociais();
+  memset(&rasc, 0, sizeof rasc);
+  dizer(i18n("Seus dados sociais foram apagados."), SDL_GetTicks(), 3500);
 }
 
 static void carregarRascunho(void) {
@@ -423,7 +432,7 @@ static void montar(void) {
     l = navL(A_P_FOTO, "aj_image", "Mostrar minha foto", NULL); if (l) l->sw = rasc.foto ? 1 : 0;
     l = navL(A_P_REC, "aj_eye", "Mostrar o que assisti recentemente", NULL); if (l) l->sw = rasc.recentes ? 1 : 0;
     navL(A_P_ATIV, "aj_activity", "Atividade para amigos", rotuloAtiv(rasc.ativ));
-    l = navL(A_P_APAGAR, "aj_delete", confirmando >= 0 ? "Apagar tudo? OK confirma" : "Apagar meus dados sociais", NULL);
+    l = navL(A_P_APAGAR, "aj_delete", "Apagar meus dados sociais", NULL);
     if (l) l->perigo = 1;
   } else if (pagina == PG_GEN) {
     for (i = 0; i < REC_GENEROS_N; i++) {
@@ -640,13 +649,19 @@ static void aplicar(void) {
       rasc.ativ = (rasc.ativ + 1) % 3;
       recomenda_atividade_nivel(rasc.ativ);
       return;
-    case A_P_APAGAR:
-      if (confirmando != foco) { confirmando = foco; return; }
+    case A_P_APAGAR: {
+      // World 03/12 (Grupo 5 · 2): a gaveta destrutiva no lugar do "OK de
+      // novo"; o que fica e o que some sao os de recomenda_apagar_dados_sociais.
+      GavDestr g;
       confirmando = -1;
-      recomenda_apagar_dados_sociais();
-      memset(&rasc, 0, sizeof rasc);
-      dizer(i18n("Seus dados sociais foram apagados."), agora, 3500);
-      return;
+      memset(&g, 0, sizeof g);
+      g.cab = i18n("Pessoas"); g.titulo = i18n("Apagar meus dados sociais?");
+      g.fica = i18n("Amigos e recomendações continuam");
+      g.some = i18n("Perfil, atividade e pedidos enviados são apagados");
+      g.acao = i18n("Segure OK para apagar"); g.feito = i18n("Apagado");
+      g.confirmar = apagarConfirmar;
+      gavdestr_abrir(&g);
+      return; }
     case A_GEN:
       if (!(rasc.generos & (1u << l->n))) {
         int k, n = 0;
@@ -673,6 +688,7 @@ static void moverFoco(int passo) {
 void pessoas_evento(const SDL_Event *e) {
   SDL_Keycode k;
   if (!aberto) return;
+  if (gavdestr_evento(e)) return;   // World 03/12: a gaveta destrutiva por cima
   if (teclado_aberto()) { teclado_evento(e); return; }
   if (e->type != SDL_KEYDOWN) return;
 #ifdef NV_TOUCH_UI
@@ -1364,6 +1380,7 @@ void pessoas_desenhar(Uint32 agora) {
   ESCALA_SE_COUBER_INI(PE_W, alturaIlha());
   pessoas_desenharCorpo_(agora);
   ESCALA_SE_COUBER_FIM();
+  gavdestr_desenhar(agora);   // World 03/12: apagar dados sociais (gavdestr.h)
 }
 static void pessoas_desenharCorpo_(Uint32 agora) {
   float a = anim_suave(anim), alt, x, y, cab, jh, hx, hy, ly;

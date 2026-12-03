@@ -842,8 +842,12 @@ static const char *ajSelo(int op) {
 // fecha e a linha mostra o valor novo com um ✓ (ajFolhaOk*).
 static float ajFolhaK;          // abertura animada (360 ms abrindo, 300 fechando)
 static int ajFolhaOpVista = -1; // a linha da folha (fica enquanto fecha)
+// O RISCO DAS SETAS (riscoFolha: mais fileiras/itens pela seta na linha, sem
+// abrir o editor) tambem e folha presa a linha — menos quando vem da folha de
+// fileiras, que tem a tela inteira e continua com o cartao.
+static int ajFolhaRisco(void) { return riscoFolha && !filAberta; }
 static int ajFolhaPergunta(void) {
-  return uxEditor && (uxRestaurar || uxAvisoRisco || (uxEditor == 2 && !uxRestaurar && !uxAvisoRisco));
+  return ajFolhaRisco() || (uxEditor && (uxRestaurar || uxAvisoRisco || (uxEditor == 2 && !uxRestaurar && !uxAvisoRisco)));
 }
 static void ajFolhaPasso(void) {
   static int quer = -1;
@@ -852,7 +856,7 @@ static void ajFolhaPasso(void) {
   int q = ajFolhaPergunta();
   Uint32 t = SDL_GetTicks();
   float f;
-  if (q) ajFolhaOpVista = uxOp;
+  if (q) ajFolhaOpVista = ajFolhaRisco() ? riscoFolhaOp : uxOp;
   if (q != quer) { quer = q; t0 = t; de = ajFolhaK; }
   f = (float)(t - t0) / (q ? 360.0f : 300.0f);
   if (f > 1.0f || ajustes_animacoes_reduzidas()) f = 1.0f;
@@ -864,18 +868,32 @@ static void ajFolhaPasso(void) {
 }
 #define AJ_FOLHA_BT_H 60.0f
 static float ajBotao(const char *rot, const char *icone, float x, float y, int foco, float a);
-static void ajPontConfirmarFolha(int sim, int b) { (void)b; if (uxEditor && (uxRestaurar || uxAvisoRisco)) uxConfirmar = sim; }
+static void ajPontConfirmarFolha(int sim, int b) {
+  (void)b;
+  if (ajFolhaRisco()) riscoFolhaFoco = sim ? 0 : 1;
+  else if (uxEditor && (uxRestaurar || uxAvisoRisco)) uxConfirmar = sim;
+}
 // Mede (draw = 0) ou desenha a folha a partir de (x, y), na largura w; devolve a altura.
 static float ajFolha(float x, float y, float w, int draw, float a) {
   char de[160], para[160], texto[600], tit[200];
-  int dep = uxEditor == 2 && !uxRestaurar && !uxAvisoRisco, focoSim = uxConfirmar;
+  int setas = ajFolhaRisco();
+  int risco = setas ? riscoFolha : uxAvisoRisco;
+  int dep = !setas && uxEditor == 2 && !uxRestaurar && !uxAvisoRisco, focoSim = setas ? riscoFolhaFoco == 0 : uxConfirmar;
   float y0 = y, tx = x + 32.0f + 16.0f, tw = w - 32.0f - 16.0f - 24.0f, s3[3];
-  const char *ic = dep ? "aj_info" : uxAvisoRisco ? "aj_triangle-alert" : "aj_rotate-ccw-clock";
+  const char *ic = dep ? "aj_info" : risco ? "aj_triangle-alert" : "aj_rotate-ccw-clock";
   float icr = 0.95f, icg = 0.95f, icb = 0.94f;
-  if (uxAvisoRisco) { icr = 0.961f; icg = 0.725f; icb = 0.259f; }
-  if (!uxEditor) return 0.0f;
+  if (risco) { icr = 0.961f; icg = 0.725f; icb = 0.259f; }
+  if (!uxEditor && !setas) return 0.0f;
   de[0] = para[0] = 0;
-  if (dep) {
+  if (setas) {
+    // Os mesmos textos e o mesmo "de -> para" do cartao (desenhaRiscoFolha).
+    int fil = riscoFolha == SEG_AVISO_FILEIRAS;
+    int v = riscoAtual(riscoFolhaOp), nv = v + riscoFolhaDir * (OPCOES[riscoFolhaOp].tipo == OP_NUMERO ? OPCOES[riscoFolhaOp].passo : 1);
+    snprintf(tit, sizeof tit, "%s", i18n(riscoFolhaTitulo()));
+    snprintf(texto, sizeof texto, "%s", i18n(riscoFolhaTexto()));
+    if (fil) { snprintf(de, sizeof de, i18n("%d fileiras"), v); snprintf(para, sizeof para, i18n("%d fileiras"), nv); }
+    else { uxValorTexto(riscoFolhaOp, v, de, sizeof de); uxValorTexto(riscoFolhaOp, nv, para, sizeof para); }
+  } else if (dep) {
     ajAvisoTexto(uxOp, texto, sizeof texto);
     snprintf(tit, sizeof tit, "%s", i18n("Este ajuste depende de outro"));
   } else if (uxAvisoRisco) {
@@ -925,7 +943,7 @@ static float ajFolha(float x, float y, float w, int draw, float a) {
       float wb = ajBotao(req >= 0 ? "Ver o ajuste necessário" : "Fechar", NULL, bx, y, 1, a);
       ponteiro_alvo(bx, y, wb, AJ_FOLHA_BT_H, NULL, NULL, 0, 0);
     } else {
-      float ws = ajBotao(uxAvisoRisco ? "Continuar" : "Restaurar", NULL, bx, y, focoSim, a), wn;
+      float ws = ajBotao(risco ? "Continuar" : "Restaurar", NULL, bx, y, focoSim, a), wn;
       ponteiro_alvo(bx, y, ws, AJ_FOLHA_BT_H, ajPontConfirmarFolha, NULL, 1, 0);
       bx += ws + 12;
       wn = ajBotao("Cancelar", NULL, bx, y, !focoSim, a);

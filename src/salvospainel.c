@@ -2042,6 +2042,27 @@ static void abrirMenuAvisos(void) {
   ctx_abrir_social(&c, ex, n);
 }
 
+// REMOVER AMIGO (World 03/12, Grupo 5 · 2): a gaveta destrutiva, foco em
+// Cancelar e segurar OK. Os textos sao os da pagina de confirmacao antiga.
+static char amigoRemover[96];
+static void removerAmigoConfirmar(void *u) {
+  (void)u;
+  if (amigoRemover[0]) { recomenda_remover_contato(amigoRemover); reconstruirSocial(); }
+  if (foco >= nSocial) foco = nSocial > 0 ? nSocial - 1 : 0;
+}
+static void removerAmigoGaveta(const char *pessoa, const char *nome) {
+  static char tit[200];
+  GavDestr g;
+  snprintf(amigoRemover, sizeof amigoRemover, "%s", pessoa);
+  snprintf(tit, sizeof tit, i18n("Remover %s dos amigos?"), nome && nome[0] ? nome : "");
+  memset(&g, 0, sizeof g);
+  g.cab = i18n("Amigos"); g.titulo = tit;
+  g.some = i18n("O vínculo é desfeito nos dois lados e as recomendações não lidas dessa pessoa somem.");
+  g.acao = i18n("Segure OK para remover"); g.feito = i18n("Removido");
+  g.confirmar = removerAmigoConfirmar;
+  gavdestr_abrir(&g);
+}
+
 static void abrirMenuSocial(void) {
   CatItem c;
   CtxExtra ex[CTX_EXTRAS_MAX];
@@ -2051,9 +2072,9 @@ static void abrirMenuSocial(void) {
   // conta e so depois marca a rec e abre o cartao (juntaAssistido, ctxmenu.h).
   static const CtxExtra ASSISTI = { "Já assisti", "check", 0, NULL, NULL, NULL, 1 };
   static const CtxExtra RESPONDER = { "Responder", "aj_users", 0, NULL, NULL, NULL };
-  static const CtxExtra REMOVER = { "Remover amigo", "aj_x", 1, "Amigos",
-    "Remover %s dos amigos?",
-    "O vínculo é desfeito nos dois lados e as recomendações não lidas dessa pessoa somem." };
+  // World 03/12 (Grupo 5 · 2): a confirmacao sai do menu e vai para a gaveta
+  // destrutiva (removerAmigoGaveta), que o painel desenha por cima.
+  static const CtxExtra REMOVER = { "Remover amigo", "aj_x", 0, NULL, NULL, NULL };
   if (!linhaSocialSeguravel()) return;
   memset(&c, 0, sizeof c);
   memset(&menuSxRec, 0, sizeof menuSxRec);
@@ -2117,8 +2138,7 @@ static void extraSocial(int k) {
       }
       break;
     case SPX_REMOVER:
-      if (menuSxPessoa[0]) { recomenda_remover_contato(menuSxPessoa); reconstruirSocial(); }
-      if (foco >= nSocial) foco = nSocial > 0 ? nSocial - 1 : 0;
+      if (menuSxPessoa[0]) removerAmigoGaveta(menuSxPessoa, menuSxNome);
       break;
     case SPX_AV_LEMBRETE:
       // Desliga o lembrete (so se ainda ligado: alternar religaria) e cai no

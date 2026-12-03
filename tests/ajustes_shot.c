@@ -738,8 +738,8 @@ int main(int argc, char **argv) {
     snprintf(nome, sizeof nome, "%s-%s.png", saida, cenarios[i]);
     captura(nome, w);
   }
-  for (i = 21; i <= 24; i++) {
-    static const char *const n[] = { "trailers", "trailer-seletor", "ampliacao", "ampliacao-seletor" };
+  for (i = 21; i <= 25; i++) {
+    static const char *const n[] = { "trailers", "trailer-seletor", "ampliacao", "ampliacao-seletor", "risco-setas" };
     ajustes_teste_ux_captura(i);
     snprintf(nome, sizeof nome, "%s-%s.png", saida, n[i - 21]);
     captura(nome, w);
