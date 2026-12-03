@@ -5117,6 +5117,37 @@ void gfx_recorte(float x, float y, float w, float h) {
   recorteTela(x, y, w, h);
   GFX_OUTRO_FIM();
 }
+// PILHA DE RECORTE (03/12/2026): um pedaco recorta DENTRO do recorte de quem
+// o desenha (a folha presa a linha, dentro da janela da lista dos Ajustes).
+static int pilhaRecAtivo[4], pilhaRecBox[4][4], nPilhaRec;
+void gfx_recorte_empilhar(void) {
+  if (nPilhaRec >= 4) return;
+  pilhaRecAtivo[nPilhaRec] = recorteAtivo;
+  memcpy(pilhaRecBox[nPilhaRec], recorteBox, sizeof recorteBox);
+  nPilhaRec++;
+}
+void gfx_recorte_desempilhar(void) {
+  if (nPilhaRec <= 0) return;
+  nPilhaRec--;
+  GFX_OUTRO_INI();
+  recorteAtivo = pilhaRecAtivo[nPilhaRec];
+  memcpy(recorteBox, pilhaRecBox[nPilhaRec], sizeof recorteBox);
+  if (recorteAtivo) { glEnable(GL_SCISSOR_TEST); glScissor(recorteBox[0], recorteBox[1], recorteBox[2], recorteBox[3]); }
+  else glDisable(GL_SCISSOR_TEST);
+  GFX_OUTRO_FIM();
+}
+void gfx_recorte_cruzar(float x, float y, float w, float h) {
+  int ant = recorteAtivo, b[4];
+  memcpy(b, recorteBox, sizeof b);
+  gfx_recorte(x, y, w, h);
+  if (ant) {
+    int x0 = recorteBox[0] > b[0] ? recorteBox[0] : b[0], y0 = recorteBox[1] > b[1] ? recorteBox[1] : b[1];
+    int x1 = recorteBox[0] + recorteBox[2] < b[0] + b[2] ? recorteBox[0] + recorteBox[2] : b[0] + b[2];
+    int y1 = recorteBox[1] + recorteBox[3] < b[1] + b[3] ? recorteBox[1] + recorteBox[3] : b[1] + b[3];
+    recorteBox[0] = x0; recorteBox[1] = y0; recorteBox[2] = x1 > x0 ? x1 - x0 : 0; recorteBox[3] = y1 > y0 ? y1 - y0 : 0;
+    glScissor(recorteBox[0], recorteBox[1], recorteBox[2], recorteBox[3]);
+  }
+}
 void gfx_sem_recorte(void) {
   if (limOn) { recorteTela(limR[0], limR[1], limR[2], limR[3]); return; }
   glDisable(GL_SCISSOR_TEST); recorteAtivo = 0;

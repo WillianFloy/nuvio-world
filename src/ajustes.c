@@ -2,6 +2,7 @@
 // Todas as preferencias abrem um seletor com rascunho; OK confirma e Voltar
 // cancela. A lista mostra valor e chevron, a ficha explica alcance e padrao.
 // IDs, chaves persistidas e indices de valores continuam os legados.
+#include "v7.h"
 #include "ajustes.h"
 // World: sem vidro no Android (ver ajustes_vidro). As capturas do vidro
 // (NV_VIDRO_TESTE) continuam podendo liga-lo.
@@ -9788,6 +9789,9 @@ static int ehInterruptor(int op) {
 }
 
 #include "ajustes_ux_dados.inc"
+// World 03/12: a linha que acabou de confirmar na folha presa (o ✓; ajustes_ux_desenho.inc).
+static int ajFolhaOk = -1;
+static Uint32 ajFolhaOkAte;
 #include "ajustes_ux_interacao.inc"
 
 static const char *uxCaminho(int op);

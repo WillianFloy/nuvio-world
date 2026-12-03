@@ -324,6 +324,7 @@ static int uxEvento(SDL_Keycode k) {
         if (!uxConfirmar) { uxRestaurar = uxAvisoRisco = 0; return 1; }
         if (uxAvisoRisco) { seguro_aviso_marcar(uxAvisoRisco); uxAvisoRisco = 0; }
         if (uxRestaurar) uxPendente = uxValorPadrao(uxOp);
+        ajFolhaOk = uxOp; ajFolhaOkAte = SDL_GetTicks() + 1500;   // World 03/12: o ✓ na linha
         uxAplicar();
       }
       return 1;

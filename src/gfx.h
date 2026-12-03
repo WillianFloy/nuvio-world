@@ -409,6 +409,10 @@ void gfx_recorte(float x, float y, float w, float h);
 // nenhum gfx_recorte passa; gfx_sem_recorte volta a ele. Desligar com
 // gfx_sem_recorte_limite (que tambem tira o recorte).
 void gfx_recorte_limite(float x, float y, float w, float h);
+// Pilha: guarda o recorte atual, recorta DENTRO dele (cruzar) e volta.
+void gfx_recorte_empilhar(void);
+void gfx_recorte_cruzar(float x, float y, float w, float h);
+void gfx_recorte_desempilhar(void);
 void gfx_sem_recorte_limite(void);
 // ESVANECER HORIZONTAL (opacidade, nao desfoque) aplicado a todo desenho ate
 // gfx_sem_esvanecer_x: alfa 0 em esqZero subindo ate 1 em esqCheio, e 1 em

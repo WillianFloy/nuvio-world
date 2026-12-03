@@ -834,11 +834,120 @@ static const char *ajSelo(int op) {
   if (!uxTemPadrao(op)) return NULL;
   return !strcmp(uxEscopo(op), "Conta/perfil") ? "Este perfil" : "Esta TV";
 }
+// A FOLHA PRESA A LINHA (World 03/12, Grupo 5 · 1, aprovado): restaurar,
+// risco e dependencia deixam de ser o cartao no meio da tela. A linha que
+// pediu vira o cabecalho de uma folha que se abre para baixo e empurra as
+// outras: icone (neutro; ambar no risco; "i" na dependencia), pergunta,
+// explicacao, "de -> para" em etiquetas e os botoes. Ao confirmar, a folha
+// fecha e a linha mostra o valor novo com um ✓ (ajFolhaOk*).
+static float ajFolhaK;          // abertura animada (360 ms abrindo, 300 fechando)
+static int ajFolhaOpVista = -1; // a linha da folha (fica enquanto fecha)
+static int ajFolhaPergunta(void) {
+  return uxEditor && (uxRestaurar || uxAvisoRisco || (uxEditor == 2 && !uxRestaurar && !uxAvisoRisco));
+}
+static void ajFolhaPasso(void) {
+  static int quer = -1;
+  static float de;
+  static Uint32 t0;
+  int q = ajFolhaPergunta();
+  Uint32 t = SDL_GetTicks();
+  float f;
+  if (q) ajFolhaOpVista = uxOp;
+  if (q != quer) { quer = q; t0 = t; de = ajFolhaK; }
+  f = (float)(t - t0) / (q ? 360.0f : 300.0f);
+  if (f > 1.0f || ajustes_animacoes_reduzidas()) f = 1.0f;
+#ifdef AJUSTES_TESTE
+  f = 1.0f;   // capturas: a folha ja aberta
+#endif
+  ajFolhaK = de + ((float)q - de) * v7_bezier(0.4f, 0.0f, 0.2f, 1.0f, f);
+  if (!q && ajFolhaK <= 0.001f) ajFolhaOpVista = -1;
+}
+#define AJ_FOLHA_BT_H 60.0f
+static float ajBotao(const char *rot, const char *icone, float x, float y, int foco, float a);
+static void ajPontConfirmarFolha(int sim, int b) { (void)b; if (uxEditor && (uxRestaurar || uxAvisoRisco)) uxConfirmar = sim; }
+// Mede (draw = 0) ou desenha a folha a partir de (x, y), na largura w; devolve a altura.
+static float ajFolha(float x, float y, float w, int draw, float a) {
+  char de[160], para[160], texto[600], tit[200];
+  int dep = uxEditor == 2 && !uxRestaurar && !uxAvisoRisco, focoSim = uxConfirmar;
+  float y0 = y, tx = x + 32.0f + 16.0f, tw = w - 32.0f - 16.0f - 24.0f, s3[3];
+  const char *ic = dep ? "aj_info" : uxAvisoRisco ? "aj_triangle-alert" : "aj_rotate-ccw-clock";
+  float icr = 0.95f, icg = 0.95f, icb = 0.94f;
+  if (uxAvisoRisco) { icr = 0.961f; icg = 0.725f; icb = 0.259f; }
+  if (!uxEditor) return 0.0f;
+  de[0] = para[0] = 0;
+  if (dep) {
+    ajAvisoTexto(uxOp, texto, sizeof texto);
+    snprintf(tit, sizeof tit, "%s", i18n("Este ajuste depende de outro"));
+  } else if (uxAvisoRisco) {
+    int fil = uxAvisoRisco == SEG_AVISO_FILEIRAS;
+    snprintf(tit, sizeof tit, "%s", i18n(fil ? "Mais fileiras na Home" : "Mais itens por fileira"));
+    snprintf(texto, sizeof texto, "%s", i18n(fil ? "Mais fileiras usam mais memória e rede; em TVs com 1 GB a Home pode ficar lenta ou fechar. Se o app fechar, ele volta sozinho ao valor anterior."
+                                                 : "Mais itens por fileira usam mais memória; em TVs com 1 GB a Home pode ficar lenta ou fechar. Se o app fechar, ele volta sozinho ao valor anterior."));
+    uxValorTexto(uxOp, uxOriginal, de, sizeof de); uxValorTexto(uxOp, uxPendente, para, sizeof para);
+    if (fil) { snprintf(de, sizeof de, i18n("%d fileiras"), uxOriginal); snprintf(para, sizeof para, i18n("%d fileiras"), uxPendente); }
+  } else {
+    char pd[160];
+    uxValorTexto(uxOp, uxValorPadrao(uxOp), pd, sizeof pd);
+    snprintf(tit, sizeof tit, "%s", i18n("Restaurar este ajuste?"));
+    snprintf(texto, sizeof texto, i18n("O valor voltará para “%s”. %s"), pd,
+      !strcmp(uxEscopoValor(uxOp, uxValorPadrao(uxOp)), "Conta/perfil") ? i18n("Esta preferência participa dos ajustes do perfil. Nenhum serviço será desconectado.") : i18n("A mudança vale só nesta TV. Nenhum serviço será desconectado."));
+    uxValorTexto(uxOp, uxValorAtual(uxOp), de, sizeof de); snprintf(para, sizeof para, "%s", pd);
+  }
+  y += 14.0f;
+  { TxtLinha t = ajTxtC(TXT_V3_LN_B, tit, tw);
+    if (draw) {
+      v7_sup(V7_SF3, &s3[0], &s3[1], &s3[2]);
+      gfx_cor((GfxRect){ x, y + ((float)t.h - 32.0f) * 0.5f, 32, 32 }, 9.0f / 32.0f, s3[0], s3[1], s3[2], a);
+      gfx_icone((GfxRect){ x + 7.0f, y + ((float)t.h - 18.0f) * 0.5f, 18, 18 }, ic, icr, icg, icb, a);
+      txt_desenhar_alpha(t, tx, y, a);
+    }
+    y += (float)t.h + 8.0f; }
+  y += (draw ? ajBloco(TXT_V3_BEN, texto, tx, y, tw, AJ2_LN_BEN, 0.70f * a, 4)
+             : txt_bloco(TXT_V3_BEN, texto, 0, 0, 0, 0, -4000, tw, AJ2_LN_BEN, 0, 4)) + 14.0f;
+  if (de[0] && para[0]) {   // "de -> para" em etiquetas
+    TxtLinha la = ajTxtC(TXT_V2_24, de, 360), lb = ajTxtC(TXT_V2_24, para, 360);
+    if (draw) {
+      float ex = tx;
+      gfx_cor((GfxRect){ ex, y, (float)la.w + 24, 40 }, 8.0f / 40.0f, 1, 1, 1, 0.08f * a);
+      txt_desenhar_alpha(la, ex + 12, y + (40 - (float)la.h) * 0.5f, 0.6f * a);
+      ex += (float)la.w + 24 + 12;
+      gfx_icone((GfxRect){ ex, y + 10, 20, 20 }, "aj_chevron-right", 0.7f, 0.7f, 0.72f, a);
+      ex += 20 + 12;
+      gfx_cor((GfxRect){ ex, y, (float)lb.w + 24, 40 }, 8.0f / 40.0f, 1, 1, 1, 0.16f * a);
+      txt_desenhar_alpha(lb, ex + 12, y + (40 - (float)lb.h) * 0.5f, a);
+    }
+    y += 40.0f + 20.0f;
+  }
+  if (draw) {
+    float bx = tx;
+    if (dep) {
+      int req = uxRequisito(uxOp);
+      float wb = ajBotao(req >= 0 ? "Ver o ajuste necessário" : "Fechar", NULL, bx, y, 1, a);
+      ponteiro_alvo(bx, y, wb, AJ_FOLHA_BT_H, NULL, NULL, 0, 0);
+    } else {
+      float ws = ajBotao(uxAvisoRisco ? "Continuar" : "Restaurar", NULL, bx, y, focoSim, a), wn;
+      ponteiro_alvo(bx, y, ws, AJ_FOLHA_BT_H, ajPontConfirmarFolha, NULL, 1, 0);
+      bx += ws + 12;
+      wn = ajBotao("Cancelar", NULL, bx, y, !focoSim, a);
+      ponteiro_alvo(bx, y, wn, AJ_FOLHA_BT_H, ajPontConfirmarFolha, NULL, 0, 0);
+    }
+  }
+  y += AJ_FOLHA_BT_H + 10.0f;
+  return y - y0;
+}
+static int ajFolhaNaLinha(int i) {
+  return ajFolhaOpVista >= 0 && TELA[i].tipo == IT_OPC && TELA[i].op == ajFolhaOpVista && ajFolhaK > 0.0f;
+}
+
 static float ajLinhaH(int i) {
   int op = TELA[i].op;
   float h = AJ2_LN_H, baixo = 0;
   // 2.0.3: a linha dependente diz na propria linha o que falta ("Precisa ligar
   // X — OK liga as duas"), no lugar da modal.
+  if (ajFolhaNaLinha(i)) {   // a folha presa: a linha vira o cabecalho dela
+    float lw = aj2ListaR().w - 36.0f - 44.0f;
+    return AJ2_LN_LINHA1 - 6.0f + (ajFolha(0, 0, lw, 0, 0) + 12.0f) * ajFolhaK + 12.0f;
+  }
   if (op == AJ_GUIA) h = AJ2_LN_SUB;
   else if (ajLinhaAviso(i)) return AJ2_LN_LINHA1 - 6.0f + AJ2_LN_BEN + 10.0f;
   // A regua de cores abre NA LINHA, com e sem inspetor: o inspetor mostra a
@@ -1231,12 +1340,12 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
   GfxRect fr = aj2ListaR();
   GfxRect ln = { fr.x + 18.0f, y, fr.w - 36.0f, h };
   int desligada = inativa(op), emFoco = f > 0.5f, ed = ajEditandoLinha(op);
-  int sub = op == AJ_GUIA, aviso = ajLinhaAviso(item), filha = ajLinhaFilha(item);
-  int abre = h > AJ2_LN_SUB + 0.5f && !aviso && !(aj2TemInsp() && aj2FocoNaLista(item) && op != AJ_FUNDO && !(ajPaleta(op) && ed));
-  int beneficio = !sub && !aviso && aj2TemInsp() && aj2FocoNaLista(item) && op != AJ_FUNDO && !(ajPaleta(op) && ed) && h > AJ2_LN_H + 0.5f;
+  int sub = op == AJ_GUIA, aviso = ajLinhaAviso(item), filha = ajLinhaFilha(item), folha = ajFolhaNaLinha(item);
+  int abre = h > AJ2_LN_SUB + 0.5f && !aviso && !folha && !(aj2TemInsp() && aj2FocoNaLista(item) && op != AJ_FUNDO && !(ajPaleta(op) && ed));
+  int beneficio = !sub && !aviso && !folha && aj2TemInsp() && aj2FocoNaLista(item) && op != AJ_FUNDO && !(ajPaleta(op) && ed) && h > AJ2_LN_H + 0.5f;
   float icoCol = ajLinhaIconeCol(op), recuo = (filha ? 34.0f : 0.0f) + icoCol;
   float aT = a * (desligada ? 0.45f : 1.0f), aTx = a * aj2TextoLista;
-  float xDir = ln.x + ln.w - 22.0f, yc = (abre || beneficio || aviso) ? y + AJ2_LN_LINHA1 * 0.5f : y + h * 0.5f;
+  float xDir = ln.x + ln.w - 22.0f, yc = (abre || beneficio || aviso || folha) ? y + AJ2_LN_LINHA1 * 0.5f : y + h * 0.5f;
   float cauda = 0;
   // O valor usa o que o rotulo deixa (A3: a linha e larga; cortar o valor com
   // espaco sobrando era o "Back to home (minimize..." da captura em Montserrat).
@@ -1354,6 +1463,9 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
   { float tx = ln.x + 22.0f + recuo, maxW = ln.w - 44.0f - recuo - cauda - 16.0f, tyc = yc;
     TxtLinha r = ajTxtC(emFoco ? TXT_V3_LN_B : TXT_V3_LN, rotuloOpcao(op), maxW);
     float rx;
+    // World 03/12: a folha confirmada fecha e a linha mostra um ✓ por 1,5 s.
+    if (ajFolhaOk == op && (Sint32)(ajFolhaOkAte - SDL_GetTicks()) > 0 && !sub)
+      gfx_icone((GfxRect){ tx + (float)r.w + 14.0f, yc - 12.0f, 24, 24 }, "aj_check", 0.43f, 0.86f, 0.61f, aT);
     if (sub) tyc = y + 12.0f + 16.0f;
     if (sub) {
       char t[200];
@@ -1419,6 +1531,14 @@ static void ajDesenharLinha(int item, float y, float f, float a) {
     if (op == AJ_FUNDO && aj2FocoNaLista(item)) aj2CartoesFundo(ln, by, aTx);
     else if (!aj2TemInsp() && aj2FocoNaLista(item) && !(ajPaleta(op) && ed))
       ajAjudaLinhaDesenhar(op, ln.x + 22.0f + recuo, y + AJ2_LN_LINHA1 - 8.0f, aTx);
+  }
+  // A FOLHA PRESA (restaurar, risco, dependencia), recortada na altura que ja abriu.
+  if (folha) {
+    float fx = ln.x + 22.0f + recuo, fy = y + AJ2_LN_LINHA1 - 4.0f;
+    gfx_recorte_empilhar();
+    gfx_recorte_cruzar(ln.x, fy - 2.0f, ln.w, (y + h) - (fy - 2.0f));
+    ajFolha(fx, fy, ln.w - 44.0f - recuo, 1, a * ajFolhaK);
+    gfx_recorte_desempilhar();
   }
   // A REGUA DA COR DE DESTAQUE (editando): claros, profundos, dinamicas, Textura.
   if (ajPaleta(op) && abre && ed) aj2Regua(op, ln, y + AJ2_LN_LINHA1 + 20.0f, a);

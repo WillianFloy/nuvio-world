@@ -726,6 +726,15 @@ static void ajDesenharModais(void) {
   // v2: os editores sao o terceiro degrau da pilha (aj2DesenharEditor); aqui
   // ficam so as perguntas — confirmar, restaurar e a dependencia.
   if (!uxRestaurar && !uxAvisoRisco && uxEditor != 2) return;
+  // World 03/12 (Grupo 5 · 1): restaurar, risco e dependencia sao a FOLHA
+  // presa a linha (ajFolha, ajustes_ux_desenho.inc), nao mais o cartao do meio.
+  if (ajFolhaOpVista >= 0) {
+    if (uxAviso[0]) {
+      TxtLinha t = ajTxtC(TXT_AJ_SUB, uxAviso, 1100);
+      txt_desenhar_alpha(t, (NV_VTELA_W - t.w) * 0.5f, NV_VTELA_H - 70, 0.8f);
+    }
+    return;
+  }
   ponteiro_camada();   // a pergunta tem o teclado: o editor por baixo nao vale
   ajVeuModal();
   if (uxRestaurar || uxAvisoRisco) {
@@ -1186,7 +1195,9 @@ static void aj2EditorEscolha(GfxRect m) {
     aj2RodapeEditor(m, lw, d, 3); }
 }
 static int aj2EditorPainel(void) {
-  return uxEditor == 1 && uxOp >= 0 && !ajEmLinha(uxOp);
+  // World 03/12: com a folha presa a linha (restaurar, risco) a lista fica de
+  // pe e o painel do editor sai enquanto ela pergunta.
+  return uxEditor == 1 && uxOp >= 0 && !ajEmLinha(uxOp) && !uxRestaurar && !uxAvisoRisco;
 }
 static void aj2DesenharEditor(void) {
   GfxRect m = aj2EditorR();
@@ -1348,7 +1359,11 @@ static int ajInlineAtivo(int modal, const Aj2Pose *p) {
 }
 #endif
 static void ajDesenharTela(void) {
-  int modal = ajModalAberto();
+  ajFolhaPasso();   // World 03/12: a folha presa a linha (antes de medir as linhas)
+  // A folha presa nao e modal no desenho: a tela fica de pe (so a pergunta
+  // tem o teclado).
+  int modal = ajModalAberto() && !(ajFolhaOpVista >= 0 && uxEditor && (uxRestaurar || uxAvisoRisco || uxEditor == 2) &&
+                                   !riscoFolha && !frAberta && !hcAberta && !ajVinculoAtivo() && !teclado_aberto());
   Aj2Pose p = aj2PoseAgora();
   float g0;
 #ifdef NV_TOUCH_UI
