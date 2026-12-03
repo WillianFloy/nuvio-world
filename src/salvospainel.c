@@ -507,7 +507,8 @@ static float entrada, scrollY;
 // recorte (o repique e o "pulo" da forma); `entrada` e a mesma coisa em 0..1.
 static float entradaP, entradaV;
 // Versao 7 (salvos_c.inc): a cortina, o recuo da Home, o veu e a barra do topo.
-static V7Trans scClip, scHome, scVeu, scTopo;
+static V7Trans scTopo;
+static V7Gaveta scG;   // a gaveta World (v7.h): A com o relogio, O3 sem
 // TROCA DE ABA (e de/para a folha Editar): `trocaT` vai de 0 a 1 na mola do
 // corpo; a lista entra deslizando do lado em que a aba nova esta (`trocaDir`),
 // o titulo antigo sai para o lado oposto e a pilula do seletor anda ate a aba
@@ -2644,7 +2645,7 @@ void spainel_atualizar(float dt, Uint32 agora) {
   if (!aberto && reacao_painel_aberta()) reacao_fechar();
   if (!aberto) okDesde = 0;
   scRelogioAvancar(dt);
-  if (!aberto) entrada = v7_trans(&scClip, scT());
+  if (!aberto) entrada = v7g_p(&scG, scT());
   if (!aberto && entrada < 0.002f) {
     if (entrada != 0.0f) entrada = 0.0f;
     entradaP = entradaV = 0.0f; pilIni = 0; trocaT = 1.0f; trocaV = 0.0f;
@@ -2722,7 +2723,7 @@ void spainel_atualizar(float dt, Uint32 agora) {
 
   // A abertura e o fechamento na mola do modal da ilha (~0,7 s, repique curto).
   // Versao 7: a cortina, em tempo (440 ms abrindo, 280 fechando).
-  entrada = anim_clamp(v7_trans(&scClip, scT()), 0.0f, 1.0f);
+  entrada = anim_clamp(v7g_p(&scG, scT()), 0.0f, 1.0f);
   entradaP = entrada;
   trocaT = mov_mola_assenta(&trocaV, trocaT, 1.0f, dt, MOV_CORPO_W, MOV_CORPO_Z);
   if (pilIni) {
@@ -4858,7 +4859,7 @@ static int veuNoFundo;
 // e pintada fora da camada ampliada.
 static void veuInteiro(void) {
   ESCALA_REAL_INI();
-  gfx_cor((GfxRect){ 0, 0, NV_LAYOUT_REAL_W, 1080.0f }, 0.0f, 0, 0, 0, SP_VEU * v7_trans(&scVeu, scT()));
+  gfx_cor((GfxRect){ 0, 0, NV_LAYOUT_REAL_W, 1080.0f }, 0.0f, 0, 0, 0, SP_VEU * v7g_veu(&scG, scT()));
   ESCALA_REAL_FIM();
 }
 
@@ -5028,7 +5029,8 @@ void spainel_desenhar(Uint32 agora) {
 static void spainel_desenharCorpo_(Uint32 agora) {
   desenharPainel(agora);
   gfx_sem_recorte(); morfOn = 0;
-  if (scPilula) scPilulaDesenhar(SP_X, scT());
+  if (scPilula && v7g_visivel(&scG, scT()))   // o relogio, fora da escala do conteudo
+    v7g_relogio(&scG, scT(), SP_X, SP_X + 40.0f, 56.0f, 1);
   if (entrada < 0.002f) return;
   // POR CIMA DE TUDO DO PAINEL: a escolha aberta e o teclado de nome.
   desenhaPop(entrada);
@@ -5044,30 +5046,42 @@ static void ponteiroTitulo(int i, int b) {
   foco = i;
 }
 
+static void desenharPainelConteudo(Uint32 agora);
+// A GAVETA WORLD (v7.h, 03/12/2026): a superficie (capsula que vira painel,
+// ou a gaveta inteira andando) e o conteudo inteiro dentro dela.
 static void desenharPainel(Uint32 agora) {
-  float a = 1.0f, x = 0.0f, y, xp = 0.0f, al, cx, clip;
-  int i;
   Uint32 t = scT();
+  float o, g;
   morfOn = 0;
   spPont = 0;
-  clip = v7_trans(&scClip, t);
-  if (clip <= 0.002f) return;
+  if (!v7g_visivel(&scG, t)) return;
   spPont = entrada > 0.999f && trocaT >= 0.999f && spPontVale();
   // Com o fundo parado o veu ja esta na copia (spainel_fundo).
   if (!veuNoFundo) veuInteiro();
   gfx_vidro_cobrir();   // the veil covers the home glass drawn before
   scCapaAtualizar(t);
-  // A CORTINA (salvos_c.inc): o recorte anda da borda direita para dentro.
-  // Todo recorte de dentro do painel e cortado por ela (spRecorte).
-  cx = SP_X + SP_W * (1.0f - clip);
-  morfOn = 1;
-  morfR = (GfxRect){ cx, 0.0f, SP_X + SP_W - cx, SP_H };
   if (spPont) {
     ponteiro_camada();
     ponteiro_alvo(0, 0, SP_X, SP_H, NULL, NULL, 0, 0);
   }
-  gfx_recorte(cx, 0, SP_X + SP_W - cx, SP_H);
-  v7_sup_ret((GfxRect){ SP_X, 0, SP_W, SP_H }, 0, V7_SF, 1.0f);
+  if (scPilula) {   // a capsula da volta: a ilha pode ter mudado de largura
+    if (destinoOk) { float e = gfx_escala_ui(); scG.D = (GfxRect){ destino.x * e, destino.y * e, destino.w * e, destino.h * e }; scG.dOk = 1; }
+    else scG.dOk = 0;
+  }
+  o = v7g_conteudo_ini(&scG, t, SP_X);
+  g = gfx_opacidade_grupo;
+  if (o > 0.0f) { gfx_opacidade_grupo = g * o; desenharPainelConteudo(agora); }
+  gfx_opacidade_grupo = g;
+  gfx_sem_recorte();
+  v7g_conteudo_fim();
+}
+
+static void desenharPainelConteudo(Uint32 agora) {
+  float a = 1.0f, x = 0.0f, y, xp = 0.0f, al, cx = SP_X;
+  int i;
+  Uint32 t = scT();
+  (void)agora;
+  gfx_recorte(cx, 0, SP_W, SP_H);
   scCapaDesenhar(SP_X, cx, t);
   gfx_recorte(cx, 0, SP_X + SP_W - cx, SP_H);
   scCabecalho(SP_X, t);

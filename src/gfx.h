@@ -373,6 +373,11 @@ void gfx_sem_transformar(void);
 // gfx_transformar dentro dele compoe; gfx_sem_transformar volta a ele.
 void  gfx_deslocar_base(float dx);
 float gfx_deslocamento_base(void);
+// BASE COMPLETA (gaveta World, 03/12/2026): escala `s` em torno de (ox, oy) e
+// deslocamento (dx, dy) por baixo de tudo; o gfx_transformar de dentro compoe
+// com ela (primeiro o de dentro, depois a base). gfx_sem_base desliga.
+void gfx_base_transformar(float ox, float oy, float s, float dx, float dy);
+void gfx_sem_base(void);
 // Ha um gfx_transformar ativo? Durante uma transicao o desenho sai escalado
 // e os retangulos das funcoes nao sao os da tela: quem registra alvos de
 // ponteiro/toque espera ele voltar 0.
@@ -400,6 +405,11 @@ extern float gfx_janela_atual[4];
 // atras so e vista pela moldura, entao pintar a tela inteira por baixo dele e
 // trabalho jogado fora.
 void gfx_recorte(float x, float y, float w, float h);
+// LIMITE DO RECORTE: retangulo de TELA (layout real, ja transformado) que
+// nenhum gfx_recorte passa; gfx_sem_recorte volta a ele. Desligar com
+// gfx_sem_recorte_limite (que tambem tira o recorte).
+void gfx_recorte_limite(float x, float y, float w, float h);
+void gfx_sem_recorte_limite(void);
 // ESVANECER HORIZONTAL (opacidade, nao desfoque) aplicado a todo desenho ate
 // gfx_sem_esvanecer_x: alfa 0 em esqZero subindo ate 1 em esqCheio, e 1 em
 // dirCheio descendo ate 0 em dirZero (curva suave). Coordenadas de layout na

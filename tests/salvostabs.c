@@ -69,7 +69,8 @@ int main(int argc, char **argv) {
   memset(linhas, 0, sizeof(*linhas) * 64);
   for (k = 0; k < 64; k++) snprintf(linhas[k].titulo, sizeof linhas[k].titulo, "Saved title %d", k + 1);
   entrada = entradaP = trocaT = 1; aberto = 1;
-  v7_trans_ja(&scClip, 1);   /* versao 7: a cortina aberta */
+  memset(&scG, 0, sizeof scG);   /* gaveta World (03/12): aberta e assentada */
+  scG.abriu = 1; scG.p0 = 1.0f; scG.w = 760.0f; scG.h = 1080.0f;
   for (s = 0; s < 3; s++) for (g = 0; g < 2; g++) for (c = 0; c < 2; c++) for (l = 0; l < 3; l++) {
     char path[1024]; FILE *settings;
     float scale = scales[s] / 100.0f;

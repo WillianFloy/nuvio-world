@@ -17,7 +17,7 @@
 
 static Uint32 baRel, baAbriu, baFechou, baVozIn, baVozOut;
 static int baVoz;
-static V7Trans baCorpoH;
+static V7Trans baCorpoH, baQrT;   // baQrT: o QR do celular dentro do corpo
 static GfxRect baRet[SP_MAX_LIN];   // onde cada linha mora na coluna (relativo a ela)
 static int baTipoVis[SP_MAX_LIN];
 static float baColH;               // altura do conteudo da coluna

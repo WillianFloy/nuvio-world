@@ -34,6 +34,7 @@
 // quando o texto para (um pedido para "keanu" inteiro, nenhum por letra), a
 // URL leva o idioma, e OK nela pede SPOT_PESSOA com o titulo conhecido.
 #include "spotlight.h"
+#include "celbotao.h"
 #include "nvtmp.h"
 #include "buscasrec.h"
 #include "dados.h"
@@ -126,6 +127,7 @@ static void quadro(void) {
   tex_bombear(16);
   gfx_novo_quadro();
   spot_atualizar(1.0f / 60.0f, agora);
+  celb_atualizar(1.0f / 60.0f);   // o QR hospedado (app.c faz o mesmo por quadro)
   glClearColor(0.051f, 0.051f, 0.051f, 1.0f);
   glClear(GL_COLOR_BUFFER_BIT);
   fundo();
@@ -281,6 +283,15 @@ int main(int argc, char **argv) {
   st_teste_evento("V the dark ");
   capturaQuadros(saida, "13-voz-saindo-200ms", 12);
   capturaQuadros(saida, "14-voz-saiu", 60);
+  // 29/11: Digitar pelo celular no corpo (QR no lugar dos resultados, teclado
+  // apagado atras); o Voltar devolve os resultados.
+  { int i; for (i = 0; i < 10; i++) tecla(SDLK_UP); }
+  tecla(SDLK_RIGHT); tecla(SDLK_RIGHT); tecla(SDLK_RIGHT);
+  tecla(SDLK_RETURN);
+  capturaQuadros(saida, "14b-celular", 40);
+  { SDL_Event e; memset(&e, 0, sizeof e); e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_ESCAPE;
+    if (!celb_evento(&e)) tecla(SDLK_ESCAPE); }
+  capturaQuadros(saida, "14c-celular-voltou", 30);
   tecla(SDLK_ESCAPE);
   { int i; for (i = 0; i < 6 && spot_aberto(); i++) tecla(SDLK_ESCAPE); }
   capturaQuadros(saida, "15-fechando-150ms", 9);

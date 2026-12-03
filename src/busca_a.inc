@@ -3,14 +3,18 @@
 //
 // O CH- abre uma pilula de 464 x 52 que desce de y -64 ate y 40 no centro e
 // cresce para 1100 x 72 em x 410 (o campo: lupa, texto, cursor e os botoes
-// × Limpar (so com texto), Falar e Digitar pelo celular). A Home vai para
-// escala 0,975 sob 80 % de escuro. Embaixo, o corpo de 1100 x 840 em y 124,
+// × Limpar (so com texto), Falar e Digitar pelo celular). A Home fica onde
+// esta, sem escala, so escurecida a 80 % (dono, 29/11: sem o zoom out). Embaixo, o corpo de 1100 x 840 em y 124,
 // revelado de cima para baixo: o teclado 6 x 6 com Espaco e Apagar a
 // esquerda e, a direita, "Pesquisas recentes" (sem texto) ou os resultados.
 // MODO DE VOZ: as teclas saem para a esquerda em cascata (220 ms), o corpo
 // encolhe de 840 para 460 px (320 ms), entram o microfone pulsando, "Fale
 // agora" e as sugestoes, e a onda aparece no campo; com o resultado ou com
-// Voltar, a saida inversa. Medidas, tempos e curvas: os da proposta
+// Voltar, a saida inversa; o bloco da voz fica centrado na altura do corpo de
+// 460 px (29/11). DIGITAR PELO CELULAR (29/11): o QR, o endereco e o estado
+// entram no lado direito do corpo, no lugar dos resultados, com o teclado
+// apagado atras (celb hospedado); o Voltar devolve os resultados. Medidas,
+// tempos e curvas: os da proposta
 // (/home/claude/proposta-ch, playB em index.html), em px reais de 1920.
 // O telefone continua com o desenho de antes (spTelefone).
 
@@ -50,14 +54,15 @@ static float baCorpoRevela(Uint32 t) {
   if (!baFechou) return v7_sai(v7_fracao(t, baAbriu + 600u, 320.0f));
   return 1.0f - v7_sai(v7_fracao(t, baFechou, 320.0f));
 }
-// A Home de tras: escala 0,975 e 80 % de escuro (360 ms abrindo, 300 fechando).
+// A Home de tras: 80 % de escuro (360 ms abrindo, 300 fechando). Sem escala
+// desde 29/11 (a Home nao encolhe; esc fica 1).
 void spot_fundo(float *esc, float *veu) {
   Uint32 t = baT();
   float k;
   if (!baAtivo() || !baAbriu) { if (esc) *esc = 1.0f; if (veu) *veu = 0.0f; return; }
   if (!baFechou) k = v7_sai(v7_fracao(t, baAbriu + 220u, 360.0f));
   else k = 1.0f - v7_sai(v7_fracao(t, baFechou + 200u, 300.0f));
-  if (esc) *esc = 1.0f - 0.025f * k;
+  if (esc) *esc = 1.0f;
   if (veu) *veu = 0.8f * (baFechou ? k : v7_ease(v7_fracao(t, baAbriu + 220u, 360.0f)));
 }
 
@@ -373,7 +378,12 @@ static void baVozDesenhar(float cx, float cy, Uint32 t) {
   else { a = 1.0f - v7_ease(v7_fracao(t, baVozOut, 250.0f)); s = 1.0f - 0.1f * v7_sai(v7_fracao(t, baVozOut, 300.0f)); }
   if (a <= 0.0f) return;
   v7_ac(&ac[0], &ac[1], &ac[2]); v7_acx(&acx[0], &acx[1], &acx[2]); v7_sup(V7_SF3, &s3[0], &s3[1], &s3[2]);
-  gfx_transformar(cx + BA_W * 0.5f, cy + 230.0f, s, 0, 0);
+  // O bloco inteiro (microfone, titulo, frase e sugestoes) centrado na altura
+  // do corpo de voz (460 px): o topo sai da altura medida, nao de y + 40.
+  { TxtLinha h4m = txt_linha(TXT_R8_34S, st_estado() == ST_PERMISSAO ? "Permita o microfone para falar…" : "Fale agora", 255, 255, 255, 255);
+    float alto = 140.0f + 40.0f + (float)h4m.h + 8.0f + 33.6f + 22.0f + 48.0f;
+    cy += (BA_VOZ_H - alto) * 0.5f - 40.0f; }
+  gfx_transformar(cx + BA_W * 0.5f, cy + 40.0f + 190.0f, s, 0, 0);
   { float mx = cx + BA_W * 0.5f - 70.0f, my = cy + 40.0f;
     int k;
     // as duas ondas: aro de 2 px branco a .35, de 0,85 a 1,5 em 1,6 s (ease-out)
@@ -407,7 +417,7 @@ static void baVozDesenhar(float cx, float cy, Uint32 t) {
 
 static void baDesenhar(Uint32 t) {
   float sf[3], sfl[3], rev = baCorpoRevela(t), h = v7_trans(&baCorpoH, t);
-  float cx = BA_X, cy = BA_CORPO_Y, colA;
+  float cx = BA_X, cy = BA_CORPO_Y, colA, qrA;
   ponteiro_camada();
   if (ponteiro_ativo()) ponteiro_alvo(0, 0, NV_LAYOUT_REAL_W, NV_LAYOUT_REAL_H, NULL, NULL, 0, 0);
   baCampoDesenhar(t);
@@ -417,7 +427,14 @@ static void baDesenhar(Uint32 t) {
   v7_cor((GfxRect){ cx, cy, BA_W, h }, 24.0f, sf[0], sf[1], sf[2], 1.0f);
   v7_anel((GfxRect){ cx, cy, BA_W, h }, 24.0f, 1.0f, sfl[0], sfl[1], sfl[2], 1.0f);
   gfx_recorte(cx, cy, BA_W, h * rev);
-  baTeclado(cx, cy, t);
+  // Digitar pelo celular: o teclado apaga a 25 % atras do QR (.kbw .25).
+  { int qr = celb_embutido(CELB_SPOT);
+    v7_trans_ir(&baQrT, qr ? 1.0f : 0.0f, t, 250.0f, v7_ease);
+    qrA = v7_trans(&baQrT, t); }
+  { float g = gfx_opacidade_grupo;
+    gfx_opacidade_grupo = g * (1.0f - 0.75f * qrA);
+    baTeclado(cx, cy, t);
+    gfx_opacidade_grupo = g; }
   // A coluna some na voz (.fade .3 s) e volta com o resultado.
   if (baVozIn && (!baVozOut || (Sint32)(baVozOut - baVozIn) < 0)) colA = 1.0f - v7_ease(v7_fracao(t, baVozIn, 300.0f));
   else if (baVozOut) colA = v7_ease(v7_fracao(t, baVozOut + 360u, 300.0f));
@@ -425,8 +442,10 @@ static void baDesenhar(Uint32 t) {
   gfx_sem_recorte();
   { float g = gfx_opacidade_grupo;
     gfx_recorte(cx, cy, BA_W, h * rev);
-    baColuna(cx, cy, h * rev, colA);
+    baColuna(cx, cy, h * rev, colA * (1.0f - qrA));
     gfx_recorte(cx, cy, BA_W, h * rev);
+    if (qrA > 0.0f)   // no lugar dos resultados: QR, endereco e estado
+      celb_desenhar_em(CELB_SPOT, (GfxRect){ cx + BA_COL_X, cy + 60.0f, BA_COL_W, h * rev - 60.0f - 32.0f }, qrA);
     baVozDesenhar(cx, cy, t);
     gfx_sem_recorte();
     gfx_opacidade_grupo = g; }

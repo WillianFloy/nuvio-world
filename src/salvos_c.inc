@@ -1,13 +1,15 @@
 // SALVOS C · CAPA E LISTA (versao 7, aprovada pelo dono em 28/11/2026).
 // Incluido em salvospainel.c, antes de desenharPainel: usa o estado dele.
 //
-// O CH+ curto abre uma GAVETA de 760 px na borda direita, por cortina (o
-// recorte anda da borda para dentro em 440 ms; fecha em 280 ms), com a Home
-// recuando 30 px sob veu de 50 %. No alto, a CAPA de 440 px com a arte do
+// O CH+ curto abre uma GAVETA de 760 px na borda direita. Desde 03/12/2026 a
+// abertura e a da gaveta World (v7.h): com o relogio, A · a capsula vira o
+// painel (o conteudo inteiro cresce dentro dela e o relogio so desliza ate o
+// cabecalho); sem ele, O3 · a gaveta inteira entra pela direita ja montada,
+// com a Home recuando 30 px. Veu de 50 % nas duas. No alto, a CAPA de 440 px com a arte do
 // titulo em foco (troca por fusao, a nova entrando de escala 1,05), o nome de
-// 44 px e a meta embaixo. O cabecalho e o da revista: com o relogio, a pilula
-// desce ate o alto da gaveta, perde fundo e borda, a hora cresce de 24 para
-// 44 px e vira "21:04 · Salvos · 7 titulos", com a data a direita sobre um fio
+// 44 px e a meta embaixo. O cabecalho e o da revista: com o relogio, "21:04 ·
+// Salvos · 7 titulos" com a hora IGUAL a da ilha (03/12: tamanho, fonte e cor
+// do relogio original; acabou a hora de 44 px), a data a direita sobre um fio
 // e um degrade; sem relogio, "Salvos · 7 titulos". O texto acompanha a aba.
 // Abas em icones de 56 px em y 464 e "Ordenar" a direita; a lista em linhas de
 // 96 px (miniatura 16:9 de 128 x 72, titulo de 26 px em ate duas linhas, meta
@@ -16,8 +18,6 @@
 // (/home/claude/proposta-ch, playS em index.html), em px de 1920 x 1080 REAIS
 // (como o menu R8 e a Central K: fora do Tamanho da interface).
 
-#define SC_ABRE_MS   440.0f
-#define SC_FECHA_MS  280.0f
 #define SC_CAPA_H    440.0f
 #define SC_ABAS_Y    464.0f
 #define SC_ABA       56.0f
@@ -42,7 +42,7 @@ static Uint32 scRelogio;
 static Uint32 scT(void) { if (!scRelogio) scRelogio = SDL_GetTicks() | 1u; return scRelogio; }
 static float scX(void) { return NV_LAYOUT_REAL_W - 760.0f; }
 static int scPilulaVolta(Uint32 t) {
-  (void)t; t = scT(); return scPilula && scFechou && (Sint32)(t - scFechou) < 620; }
+  (void)t; t = scT(); return scFechou && v7g_visivel(&scG, t); }
 
 static void scAoAbrir(void) {
   Uint32 t = scT();
@@ -56,9 +56,7 @@ static void scAoAbrir(void) {
     else if (ilha_rect(&x, &y, &w, &h)) { scPil0 = (GfxRect){ x * e, y * e, w * e, h * e }; scPilula = 1; }
   }
   scOrigemOk = 0;
-  v7_trans_ja(&scClip, 0); v7_trans_ir(&scClip, 1, t, SC_ABRE_MS, v7_sai);
-  v7_trans_ja(&scHome, 0); v7_trans_ir(&scHome, 1, t, SC_ABRE_MS, v7_sai);
-  v7_trans_ja(&scVeu, 0);  v7_trans_ir(&scVeu, 1, t, SC_ABRE_MS, v7_ease);
+  v7g_abrir(&scG, t, scPilula ? &scPil0 : NULL, 760.0f, SP_H);
   v7_trans_ja(&scTopo, 0); v7_trans_ir(&scTopo, 1, t, 160.0f, v7_ease);
   for (i = 0; i < 2; i++) { scCapa[i].id[0] = 0; scCapa[i].url[0] = 0; v7_trans_ja(&scCapa[i].a, 0); v7_trans_ja(&scCapa[i].s, 1); }
   for (i = 0; i < SP_MAX; i++) v7_trans_ja(&scLinhaF[i], 0);
@@ -68,9 +66,7 @@ static void scAoFechar(void) {
   Uint32 t = scT();
   if (!scAbriu || scFechou) return;
   scFechou = t;
-  v7_trans_ir(&scClip, 0, t, SC_FECHA_MS, v7_fecha);
-  v7_trans_ir(&scHome, 0, t, SC_FECHA_MS, v7_sai);
-  v7_trans_ir(&scVeu, 0, t, SC_FECHA_MS, v7_ease);
+  v7g_fechar(&scG, t);
   v7_trans_ir(&scTopo, 0, t, 160.0f, v7_ease);
 }
 
@@ -94,6 +90,15 @@ static void scCapaAtualizar(Uint32 t) {
   else if (!scCapa[scCapaL].id[0] && nLinhas > 0) l = &linhas[0];
   if (!l || !strcmp(l->id, scCapa[scCapaL].id)) return;
   n = scCapaL ^ 1;
+  if (!scCapa[scCapaL].id[0]) {   // a primeira, na abertura: ja montada, sem fusao
+    n = scCapaL;
+    snprintf(scCapa[n].id, sizeof scCapa[n].id, "%s", l->id);
+    snprintf(scCapa[n].url, sizeof scCapa[n].url, "%s", l->fundo[0] ? l->fundo : l->poster);
+    v7_trans_ja(&scCapa[n].a, 1); v7_trans_ja(&scCapa[n].s, 1);
+    snprintf(scCapaTit, sizeof scCapaTit, "%s", l->titulo);
+    scMeta(l, scCapaMeta, sizeof scCapaMeta);
+    return;
+  }
   snprintf(scCapa[n].id, sizeof scCapa[n].id, "%s", l->id);
   snprintf(scCapa[n].url, sizeof scCapa[n].url, "%s", l->fundo[0] ? l->fundo : l->poster);
   // .cov .l: transition opacity .32s, transform .5s (ease); a nova de 1,05.
@@ -121,7 +126,9 @@ static void scCapaDesenhar(float X, float cx, Uint32 t) {
   gfx_recorte(cx, 0, X + 760.0f - cx, SC_CAPA_H);
   // ::after: linear-gradient(0deg, var(--sf) 2%, transparent 60%)
   v7_degrade((GfxRect){ X, SC_CAPA_H * 0.40f, 760.0f, SC_CAPA_H * 0.58f }, 0, sf[0], sf[1], sf[2], 1.0f);
-  v7_cor((GfxRect){ X, SC_CAPA_H * 0.98f, 760.0f, SC_CAPA_H * 0.02f + 0.5f }, 0, sf[0], sf[1], sf[2], 1.0f);
+  // A faixa solida do pe cobre 2 px da rampa: com a gaveta escalada (abrindo)
+  // ou em 1280 x 720, a emenda das duas caia em meio pixel e virava um risco.
+  v7_cor((GfxRect){ X, SC_CAPA_H * 0.98f - 2.0f, 760.0f, SC_CAPA_H * 0.02f + 2.5f }, 0, sf[0], sf[1], sf[2], 1.0f);
   // .tt: o nome (44/700, linha 1,05) e a meta (22/500 #cfcfd5), a 24 da base.
   if (scCapaTit[0]) {
     float g = gfx_opacidade_grupo, h, mh = 26.6f, y;
@@ -152,28 +159,30 @@ static void scTexto(TxtEstilo e, const char *s, float x, float y, float lh, int 
 
 // .mh: degrade preto de 120 px, o titulo (sem relogio), a data e o fio.
 static void scCabecalho(float X, Uint32 t) {
-  float mh, rt, ln;
-  if (!scFechou) {
-    Uint32 t0 = scAbriu + (scPilula ? 440u : 200u);
-    mh = v7_ease(v7_fracao(t, t0, 300.0f));
-    rt = v7_ease(v7_fracao(t, t0 + 150u, 300.0f));
-    ln = v7_sai(v7_fracao(t, t0 + 100u, 450.0f));
-  } else {
-    mh = 1.0f - v7_ease(v7_fracao(t, scFechou, 300.0f));
-    rt = mh; ln = 1.0f - v7_sai(v7_fracao(t, scFechou, 450.0f));
-  }
-  if (mh <= 0.0f) return;
+  // Gaveta World: o cabecalho ja vem montado com o resto (sem entrada propria).
+  float mh = 1.0f, rt = 1.0f, ln = 1.0f;
+  char nome[96], conta[48];
+  (void)t;
+  scCabecalhoTexto(nome, sizeof nome, conta, sizeof conta);
   v7_degrade((GfxRect){ X, 0, 760.0f, 120.0f }, 1, 0, 0, 0, 0.72f * mh);
   if (!scPilula) {
-    char nome[96], conta[48];
-    scCabecalhoTexto(nome, sizeof nome, conta, sizeof conta);
-    { TxtLinha tn = txt_linha(TXT_R8_30S, nome, 0xf2, 0xf2, 0xf4, 255);
-      txt_desenhar_alpha(tn, X + 40.0f, 30.0f + (36.3f - (float)tn.h) * 0.5f, mh);
-      if (conta[0]) {
-        // .mht small: 22/500 #9a9aa3, 12 de margem, na linha de base do titulo
-        TxtLinha tc = txt_linha(TXT_R8_22M, conta, 0x9a, 0x9a, 0xa3, 255);
-        txt_desenhar_alpha(tc, X + 40.0f + (float)tn.w + 12.0f, 30.0f + 36.3f * 0.5f + (float)tn.h * 0.5f - (float)tc.h - 2.0f, mh);
-      } }
+    TxtLinha tn = txt_linha(TXT_R8_30S, nome, 0xf2, 0xf2, 0xf4, 255);
+    txt_desenhar_alpha(tn, X + 40.0f, 30.0f + (36.3f - (float)tn.h) * 0.5f, mh);
+    if (conta[0]) {
+      // .mht small: 22/500 #9a9aa3, 12 de margem, na linha de base do titulo
+      TxtLinha tc = txt_linha(TXT_R8_22M, conta, 0x9a, 0x9a, 0xa3, 255);
+      txt_desenhar_alpha(tc, X + 40.0f + (float)tn.w + 12.0f, 30.0f + 36.3f * 0.5f + (float)tn.h * 0.5f - (float)tc.h - 2.0f, mh);
+    }
+  } else {
+    // Com o relogio: "21:04 · Salvos · 7 titulos". A hora e desenhada por
+    // v7g_relogio (fora da escala do conteudo, igual a da ilha); aqui so o
+    // rotulo, 14 px depois dela, no centro da linha de 56 px (y 28).
+    char rot[200];
+    float wr = v7g_relogio(&scG, scT(), X, 0, 0, 0);
+    TxtLinha tl;
+    snprintf(rot, sizeof rot, conta[0] ? "\xc2\xb7 %s \xc2\xb7 %s" : "\xc2\xb7 %s", nome, conta);
+    tl = txt_linha_corta(TXT_R8_24M, rot, 0x9a, 0x9a, 0xa3, 255, 760.0f - 80.0f - wr - 14.0f - 220.0f);
+    txt_desenhar_alpha(tl, X + 40.0f + wr + 14.0f, 56.0f - (float)tl.h * 0.5f, mh);
   }
   { char d[64];
     TxtLinha td;
@@ -181,78 +190,6 @@ static void scCabecalho(float X, Uint32 t) {
     td = txt_linha(TXT_R8_22M, d, 0xcf, 0xcf, 0xd5, 255);
     txt_desenhar_alpha(td, X + 760.0f - 40.0f - (float)td.w, 44.0f + (26.6f - (float)td.h) * 0.5f, rt * mh); }
   if (ln > 0.0f) v7_cor((GfxRect){ X + 40.0f, 104.0f, 680.0f * ln, 1.0f }, 0, 1, 1, 1, 0.18f * mh);
-}
-
-// A PILULA QUE VIRA CABECALHO, com o relogio: desce ate (X+28, 28, 176 x 56);
-// aos 300 ms perde fundo e borda, alinha a esquerda, estica a 520 x 56 de
-// raio 12 e a hora cresce de 24 para 44 px; entra "· Salvos · 7 titulos".
-// Fechando, o inverso, e aos 160 ms ela volta ao lugar da ilha.
-static void scPilulaDesenhar(float X, Uint32 t) {
-  float px, py, pw, ph, pr, fundo, hora, lbl, lblW, m;
-  GfxRect a0 = scPil0, a1 = { X + 28.0f, 28.0f, 176.0f, 56.0f }, a2 = { X + 28.0f, 28.0f, 520.0f, 56.0f };
-  float r0 = scPil0.h * 0.5f;
-  if (!scFechou) {
-    float f1 = v7_sai(v7_fracao(t, scAbriu, 440.0f)), f2 = v7_sai(v7_fracao(t, scAbriu + 300u, 440.0f));
-    float m1 = v7_sai(v7_fracao(scAbriu + 300u, scAbriu, 440.0f));
-    GfxRect b = { a0.x + (a1.x - a0.x) * m1, a0.y + (a1.y - a0.y) * m1, a0.w + (a1.w - a0.w) * m1, a0.h + (a1.h - a0.h) * m1 };
-    float br = r0 + (28.0f - r0) * m1;
-    if ((Sint32)(t - scAbriu) < 300) { px = a0.x + (a1.x - a0.x) * f1; py = a0.y + (a1.y - a0.y) * f1; pw = a0.w + (a1.w - a0.w) * f1;
-                                       ph = a0.h + (a1.h - a0.h) * f1; pr = r0 + (28.0f - r0) * f1; }
-    else { px = b.x + (a2.x - b.x) * f2; py = b.y + (a2.y - b.y) * f2; pw = b.w + (a2.w - b.w) * f2; ph = b.h + (a2.h - b.h) * f2;
-           pr = br + (12.0f - br) * f2; }
-    fundo = 1.0f - v7_ease(v7_fracao(t, scAbriu + 300u, 300.0f));
-    hora = f2;
-    lbl = v7_ease(v7_fracao(t, scAbriu + 300u, 300.0f));
-    lblW = v7_ease(v7_fracao(t, scAbriu + 300u, 400.0f));
-    m = f2;
-  } else {
-    GfxRect d = a0;
-    float f1 = v7_sai(v7_fracao(t, scFechou, 440.0f)), f2 = v7_sai(v7_fracao(t, scFechou + 160u, 440.0f));
-    float m1 = v7_sai(v7_fracao(scFechou + 160u, scFechou, 440.0f));
-    GfxRect b = { a2.x + (a1.x - a2.x) * m1, a2.y + (a1.y - a2.y) * m1, a2.w + (a1.w - a2.w) * m1, a2.h + (a1.h - a2.h) * m1 };
-    float br = 12.0f + (28.0f - 12.0f) * m1;
-    if (destinoOk) { float e = gfx_escala_ui(); d = (GfxRect){ destino.x * e, destino.y * e, destino.w * e, destino.h * e }; r0 = d.h * 0.5f; }
-    if ((Sint32)(t - scFechou) < 160) { px = a2.x + (a1.x - a2.x) * f1; py = a2.y + (a1.y - a2.y) * f1; pw = a2.w + (a1.w - a2.w) * f1;
-                                        ph = a2.h + (a1.h - a2.h) * f1; pr = 12.0f + (28.0f - 12.0f) * f1; }
-    else { px = b.x + (d.x - b.x) * f2; py = b.y + (d.y - b.y) * f2; pw = b.w + (d.w - b.w) * f2; ph = b.h + (d.h - b.h) * f2;
-           pr = br + (r0 - br) * f2; }
-    fundo = v7_ease(v7_fracao(t, scFechou, 300.0f));
-    hora = 1.0f - f1;
-    lbl = 1.0f - v7_ease(v7_fracao(t, scFechou, 300.0f));
-    lblW = 1.0f - v7_ease(v7_fracao(t, scFechou, 400.0f));
-    m = 1.0f - f2;
-  }
-  { GfxRect R = { px, py, pw, ph };
-    float sf[3], k = (24.0f + 20.0f * hora) / 44.0f, esq;
-    char hh[16], suf[4], nome[96], conta[48], rot[200];
-    struct tm tm; time_t now = time(NULL);
-    TxtLinha th, tl;
-    localtime_r(&now, &tm);
-    hora_tela_partes(hh, sizeof hh, suf, sizeof suf, &tm);
-    if (suf[0]) { size_t u = strlen(hh); snprintf(hh + u, sizeof hh - u, " %s", suf); }
-    scCabecalhoTexto(nome, sizeof nome, conta, sizeof conta);
-    snprintf(rot, sizeof rot, conta[0] ? "\xc2\xb7 %s \xc2\xb7 %s" : "\xc2\xb7 %s", nome, conta);
-    v7_sup(V7_SF, &sf[0], &sf[1], &sf[2]);
-    if (fundo > 0.0f) {
-      v7_cor(R, pr, sf[0], sf[1], sf[2], fundo);
-      v7_anel(R, pr, 1.0f, 0x2c / 255.0f, 0x2c / 255.0f, 0x32 / 255.0f, fundo);
-    }
-    th = txt_linha(TXT_R8_44S, hh, 0xf2, 0xf2, 0xf4, 255);
-    tl = txt_linha(TXT_R8_24M, rot, 0x9a, 0x9a, 0xa3, 255);
-    { float wh = (float)th.w * k, wl = (float)tl.w * lblW;
-      float centro = R.x + (R.w - wh) * 0.5f, esqA = R.x + 12.0f;
-      esq = centro + (esqA - centro) * m;
-      gfx_recorte(R.x, R.y, R.w, R.h);
-      gfx_transformar(esq, R.y + R.h * 0.5f, k, 0, 0);
-      txt_desenhar_alpha(th, esq, R.y + R.h * 0.5f - (float)th.h * 0.5f, 1.0f);
-      gfx_sem_transformar();
-      if (lbl > 0.0f && wl > 0.5f) {
-        float lx = esq + wh + 14.0f * lblW;
-        float lw = R.x + R.w - lx;
-        gfx_recorte(lx, R.y, wl < lw ? wl : lw, R.h);
-        txt_desenhar_alpha(tl, lx, R.y + (R.h - (float)tl.h) * 0.5f, lbl);
-      }
-      gfx_sem_recorte(); } }
 }
 
 // As ABAS em icones (.ic5): 56 px redondos, 10 de vao, a aberta com o aro de
@@ -319,8 +256,7 @@ static void scOrdenar(float X, float a) {
 static void scLinha(int i, float X, float y, float a, Uint32 t) {
   const SPLinha *l = &linhas[i];
   GfxRect r = { X + 40.0f, y, 680.0f, SC_LINHA_H };
-  Uint32 te = scAbriu + 100u + (Uint32)(i < 12 ? i : 12) * 50u;
-  float aIn = v7_ease(v7_fracao(t, te, 300.0f)), dx = 30.0f * (1.0f - v7_sai(v7_fracao(t, te, 350.0f)));
+  float aIn = 1.0f, dx = 0.0f;   // gaveta World: a lista ja vem montada
   float f, sff[3];
   char meta[256];
   if (i < SP_MAX) {
@@ -375,8 +311,8 @@ static int scAvisosVazio(void) { return aba == SP_ABA_AVISOS && avisos_lista_n()
 void spainel_gaveta_home(float *recuo, float *veu, float *topo) {
   Uint32 t = scT();
   int v = spainel_visivel();
-  if (recuo) *recuo = v ? v7_trans(&scHome, t) : 0.0f;
-  if (veu) *veu = v ? v7_trans(&scVeu, t) : 0.0f;
+  if (recuo) *recuo = v ? v7g_recuo(&scG, t) : 0.0f;
+  if (veu) *veu = v ? v7g_veu(&scG, t) : 0.0f;
   if (topo) *topo = v ? v7_trans(&scTopo, t) : 0.0f;
 }
 // Chamado no comeco de spainel_atualizar: o relogio da gaveta anda dt.

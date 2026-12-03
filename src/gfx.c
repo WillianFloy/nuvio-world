@@ -184,17 +184,38 @@ static struct { int on; float ox, oy, s, dx, dy; } gfxTr, miniTrAnt;
 // telas (recuo da home, voo do cartao) COMPOE com ele em vez de apaga-lo, e o
 // gfx_sem_transformar volta a ele, nao a zero.
 static float gfxBaseDx;
+// BASE COMPLETA (03/12/2026, a gaveta World que nasce da capsula): escala em
+// torno de (ox, oy) e deslocamento por baixo de tudo. Com ela ligada, o
+// gfx_transformar de dentro (a capa que troca, o bloco que entra) compoe:
+// primeiro o de dentro, depois a base. gfx_deslocar_base e a base so com dx.
+static struct { int on; float ox, oy, s, dx, dy; } gfxBase;
+static void baseCompor(void) {
+  // T_base(T_dentro(p)) = oi + (p - oi) * si * sb + [ob + (oi + di - ob) * sb + db - oi]
+  if (!gfxBase.on) return;
+  if (!gfxTr.on) { gfxTr.on = 1; gfxTr.ox = gfxTr.oy = 0.0f; gfxTr.s = 1.0f; gfxTr.dx = gfxTr.dy = 0.0f; }
+  gfxTr.dx = gfxBase.ox + (gfxTr.ox + gfxTr.dx - gfxBase.ox) * gfxBase.s + gfxBase.dx - gfxTr.ox;
+  gfxTr.dy = gfxBase.oy + (gfxTr.oy + gfxTr.dy - gfxBase.oy) * gfxBase.s + gfxBase.dy - gfxTr.oy;
+  gfxTr.s *= gfxBase.s;
+}
 void gfx_transformar(float ox, float oy, float s, float dx, float dy) {
   dx += gfxBaseDx;
   gfxTr.on = !(s == 1.0f && dx == 0.0f && dy == 0.0f);
   gfxTr.ox = ox; gfxTr.oy = oy; gfxTr.s = s; gfxTr.dx = dx; gfxTr.dy = dy;
+  baseCompor();
 }
 void gfx_sem_transformar(void) {
   if (gfxBaseDx != 0.0f) { gfxTr.on = 1; gfxTr.ox = gfxTr.oy = 0.0f; gfxTr.s = 1.0f; gfxTr.dx = gfxBaseDx; gfxTr.dy = 0.0f; }
   else gfxTr.on = 0;
+  baseCompor();
 }
 void gfx_deslocar_base(float dx) { gfxBaseDx = dx; gfx_sem_transformar(); }
 float gfx_deslocamento_base(void) { return gfxBaseDx; }
+void gfx_base_transformar(float ox, float oy, float s, float dx, float dy) {
+  gfxBase.on = !(s == 1.0f && dx == 0.0f && dy == 0.0f);
+  gfxBase.ox = ox; gfxBase.oy = oy; gfxBase.s = s; gfxBase.dx = dx; gfxBase.dy = dy;
+  gfx_sem_transformar();
+}
+void gfx_sem_base(void) { gfxBase.on = 0; gfx_sem_transformar(); }
 int gfx_transformado(void) { return gfxTr.on; }
 // GIRO DE GRUPO (gfx_girar): cos, sin e o pivo em pixels do alvo. Identidade
 // = (1, 0, 0, 0). Aplicado no vertice, depois do fator da camada.
@@ -2902,9 +2923,12 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
   if (P->giro >= 0) {
     float g[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
     if (giroOn) {
-      float e = escAtiva;
+      float e = escAtiva, px = giroLayout[1], py = giroLayout[2], pw = 0.0f, ph = 0.0f;
+      // O pivo vai com a transformacao de grupo, como o retangulo (a rampa
+      // espelhada de v7_degrade dentro da gaveta World que cresce).
+      GFX_TR_RECT(px, py, pw, ph);
       g[0] = cosf(giroLayout[0]); g[1] = sinf(giroLayout[0]);
-      g[2] = giroLayout[1] * e;   g[3] = giroLayout[2] * e;
+      g[2] = px * e;   g[3] = py * e;
     }
     if (memcmp(P->giroAtual, g, sizeof g)) {
       glUniform4f(P->giro, g[0], g[1], g[2], g[3]);
@@ -5038,23 +5062,32 @@ void gfx_icone(GfxRect r, const char *nome, float cr, float cg, float cb, float 
   gfx_rect(r, t, GFX_MARCA, 0, 0, 0, 0.0f, cr, cg, cb, ca);
 }
 
-void gfx_recorte(float x, float y, float w, float h) {
-  GFX_OUTRO_INI();
-  if (w <= 0.0f || h <= 0.0f) { glEnable(GL_SCISSOR_TEST); glScissor(0, 0, 0, 0);
-                                recorteAtivo = 1; memset(recorteBox, 0, sizeof recorteBox);
-                                GFX_OUTRO_FIM(); return; }
-  // Duas conversoes acontecem aqui, e em nenhum outro lugar do app:
-  //
-  // 1. glScissor conta do canto INFERIOR esquerdo; o resto trabalha com y
-  //    crescendo para baixo.
-  // 2. glScissor fala em PIXEIS DO BUFFER, nao nas coordenadas de layout. Em
-  //    tela retina o buffer tem o dobro do tamanho, e sem a escala o recorte
-  //    cobria um quarto da area pedida — o menu lateral perdia os dois
-  //    primeiros itens e os rotulos saiam cortados no meio da palavra.
+// LIMITE DO RECORTE (03/12/2026): um retangulo de TELA (layout real, depois
+// de toda transformacao) que nenhum recorte passa. A gaveta World que cresce
+// da capsula desenha o conteudo inteiro escalado dentro da superficie: todo
+// recorte de dentro dele (lista, grade, capa) fica dentro dela, e o
+// gfx_sem_recorte volta ao limite, nao a tela inteira.
+static int limOn;
+static float limR[4];
+void gfx_recorte_limite(float x, float y, float w, float h) {
+  limOn = 1; limR[0] = x; limR[1] = y; limR[2] = w; limR[3] = h;
+  gfx_sem_recorte();
+}
+void gfx_sem_recorte_limite(void) { limOn = 0; gfx_sem_recorte(); }
+static void recorteTela(float x, float y, float w, float h) {
   float ex = (float)telaW / NV_TELA_W, ey = (float)telaH / NV_TELA_H;
-  GFX_TR_RECT(x, y, w, h);
-  if (escAtiva != 1.0f) { x *= escAtiva; y *= escAtiva; w *= escAtiva; h *= escAtiva; }
-  int yy = (int)((NV_TELA_H - (y + h)) * ey);
+  int yy;
+  if (limOn) {
+    float x1 = x + w, y1 = y + h, lx1 = limR[0] + limR[2], ly1 = limR[1] + limR[3];
+    if (x < limR[0]) x = limR[0];
+    if (y < limR[1]) y = limR[1];
+    if (x1 > lx1) x1 = lx1;
+    if (y1 > ly1) y1 = ly1;
+    w = x1 - x; h = y1 - y;
+  }
+  if (w <= 0.0f || h <= 0.0f) { glEnable(GL_SCISSOR_TEST); glScissor(0, 0, 0, 0);
+                                recorteAtivo = 1; memset(recorteBox, 0, sizeof recorteBox); return; }
+  yy = (int)((NV_TELA_H - (y + h)) * ey);
   if (miniAtiva) {   // layout -> pixel do alvo da miniatura
     ex = ey = miniEsc;
     x -= miniX0;
@@ -5065,9 +5098,29 @@ void gfx_recorte(float x, float y, float w, float h) {
   recorteAtivo = 1;
   recorteBox[0] = (int)(x * ex); recorteBox[1] = yy;
   recorteBox[2] = (int)(w * ex); recorteBox[3] = (int)(h * ey);
+}
+void gfx_recorte(float x, float y, float w, float h) {
+  GFX_OUTRO_INI();
+  if (w <= 0.0f || h <= 0.0f) { glEnable(GL_SCISSOR_TEST); glScissor(0, 0, 0, 0);
+                                recorteAtivo = 1; memset(recorteBox, 0, sizeof recorteBox);
+                                GFX_OUTRO_FIM(); return; }
+  // Duas conversoes acontecem aqui (em recorteTela), e em nenhum outro lugar do app:
+  //
+  // 1. glScissor conta do canto INFERIOR esquerdo; o resto trabalha com y
+  //    crescendo para baixo.
+  // 2. glScissor fala em PIXEIS DO BUFFER, nao nas coordenadas de layout. Em
+  //    tela retina o buffer tem o dobro do tamanho, e sem a escala o recorte
+  //    cobria um quarto da area pedida — o menu lateral perdia os dois
+  //    primeiros itens e os rotulos saiam cortados no meio da palavra.
+  GFX_TR_RECT(x, y, w, h);
+  if (escAtiva != 1.0f) { x *= escAtiva; y *= escAtiva; w *= escAtiva; h *= escAtiva; }
+  recorteTela(x, y, w, h);
   GFX_OUTRO_FIM();
 }
-void gfx_sem_recorte(void) { glDisable(GL_SCISSOR_TEST); recorteAtivo = 0; }
+void gfx_sem_recorte(void) {
+  if (limOn) { recorteTela(limR[0], limR[1], limR[2], limR[3]); return; }
+  glDisable(GL_SCISSOR_TEST); recorteAtivo = 0;
+}
 
 static int criaAlvo(int i, int w, int h) {
   glGenTextures(1, &borTex[i]);

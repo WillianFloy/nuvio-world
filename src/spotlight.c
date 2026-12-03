@@ -1483,7 +1483,13 @@ void spot_evento(const SDL_Event *e) {
         case SDLK_RETURN: case SDLK_KP_ENTER:
           if (e->key.repeat) break;
           if (painel == P_MIC) ditar();
-          else if (painel == P_CEL) { st_fechar(ST_SPOT); celb_abrir(CELB_SPOT, "Buscar"); }
+          else if (painel == P_CEL) {
+            st_fechar(ST_SPOT);
+            // Busca A (29/11): o QR entra no corpo da Busca, no lugar dos
+            // resultados (celb hospedado); o telefone continua no cartao.
+            if (baAtivo()) celb_abrir_embutido(CELB_SPOT, "Buscar");
+            else celb_abrir(CELB_SPOT, "Buscar");
+          }
           else okCampo();
           break;
         default: break;

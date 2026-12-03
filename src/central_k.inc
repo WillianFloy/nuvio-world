@@ -2,22 +2,20 @@
 // Incluido no fim de central.c: usa o estado dela (botoes, foco, edicao).
 //
 // Fora do player a Central deixou de ser a ilha do relogio esticada: e uma
-// GAVETA de 760 px na borda direita, aberta por cortina (o recorte anda da
-// borda para dentro em 440 ms; fecha em 280 ms), com a Home recuando 30 px sob
-// um veu de 50 %. No alto, a imagem da opcao em foco (cena vetorial de 760 x
+// GAVETA de 760 px na borda direita. Desde 03/12/2026 a abertura e a da gaveta
+// World (v7.h): com o relogio, A · a capsula vira o painel; sem ele, O3 · a
+// gaveta inteira entra pela direita ja montada, com a Home recuando 30 px,
+// sem indicador nenhum (acabaram a barra e a capsula do segurar). Veu de 50 %. No alto, a imagem da opcao em foco (cena vetorial de 760 x
 // 380, v7.h) com o quadro do icone, o nome, o estado e a frase; embaixo a
 // grade 3 x 3 de blocos de 216 x 150. O cabecalho nasce do indicador do
-// segurar: com o relogio, a pilula desce ate o alto da gaveta e vira
-// "21:04 · Central de controle"; sem ele, a barra do topo (com o menu do
-// topo) ou a capsula (sem o menu do topo). No player continua a Central de
+// segurar: com o relogio, "21:04 · Central de controle" com a hora igual a da
+// ilha; sem ele, "Central de controle". No player continua a Central de
 // sempre (plrilha), que a proposta nao redesenhou.
 //
 // Medidas, tempos e curvas: os da proposta (/home/claude/proposta-ch,
 // playC em parte4.js e o CSS de index.html), em px de layout de 1920.
 
 #define K_W          760.0f
-#define K_ABRE_MS    440.0f
-#define K_FECHA_MS   280.0f
 #define K_FUSAO_MS   240.0f
 #define K_ESCALA_MS  500.0f
 #define K_TILE_W     216.0f
@@ -37,10 +35,9 @@ typedef struct { int item; V7Trans a, s; } KCam;
 static KCam kCam[2];
 static int kL, kCur = -1;
 static V7Cena kCena[2];
-static V7Trans kClip, kHome, kVeu, kTopo, kRola, kEdRola;
+static V7Trans kTopo, kRola, kEdRola;
+static V7Gaveta kG;   // a gaveta World (v7.h)
 static V7Trans kFocoT[CENTRAL_MAX + 2], kLigT[CENTRAL_MAX + 2];
-static V7Trans kCapA;                    // a capsula do segurar (sem relogio e sem menu do topo)
-static int kCapVis;
 
 static Uint32 kT(void) { return kAgora ? kAgora : SDL_GetTicks(); }
 static float kX(void) { return NV_LAYOUT_REAL_W - K_W; }
@@ -66,9 +63,7 @@ static void kAoAbrir(void) {
   kCur = -1; kL = 0;
   for (i = 0; i < 2; i++) { kCam[i].item = -1; v7_trans_ja(&kCam[i].a, 0); v7_trans_ja(&kCam[i].s, 1); }
   for (i = 0; i < CENTRAL_MAX + 2; i++) { v7_trans_ja(&kFocoT[i], 0); kLigT[i].t0 = 0; kLigT[i].para = -1.0f; }
-  v7_trans_ja(&kClip, 0); v7_trans_ir(&kClip, 1, t, K_ABRE_MS, v7_sai);
-  v7_trans_ja(&kHome, 0); v7_trans_ir(&kHome, 1, t, K_ABRE_MS, v7_sai);
-  v7_trans_ja(&kVeu, 0);  v7_trans_ir(&kVeu, 1, t, K_ABRE_MS, v7_ease);
+  v7g_abrir(&kG, t, kModo == K_PILULA ? &kPil0 : NULL, K_W, NV_LAYOUT_REAL_H);
   v7_trans_ja(&kTopo, 0); v7_trans_ir(&kTopo, 1, t, 160.0f, v7_ease);
   v7_trans_ja(&kRola, 0); v7_trans_ja(&kEdRola, 0);
 }
@@ -76,16 +71,14 @@ static void kAoFechar(void) {
   Uint32 t = kT();
   if (!kAbriu || kFechou) return;
   kFechou = t;
-  v7_trans_ir(&kClip, 0, t, K_FECHA_MS, v7_fecha);
-  v7_trans_ir(&kHome, 0, t, K_FECHA_MS, v7_sai);
-  v7_trans_ir(&kVeu, 0, t, K_FECHA_MS, v7_ease);
+  v7g_fechar(&kG, t);
   v7_trans_ir(&kTopo, 0, t, 160.0f, v7_ease);
 }
 // A pilula leva 160 + 440 ms para voltar ao lugar; a gaveta, 280.
 static int kVisivel(Uint32 t) {
   if (!kAbriu) return 0;
   if (!kFechou) return 1;
-  if ((Sint32)(t - kFechou) < (kModo == K_PILULA ? 620 : (int)K_FECHA_MS + 20)) return 1;
+  if (v7g_visivel(&kG, t)) return 1;
   kAbriu = kFechou = 0;
   return 0;
 }
@@ -157,6 +150,11 @@ static int kInfo(int i, KInfo *o) {
 static void kMostrar(int i, Uint32 t) {
   int n = kL ^ 1;
   if (i == kCur) return;
+  if (kCur < 0) {   // o primeiro, na abertura: ja montado, sem fusao
+    kCam[kL].item = i; v7_trans_ja(&kCam[kL].a, 1); v7_trans_ja(&kCam[kL].s, 1);
+    kCur = i;
+    return;
+  }
   kCam[n].item = i;
   v7_trans_ja(&kCam[n].a, 0); v7_trans_ir(&kCam[n].a, 1, t, K_FUSAO_MS, v7_ease);
   v7_trans_ja(&kCam[n].s, 1.04f); v7_trans_ir(&kCam[n].s, 1, t, K_ESCALA_MS, v7_sai);
@@ -317,147 +315,24 @@ static void kEdicao(float X, float y0, float a, Uint32 t) {
 // O CABECALHO DA GAVETA (.mh): degrade preto de 120 px, o titulo a esquerda
 // (sem relogio), o texto da direita e o fio de 1 px que corre da esquerda.
 static void kCabecalho(float X, Uint32 t, float a) {
-  float tIn = kModo == K_PILULA ? 440.0f : kModo == K_BARRA ? 160.0f : 420.0f;
-  float mh, rt, ln, mht;
+  // Gaveta World: o cabecalho ja vem montado com o resto (sem entrada propria).
   const float rc[3] = { 0xcf / 255.0f, 0xcf / 255.0f, 0xd5 / 255.0f };
-  if (!kFechou) {
-    Uint32 t0 = kAbriu + (Uint32)tIn;
-    mh = v7_ease(v7_fracao(t, t0, 300.0f));
-    rt = v7_ease(v7_fracao(t, t0 + 150u, 300.0f));
-    ln = v7_sai(v7_fracao(t, t0 + 100u, 450.0f));
-    mht = mh;
-  } else {
-    mh = 1.0f - v7_ease(v7_fracao(t, kFechou, 300.0f));
-    rt = mh; ln = 1.0f - v7_sai(v7_fracao(t, kFechou, 450.0f)); mht = mh;
-  }
-  if (mh <= 0.0f) return;
-  v7_degrade((GfxRect){ X, 0, K_W, 120.0f }, 1, 0, 0, 0, 0.72f * mh * a);
+  v7_degrade((GfxRect){ X, 0, K_W, 120.0f }, 1, 0, 0, 0, 0.72f * a);
   if (kModo != K_PILULA) {
     const float ink[3] = { 0xf2 / 255.0f, 0xf2 / 255.0f, 0xf4 / 255.0f };
-    kTexto(TXT_R8_30S, "Central de controle", X + 40.0f, 30.0f, 36.3f, ink, mht * mh * a);
+    kTexto(TXT_R8_30S, "Central de controle", X + 40.0f, 30.0f, 36.3f, ink, a);
+  } else {
+    // "21:04 · Central de controle": a hora e de v7g_relogio (igual a da
+    // ilha, fora da escala do conteudo); aqui o rotulo, 14 px depois dela.
+    float wr = v7g_relogio(&kG, t, X, 0, 0, 0);
+    TxtLinha tl = txt_linha(TXT_R8_24M, "\xc2\xb7 Central de controle", 0x9a, 0x9a, 0xa3, 255);
+    txt_desenhar_alpha(tl, X + 40.0f + wr + 14.0f, 56.0f - (float)tl.h * 0.5f, a);
   }
   { char d[64];
     const char *s = kModo == K_PILULA ? d : "Ajustes rápidos";
     if (kModo == K_PILULA) v7_data_hoje(d, sizeof d);
-    kTexto(TXT_R8_22M, s, X + K_W - 40.0f - kLargura(TXT_R8_22M, s), 44.0f, 26.6f, rc, rt * mh * a); }
-  if (ln > 0.0f) v7_cor((GfxRect){ X + 40.0f, 104.0f, (K_W - 80.0f) * ln, 1.0f }, 0, 1, 1, 1, 0.18f * mh * a);
-}
-
-// A PILULA QUE VIRA CABECALHO (com o relogio). Abrindo: desce ate (X+28, 28,
-// 176 x 56); aos 300 ms perde o fundo e a borda, alinha a esquerda, estica a
-// 600 x 56 com raio 12, a hora cresce de 24 para 44 px e entra
-// "· Central de controle". Fechando: o inverso, e aos 160 ms volta ao lugar.
-static void kPilula(float X, Uint32 t) {
-  float px, py, pw, ph, pr, fundo, hora, lbl, lblW, fio;
-  GfxRect a0 = kPil0, a1 = { X + 28.0f, 28.0f, 176.0f, 56.0f }, a2 = { X + 28.0f, 28.0f, 600.0f, 56.0f };
-  float r0 = kPil0.h * 0.5f;
-  if (!kFechou) {
-    float f1 = v7_sai(v7_fracao(t, kAbriu, 440.0f)), f2 = v7_sai(v7_fracao(t, kAbriu + 300u, 440.0f));
-    // a segunda transicao recomeca de onde a primeira estava aos 300 ms
-    float m1 = v7_sai(v7_fracao(kAbriu + 300u, kAbriu, 440.0f));
-    float bx = a0.x + (a1.x - a0.x) * m1, by = a0.y + (a1.y - a0.y) * m1, bw = a0.w + (a1.w - a0.w) * m1,
-          bh = a0.h + (a1.h - a0.h) * m1, br = r0 + (28.0f - r0) * m1;
-    if ((Sint32)(t - kAbriu) < 300) { px = a0.x + (a1.x - a0.x) * f1; py = a0.y + (a1.y - a0.y) * f1; pw = a0.w + (a1.w - a0.w) * f1;
-                                      ph = a0.h + (a1.h - a0.h) * f1; pr = r0 + (28.0f - r0) * f1; }
-    else { px = bx + (a2.x - bx) * f2; py = by + (a2.y - by) * f2; pw = bw + (a2.w - bw) * f2; ph = bh + (a2.h - bh) * f2;
-           pr = br + (12.0f - br) * f2; }
-    fundo = 1.0f - v7_ease(v7_fracao(t, kAbriu + 300u, 300.0f));
-    hora = f2;
-    lbl = v7_ease(v7_fracao(t, kAbriu + 300u, 300.0f));
-    lblW = v7_ease(v7_fracao(t, kAbriu + 300u, 400.0f));
-    fio = 1.0f - v7_ease(v7_fracao(t, kAbriu, 300.0f));
-  } else {
-    float f1 = v7_sai(v7_fracao(t, kFechou, 440.0f)), f2 = v7_sai(v7_fracao(t, kFechou + 160u, 440.0f));
-    float m1 = v7_sai(v7_fracao(kFechou + 160u, kFechou, 440.0f));
-    float bx = a2.x + (a1.x - a2.x) * m1, by = a2.y + (a1.y - a2.y) * m1, bw = a2.w + (a1.w - a2.w) * m1,
-          bh = a2.h + (a1.h - a2.h) * m1, br = 12.0f + (28.0f - 12.0f) * m1;
-    if ((Sint32)(t - kFechou) < 160) { px = a2.x + (a1.x - a2.x) * f1; py = a2.y + (a1.y - a2.y) * f1; pw = a2.w + (a1.w - a2.w) * f1;
-                                       ph = a2.h + (a1.h - a2.h) * f1; pr = 12.0f + (28.0f - 12.0f) * f1; }
-    else { px = bx + (a0.x - bx) * f2; py = by + (a0.y - by) * f2; pw = bw + (a0.w - bw) * f2; ph = bh + (a0.h - bh) * f2;
-           pr = br + (r0 - br) * f2; }
-    fundo = v7_ease(v7_fracao(t, kFechou, 300.0f));
-    hora = 1.0f - f1;
-    lbl = 1.0f - v7_ease(v7_fracao(t, kFechou, 300.0f));
-    lblW = 1.0f - v7_ease(v7_fracao(t, kFechou, 400.0f));
-    fio = 0.0f;
-  }
-  { GfxRect R = { px, py, pw, ph };
-    float sf[3], sz = 24.0f + 20.0f * hora, k = sz / 44.0f, esq;
-    char hh[16], suf[4];
-    struct tm tm; time_t now = time(NULL);
-    TxtLinha th, tl;
-    localtime_r(&now, &tm);
-    hora_tela_partes(hh, sizeof hh, suf, sizeof suf, &tm);
-    if (suf[0]) { size_t u = strlen(hh); snprintf(hh + u, sizeof hh - u, " %s", suf); }
-    v7_sup(V7_SF, &sf[0], &sf[1], &sf[2]);
-    if (fundo > 0.0f) {
-      v7_cor(R, pr, sf[0], sf[1], sf[2], fundo);
-      v7_anel(R, pr, 1.0f, 0x2c / 255.0f, 0x2c / 255.0f, 0x32 / 255.0f, fundo);
-    }
-    if (fio > 0.0f) {   // o fio do segurar recolhendo (.pf, scaleX ate 0 em 300 ms)
-      float fw = (R.w - 36.0f) * fio;
-      v7_cor((GfxRect){ R.x + 18.0f, R.y + R.h - 7.0f - 3.0f, fw, 3.0f }, 1.5f, 1, 1, 1, 1.0f);
-    }
-    th = txt_linha(TXT_R8_44S, hh, 0xf2, 0xf2, 0xf4, 255);
-    tl = txt_linha(TXT_R8_24M, "· Central de controle", 0x9a, 0x9a, 0xa3, 255);
-    { float wh = (float)th.w * k, wl = ((float)tl.w) * lblW, gap = 14.0f * lblW;
-      float centro = R.x + (R.w - wh) * 0.5f, esqA = R.x + 12.0f;
-      // o texto sai do centro (justify center) para a esquerda com 12 de folga
-      float m = kFechou ? 1.0f - v7_sai(v7_fracao(t, kFechou + 160u, 440.0f)) : v7_sai(v7_fracao(t, kAbriu + 300u, 440.0f));
-      esq = centro + (esqA - centro) * m;
-      gfx_recorte(R.x, R.y, R.w, R.h);
-      gfx_transformar(esq, R.y + R.h * 0.5f, k, 0, 0);
-      txt_desenhar_alpha(th, esq, R.y + R.h * 0.5f - (float)th.h * 0.5f, 1.0f);
-      gfx_sem_transformar();
-      if (lbl > 0.0f && wl > 0.5f) {
-        float lx = esq + wh + gap;
-        gfx_recorte(lx, R.y, wl, R.h);
-        txt_desenhar_alpha(tl, lx, R.y + (R.h - (float)tl.h) * 0.5f, lbl);
-      }
-      gfx_sem_recorte(); } }
-}
-
-// Sem relogio: a barra de 4 px no topo (com o menu do topo) ou a capsula
-// "Central de controle" no alto, ao centro (sem ele). Segurando, elas enchem;
-// abrindo, a barra some em 250 ms e a capsula vai ate o canto da gaveta e some.
-static void kIndicador(float X, Uint32 t) {
-  float p = central_segurar_progresso(t);
-  int modo = kAbriu ? kModo : kRelogioModo();
-  float sf[3];
-  if (modo == K_PILULA) return;
-  v7_sup(V7_SF, &sf[0], &sf[1], &sf[2]);
-  if (modo == K_BARRA) {
-    float w = NV_LAYOUT_REAL_W * p, a = 1.0f;
-    if (kAbriu && !kFechou) { w = NV_LAYOUT_REAL_W; a = 1.0f - v7_ease(v7_fracao(t, kAbriu, 250.0f)); }
-    else if (kAbriu) a = 0.0f;
-    if (w > 0.5f && a > 0.0f) v7_cor((GfxRect){ 0, 0, w, 4.0f }, 0, 1, 1, 1, a);
-    return;
-  }
-  { float cx = (NV_LAYOUT_REAL_W - 400.0f) * 0.5f, cy = 36.0f, a, dy, fill = p;
-    int vis = p > 0.0f;
-    if (kAbriu && !kFechou) {
-      float fx = v7_ease(v7_fracao(t, kAbriu, 400.0f)), fy = v7_ease(v7_fracao(t, kAbriu, 300.0f));
-      cx = cx + (X + 20.0f - cx) * fx; cy = 36.0f + (28.0f - 36.0f) * fy;
-      a = 1.0f - v7_ease(v7_fracao(t, kAbriu + 260u, 300.0f));
-      dy = 0.0f; fill = 1.0f;
-      v7_trans_ja(&kCapA, 0); kCapVis = 0;
-    } else if (kAbriu) return;
-    else {
-      if (vis != kCapVis) { v7_trans_ir(&kCapA, vis ? 1.0f : 0.0f, t, 180.0f, v7_ease); kCapVis = vis; }
-      a = v7_trans(&kCapA, t);
-      dy = -12.0f * (1.0f - a);
-    }
-    if (a <= 0.0f) return;
-    { GfxRect r = { cx, cy + dy, 400.0f, 60.0f };
-      const float ink[3] = { 0xf2 / 255.0f, 0xf2 / 255.0f, 0xf4 / 255.0f };
-      v7_cor(r, 30.0f, sf[0], sf[1], sf[2], a);
-      if (fill > 0.0f) {
-        gfx_recorte(r.x, r.y, r.w * fill, r.h);
-        v7_cor(r, 30.0f, 1, 1, 1, 0.14f * a);
-        gfx_sem_recorte();
-      }
-      v7_anel(r, 30.0f, 1.0f, 0x2c / 255.0f, 0x2c / 255.0f, 0x32 / 255.0f, a);
-      kTexto(TXT_R8_24S, "Central de controle", r.x + (r.w - kLargura(TXT_R8_24S, "Central de controle")) * 0.5f, r.y, r.h, ink, a); } }
+    kTexto(TXT_R8_22M, s, X + K_W - 40.0f - kLargura(TXT_R8_22M, s), 44.0f, 26.6f, rc, a); }
+  v7_cor((GfxRect){ X + 40.0f, 104.0f, K_W - 80.0f, 1.0f }, 0, 1, 1, 1, 0.18f * a);
 }
 
 // --- API usada pelo app.c ---------------------------------------------------
@@ -467,8 +342,8 @@ int central_gaveta_visivel(void) { return kVisivel(kT()); }
 void central_gaveta_home(float *recuo, float *veu, float *topo) {
   Uint32 t = kT();
   int v = kVisivel(t);
-  if (recuo) *recuo = v ? v7_trans(&kHome, t) : 0.0f;
-  if (veu) *veu = v ? v7_trans(&kVeu, t) : 0.0f;
+  if (recuo) *recuo = v ? v7g_recuo(&kG, t) : 0.0f;
+  if (veu) *veu = v ? v7g_veu(&kG, t) : 0.0f;
   if (topo) *topo = v ? v7_trans(&kTopo, t) : 0.0f;
 }
 // A ilha do relogio fica escondida enquanto a pilula da gaveta e o cabecalho.
@@ -476,8 +351,7 @@ int central_gaveta_cobre_ilha(void) { return kVisivel(kT()) && kModo == K_PILULA
 
 static void kDesenharCorpo(Uint32 t) {
   int op[CENTRAL_MAX + 1], n = botoes(op, NULL), i, vis = kVisivel(t);
-  float X = kX(), clip;
-  kIndicador(X, t);
+  float X = kX(), oc;
   if (!vis) return;
   if (aberta && foco > n) foco = n;
   if (aberta) kMostrar(editando ? n : foco, t);
@@ -487,16 +361,22 @@ static void kDesenharCorpo(Uint32 t) {
     if (kCam[i].item < 0 || v7_trans(&kCam[i].a, t) <= 0.0f || !kInfo(kCam[i].item, &o)) continue;
     v7_cena_preparar(&kCena[i], v7_cena_da_chave(o.chave), o.icone, t, 1.0f);
   }
-  clip = v7_trans(&kClip, t);
-  if (clip > 0.0f) {
-    float cx = X + K_W * (1.0f - clip);
-    if (aberta && ponteiro_ativo()) {
+  // A gaveta World (v7.h): a superficie e o conteudo inteiro dentro dela.
+  // As cenas ja foram pintadas acima, fora da transformacao.
+  if (kModo == K_PILULA && ilha_rect(&kG.D.x, &kG.D.y, &kG.D.w, &kG.D.h)) {
+    float e = gfx_escala_ui();
+    kG.D.x *= e; kG.D.y *= e; kG.D.w *= e; kG.D.h *= e; kG.dOk = 1;
+  } else kG.dOk = 0;
+  oc = v7g_conteudo_ini(&kG, t, X);
+  if (oc > 0.0f) {
+    float cx = X, gOp = gfx_opacidade_grupo;
+    gfx_opacidade_grupo = gOp * oc;
+    if (aberta && v7g_assentada(&kG, t) && ponteiro_ativo()) {
       ponteiro_camada();
       ponteiro_alvo(0, 0, NV_LAYOUT_REAL_W, NV_LAYOUT_REAL_H, NULL, ptFora, 0, 0);
       ponteiro_alvo(X, 0, K_W, NV_LAYOUT_REAL_H, NULL, NULL, 0, 0);
     }
     gfx_recorte(cx, 0, X + K_W - cx, NV_LAYOUT_REAL_H);
-    v7_sup_ret((GfxRect){ X, 0, K_W, NV_LAYOUT_REAL_H }, 0, V7_SF, 1.0f);
     // a imagem do destaque: a camada que sai por baixo, a que entra por cima
     for (i = 0; i < 2; i++) {
       int l = i == 0 ? kL ^ 1 : kL;
@@ -526,8 +406,7 @@ static void kDesenharCorpo(Uint32 t) {
       gfx_recorte(cx, K_GRADE_Y - 12.0f, X + K_W - cx, NV_LAYOUT_REAL_H - K_GRADE_Y + 12.0f);
       for (i = 0; i <= n; i++) {
         GfxRect r = { X + 40.0f + (float)(i % 3) * K_PASSO_X, K_GRADE_Y + (float)(i / 3) * K_PASSO_Y - rola, K_TILE_W, K_TILE_H };
-        Uint32 te = kAbriu + 80u + (Uint32)i * 40u;
-        float aIn = v7_ease(v7_fracao(t, te, 220.0f)), sIn = 0.94f + 0.06f * v7_ease(v7_fracao(t, te, 280.0f));
+        float aIn = 1.0f, sIn = 1.0f;   // gaveta World: a grade ja vem montada
         int lig = i < n ? ajustes_rapido_ligado(op[i]) : -1, idx = i < CENTRAL_MAX + 1 ? i : CENTRAL_MAX + 1;
         float fA, lA;
         if (r.y > NV_LAYOUT_REAL_H || r.y + r.h < K_GRADE_Y - 12.0f) continue;
@@ -551,8 +430,10 @@ static void kDesenharCorpo(Uint32 t) {
       txt_desenhar_alpha(l, X + 40.0f, NV_LAYOUT_REAL_H - 40.0f - (float)l.h, 1.0f);
     }
     gfx_sem_recorte();
+    gfx_opacidade_grupo = gOp;
   }
-  if (kModo == K_PILULA) kPilula(X, t);
+  v7g_conteudo_fim();
+  if (kModo == K_PILULA) v7g_relogio(&kG, t, X, X + 40.0f, 56.0f, 1);
 }
 
 void central_gaveta_desenhar(Uint32 agora) {

@@ -5,6 +5,9 @@
 #include "gl_compat.h"
 #include "tex_cache.h"
 #include "idioma.h"
+#include "text.h"
+#include "horafmt.h"
+#include "escala.h"
 #include <time.h>
 #include <math.h>
 #include <stdio.h>
@@ -454,4 +457,132 @@ void v7_sombra(GfxRect r, float raioPx, float dy, float blur, float spread, floa
   float rs = raioPx + spread + blur;
   if (a <= 0.0f || s.w <= 0.0f || s.h <= 0.0f) return;
   gfx_sombra_sob(s, 1.0f, blur * 1.4f, rs / s.h, 0, 0, 0, a, r, raioPx, 1.0f);
+}
+
+// ---------------------------------------------------------------- gaveta World
+static float v7gEq(float t)  { float m = 1.0f - t; return 1.0f - m * m * m * m; }   // desacelera (quarta)
+static float v7gEo(float t)  { float m = 1.0f - t; return 1.0f - m * m * m; }       // desacelera (cubica)
+static float v7gEio(float t) { return t < 0.5f ? 4.0f * t * t * t : 1.0f - powf(-2.0f * t + 2.0f, 3.0f) * 0.5f; }
+static float v7gE(float t)   { return v7_bezier(0.4f, 0.0f, 0.2f, 1.0f, t); }
+static float v7gFr(float p, float a, float b) { float f = (p - a) / (b - a); return f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f; }
+static float v7gLerp(float a, float b, float t) { return a + (b - a) * t; }
+static float v7gReduz(void) { return anim_politica_reduzida || ajustes_animacoes_reduzidas(); }
+
+void v7g_abrir(V7Gaveta *g, Uint32 t, const GfxRect *capsula, float w, float h) {
+  float p = v7g_visivel(g, t) ? v7g_p(g, t) : 0.0f;
+  g->capsula = capsula != NULL;
+  if (capsula) g->P = *capsula;
+  g->dOk = 0;
+  g->w = w; g->h = h;
+  g->p0 = p;
+  g->abriu = t ? t : 1u; g->fechou = 0;
+}
+void v7g_fechar(V7Gaveta *g, Uint32 t) {
+  if (!g->abriu || g->fechou) return;
+  g->p0 = v7g_p(g, t);
+  g->fechou = t ? t : 1u;
+}
+float v7g_p(const V7Gaveta *g, Uint32 t) {
+  float ab = g->capsula ? V7G_ABRE_A : V7G_ABRE_O3, fe = g->capsula ? V7G_FECHA_A : V7G_FECHA_O3, f;
+  if (!g->abriu) return 0.0f;
+  if (v7gReduz()) return g->fechou ? 0.0f : 1.0f;
+  if (!g->fechou) {
+    // abrindo de onde estava: o resto do caminho no tempo proporcional
+    f = (float)(Sint32)(t - g->abriu) / (ab * (1.0f - g->p0) + 1.0f);
+    f = f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
+    return g->p0 + (1.0f - g->p0) * f;
+  }
+  f = (float)(Sint32)(t - g->fechou) / (fe * g->p0 + 1.0f);
+  f = f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
+  return g->p0 * (1.0f - f);
+}
+int v7g_visivel(const V7Gaveta *g, Uint32 t) {
+  if (!g->abriu) return 0;
+  if (!g->fechou) return 1;
+  return v7g_p(g, t) > 0.0f;
+}
+int v7g_assentada(const V7Gaveta *g, Uint32 t) { return g->abriu && !g->fechou && v7g_p(g, t) >= 1.0f; }
+
+// O3: a curva (.4,0,.2,1) abrindo; fechando, o mesmo tempo ao contrario
+// (k = 1 - E(1 - p)), como o prototipo.
+static float v7gK(const V7Gaveta *g, float p) { return g->fechou ? 1.0f - v7gE(1.0f - p) : v7gE(p); }
+
+float v7g_veu(const V7Gaveta *g, Uint32 t) {
+  float p = v7g_p(g, t);
+  if (!g->capsula) return v7gK(g, p);
+  { float q = p * 1.4f; return v7gEo(q > 1.0f ? 1.0f : q); }
+}
+float v7g_recuo(const V7Gaveta *g, Uint32 t) {
+  if (g->capsula) return 0.0f;   // A: a Home fica parada, so escurece
+  return v7gK(g, v7g_p(g, t));
+}
+
+void v7g_superficie(const V7Gaveta *g, Uint32 t, float X, GfxRect *r, float *raio, float *cap) {
+  float p = v7g_p(g, t);
+  GfxRect F = { X, 0.0f, g->w, g->h }, P = (g->fechou && g->dOk) ? g->D : g->P;
+  if (!g->capsula) {
+    float dx = g->w * (1.0f - v7gK(g, p));
+    *r = (GfxRect){ X + dx, 0.0f, g->w, g->h };
+    *raio = 0.0f; *cap = 0.0f;
+    return;
+  }
+  { float e = v7gEq(p), f = v7gEq(v7gFr(p, 0.04f, 1.0f)), a0, a1;
+    r->x = v7gLerp(P.x, F.x, e); r->y = v7gLerp(P.y, F.y, e);
+    r->w = v7gLerp(P.w, F.w, e); r->h = v7gLerp(P.h, F.h, f);
+    *raio = v7gLerp(P.h * 0.5f, 0.0f, v7gEio(v7gFr(p, 0.35f, 1.0f)));
+    a0 = P.w * P.h; a1 = r->w * r->h;
+    *cap = 1.0f - v7gFr(a1, a0, a0 * 5.0f); }
+}
+
+float v7g_conteudo_ini(const V7Gaveta *g, Uint32 t, float X) {
+  GfxRect R;
+  float raio, cap, p = v7g_p(g, t), o, sf[3];
+  v7g_superficie(g, t, X, &R, &raio, &cap);
+  v7_sup(V7_SF, &sf[0], &sf[1], &sf[2]);
+  if (!g->capsula) {
+    // O3: a gaveta inteira anda; o conteudo vai junto, sem escala.
+    gfx_base_transformar(0.0f, 0.0f, 1.0f, R.x - X, 0.0f);
+    gfx_recorte_limite(R.x, 0.0f, g->w, g->h);
+    v7_cor(R, 0.0f, sf[0], sf[1], sf[2], 1.0f);
+    return 1.0f;
+  }
+  // A: a superficie da gaveta por baixo e a capsula (o material do relogio em
+  // repouso, gfx_chrome) por cima, saindo enquanto a area cresce.
+  v7_cor(R, raio, sf[0], sf[1], sf[2], 1.0f);
+  if (cap > 0.0f) gfx_chrome(R, raio / (R.h > 1.0f ? R.h : 1.0f), cap);
+  o = v7gEo(v7gFr(p, 0.06f, 0.45f));
+  if (p >= 1.0f) o = 1.0f;
+  { float s = R.w / g->w;
+    gfx_base_transformar(X, 0.0f, s, R.x - X, R.y);
+    gfx_recorte_limite(R.x, R.y, R.w, R.h); }
+  return o;
+}
+void v7g_conteudo_fim(void) {
+  gfx_sem_base();
+  gfx_sem_recorte_limite();
+}
+
+float v7g_relogio(const V7Gaveta *g, Uint32 t, float X, float hx, float hy, int desenhar) {
+  char hh[16];
+  struct tm tm;
+  time_t now = time(NULL);
+  float e = gfx_escala_ui(), wr, p, k, x0, y0, x, y;
+  TxtLinha th;
+  (void)X;
+  localtime_r(&now, &tm);
+  hora_tela(hh, sizeof hh, &tm);
+  th = txt_linha(TXT_PG_RELOGIO, hh, 244, 245, 248, 255);
+  wr = (float)th.w * e;
+  if (!desenhar || !g->capsula || !v7g_visivel(g, t)) return wr;
+  { GfxRect P = (g->fechou && g->dOk) ? g->D : g->P;
+    p = v7g_p(g, t);
+    k = v7gEq(p);
+    // na capsula a hora fica centrada (ilha.c, desenharConteudo)
+    x0 = P.x + (P.w - wr) * 0.5f; y0 = P.y + P.h * 0.5f;
+    x = v7gLerp(x0, hx, k); y = v7gLerp(y0, hy, k); }
+  // Na escala da ilha (Tamanho da interface/texto): o mesmo texto, o mesmo tamanho.
+  { float ant = gfx_escala_entrar();
+    txt_desenhar_alpha(th, x / e, y / e - (float)th.h * 0.5f, 1.0f);
+    gfx_escala_sair(ant); }
+  return wr;
 }

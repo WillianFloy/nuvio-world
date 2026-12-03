@@ -95,4 +95,59 @@ void v7_cena_liberar(V7Cena *c);
 // Para os testes: quantas vezes alguma cena foi pintada no alvo.
 unsigned v7_cena_pinturas(void);
 
+// --- GAVETA WORLD (03/12/2026) ----------------------------------------------
+// A abertura das duas gavetas do CH+ (Salvos C e Central K), aprovada pelo
+// dono:
+//   A · A CAPSULA VIRA O PAINEL (relogio ligado, 03/12 11:12): um movimento
+//     so, 480 ms abrindo e 340 fechando (o mesmo ao contrario, ate a capsula).
+//     A superficie cresce da capsula do relogio para a esquerda e para baixo
+//     ate a gaveta; os cantos se abrem no fim. O painel inteiro ja vem dentro
+//     dela, escalado pela largura (s = largura / 760) e entrando por fusao.
+//     O relogio NAO muda de tamanho, fonte nem cor: so desliza ate o canto do
+//     cabecalho (v7g_relogio).
+//   O3 · GAVETA INTEIRA (relogio desligado, 29/11 14:38): a gaveta entra pela
+//     direita ja montada (520 ms, curva (.4,0,.2,1)), com a Home recuando 30
+//     px, e sai do mesmo jeito (360 ms). Sem indicador nenhum.
+// As curvas e a coreografia sao as dos prototipos aprovados
+// (/home/claude/chplus e /home/claude/chmais-v9 da sessao de 03/12).
+typedef struct {
+  Uint32 abriu, fechou;   // instantes (0 = nao)
+  int capsula;            // 1 = A (nasce da capsula do relogio); 0 = O3
+  GfxRect P;              // a capsula de origem, em px reais
+  GfxRect D;              // a capsula da volta (renovada por quadro), se dOk
+  int dOk;
+  float p0;               // de onde o movimento atual comecou (abrir no meio de fechar)
+  float w, h;             // a gaveta: 760 x altura da tela
+} V7Gaveta;
+#define V7G_ABRE_A   480.0f
+#define V7G_FECHA_A  340.0f
+#define V7G_ABRE_O3  520.0f
+#define V7G_FECHA_O3 360.0f
+// Abre: `capsula` != NULL = A (o retangulo da capsula do relogio em px reais).
+void  v7g_abrir(V7Gaveta *g, Uint32 t, const GfxRect *capsula, float w, float h);
+void  v7g_fechar(V7Gaveta *g, Uint32 t);
+// Progresso do movimento, 0 (fechada/capsula) a 1 (aberta).
+float v7g_p(const V7Gaveta *g, Uint32 t);
+// Ainda na tela (abrindo, aberta ou fechando)?
+int   v7g_visivel(const V7Gaveta *g, Uint32 t);
+// Abrindo e o movimento ja terminou (o conteudo esta no lugar, sem escala)?
+int   v7g_assentada(const V7Gaveta *g, Uint32 t);
+// O veu da Home (0..1 de 50 %) e o recuo dela (0..1 dos 30 px; so na O3).
+float v7g_veu(const V7Gaveta *g, Uint32 t);
+float v7g_recuo(const V7Gaveta *g, Uint32 t);
+// A superficie na tela: retangulo (px reais), raio em px e quanto ela ainda
+// e a capsula (1 = so capsula; 0 = so gaveta).
+void  v7g_superficie(const V7Gaveta *g, Uint32 t, float X, GfxRect *r, float *raio, float *cap);
+// Desenha a superficie e prepara o CONTEUDO: a base de transformacao (o
+// conteudo e desenhado nas medidas da gaveta aberta, com X a esquerda) e o
+// limite do recorte na superficie. Devolve a opacidade do conteudo (0 = nao
+// desenhar). Sempre fechar com v7g_conteudo_fim.
+float v7g_conteudo_ini(const V7Gaveta *g, Uint32 t, float X);
+void  v7g_conteudo_fim(void);
+// O RELOGIO da capsula, igual ao da ilha (TXT_PG_RELOGIO na escala da ilha),
+// do lugar dele na capsula ate o canto do cabecalho: x esquerdo `hx` e centro
+// vertical `hy` (px reais, gaveta aberta). Devolve a largura real da hora
+// (para o rotulo do cabecalho comecar depois dela). Desenhar = 0 so mede.
+float v7g_relogio(const V7Gaveta *g, Uint32 t, float X, float hx, float hy, int desenhar);
+
 #endif
