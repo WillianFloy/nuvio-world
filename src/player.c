@@ -26,6 +26,7 @@
 //      congelado sem saber o que houve.
 #include "horafmt.h"
 #include "player.h"
+#include "central.h"
 #include "memlog.h"
 #include "dvtela.h"
 #include "abrecine.h"
@@ -4882,6 +4883,8 @@ void player_atualizar(float dt, Uint32 agora) {
   // which only a key updates.
   { Uint32 mov = ponteiro_last_motion();
     if (mov && (Sint32)(mov - ultimoInput) > 0) ultimoInput = mov; }
+  // C1 (World 03/12): com a Central aberta o OSD fica em pe (o andar mora nele).
+  if (central_aberta() && !telefoneui_ativo()) { visivel = 1; ultimoInput = agora; }
   if (visivel && tocando && !player_carregando() && !episodios_aberto() &&
       !stream_folha_aberta() && !faixas_aberta() && agora - ultimoInput > PLR_ESCONDE_MS
 #ifdef NV_TPK
@@ -6917,6 +6920,10 @@ static void desenharOsdCorpo(Uint32 agora, float a, float ac, const CatItem *c) 
   float eEnt  = 1.0f - (1.0f - entrada) * (1.0f - entrada) * (1.0f - entrada);
   float desce = (1.0f - anim) * PLR_DESLIZE
               + (1.0f - eEnt) * PLR_DESLIZE * 1.8f;
+  // C1 (World 03/12): com a Central o bloco sobe 150 px; a meta apaga e a
+  // fileira de botoes fica a 50%. O andar entra onde a fileira estava.
+  float c1 = central_c1_k(), acMeta = ac * (1.0f - c1);
+  desce -= 150.0f * c1;
 
   // GEOMETRIA DO MOCKUP: a barra no y 902 (960 na busca so com a barra), os
   // botoes 38 abaixo dela, o tempo na linha dos botoes, o titulo 36 acima.
@@ -6977,8 +6984,8 @@ static void desenharOsdCorpo(Uint32 agora, float a, float ac, const CatItem *c) 
         TxtLinha l2 = sep ? txt_linha_corta(TXT_G30M, sep + 1, 243, 242, 239, 153, cw * 0.6f - l1.w)
                           : (TxtLinha){ 0 };
         yBase -= (float)l1.h;
-        txt_desenhar_alpha(l1, cx, yBase, ac);
-        if (sep) txt_desenhar_alpha(l2, cx + l1.w + 8.0f, yBase, ac);
+        txt_desenhar_alpha(l1, cx, yBase, acMeta);
+        if (sep) txt_desenhar_alpha(l2, cx + l1.w + 8.0f, yBase, acMeta);
         yBase -= 16.0f; }
     } else if (!canalSessao && c && c->meta[0]) {
       // "2026 · 2h 37min · Aventura": os campos do catalogo separados por um
@@ -6994,12 +7001,12 @@ static void desenharOsdCorpo(Uint32 agora, float a, float ac, const CatItem *c) 
         if (fimp) *fimp = 0;
         if (!*q) { q = fimp ? fimp + 4 : NULL; continue; }   // campo vazio: sem ponto solto
         if (!prim) {
-          gfx_cor((GfxRect){ x + 10.0f, yBase + h * 0.5f - 2.0f, 4.0f, 4.0f }, 0.5f, 0.953f, 0.949f, 0.937f, 0.40f * ac);
+          gfx_cor((GfxRect){ x + 10.0f, yBase + h * 0.5f - 2.0f, 4.0f, 4.0f }, 0.5f, 0.953f, 0.949f, 0.937f, 0.40f * acMeta);
           x += 24.0f;
         }
         { TxtLinha l = txt_linha(TXT_CAPTION2, q, 243, 242, 239, 168);
           if (x + l.w > cx + cw * 0.6f) break;
-          txt_desenhar_alpha(l, x, yBase, ac); x += l.w; }
+          txt_desenhar_alpha(l, x, yBase, acMeta); x += l.w; }
         prim = 0;
         q = fimp ? fimp + 4 : NULL;
       }
@@ -7029,7 +7036,7 @@ static void desenharOsdCorpo(Uint32 agora, float a, float ac, const CatItem *c) 
   // largura acompanha a mola do foco, entao os vizinhos andam junto.
   // Com o foco na barra a fileira desce PLR_DESLIZE/2 e apaga (`fileira`).
   if (fileira > 0.01f) {
-    float x = cx, af = ac * fileira, dy = (1.0f - fileira) * PLR_DESLIZE * 0.5f;
+    float x = cx, af = ac * fileira * (1.0f - 0.5f * c1), dy = (1.0f - fileira) * PLR_DESLIZE * 0.5f;
     PlrAcao acoes[PLR_NBTNS]; int nAcoes = transporteAcoes(acoes);
     int toque = transporteToque(), duas = transporteDuasLinhas(), primeira = transportePrimeiraLinha();
     float celulaH = transporteCelulaH(), espaco = 12.0f / gfx_escala_ui();
@@ -7082,6 +7089,13 @@ static void desenharOsdCorpo(Uint32 agora, float a, float ac, const CatItem *c) 
         txt_desenhar_alpha(l, cx, cyTempo - (float)l.h * 0.5f, af);
       }
     }
+  }
+
+  // --- C1: o andar dos atalhos, na geometria de antes de subir ----------------
+  if (c1 > 0.001f) {
+    float yRow0 = yRowTopo + 150.0f * c1, yBar0 = yBarra + 150.0f * c1;
+    float ca = c1 < 0.5f ? 0.0f : (c1 - 0.5f) * 2.0f;   // entra depois que o bloco comecou a subir
+    central_c1_desenhar(cx, yRow0 + (1.0f - ca) * 24.0f, yBar0 - 12.0f - 30.0f, cw, PLR_BTN_D, a * ca);
   }
 
   // --- tempo -----------------------------------------------------------------

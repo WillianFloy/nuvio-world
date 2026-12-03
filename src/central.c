@@ -24,6 +24,7 @@
 #include "menu.h"
 #include "v7.h"
 #include "plrilha.h"
+#include "plrui.h"
 #include "redesaude.h"
 #include "tex_cache.h"
 #include "text.h"
@@ -88,6 +89,15 @@ static Uint32 avisoAte;
 static void kAoAbrir(void);
 static void kAoFechar(void);
 static Uint32 kAgora;
+
+// C1: a abertura (tempo, 420 ms abrindo e 360 fechando, sem repique).
+static float c1Lin;
+static int c1Modo(void) {
+#ifdef NV_TOUCH_UI
+  if (telefoneui_ativo()) return 0;
+#endif
+  return !previa && player_aberto();
+}
 
 static ChSegura chs;
 static SDL_Event chDown;        // o KEYDOWN guardado para reentregar
@@ -270,6 +280,14 @@ void central_evento(const SDL_Event *e) {
   if (!aberta || e->type != SDL_KEYDOWN) return;
   k = e->key.keysym.sym;
   if (ehCh(e)) { central_fechar(); return; }
+  if (escolhendoCor && c1Modo()) {
+    // C1: a fileira de discos de cor acima do andar; → e ← trocam ao vivo.
+    int n = ajustes_rapido_cor_n();
+    if (nv_tecla_voltar(e) || k == SDLK_DOWN || k == SDLK_RETURN || k == SDLK_KP_ENTER) { escolhendoCor = 0; return; }
+    if (k == SDLK_LEFT && focoCor > 0) corAplicar(--focoCor);
+    else if (k == SDLK_RIGHT && focoCor + 1 < n) corAplicar(++focoCor);
+    return;
+  }
   if (escolhendoCor) {
     int n = ajustes_rapido_cor_n();
     if (nv_tecla_voltar(e)) { escolhendoCor = 0; return; }
@@ -286,6 +304,17 @@ void central_evento(const SDL_Event *e) {
     if (k == SDLK_UP && focoEd > 0) focoEd--;
     else if (k == SDLK_DOWN && focoEd + 1 < m) focoEd++;
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) alternarOferta(focoEd);
+    return;
+  }
+  if (c1Modo()) {
+    // C1: ← → no andar; ↓ volta aos botoes (fecha); ↑ na cor abre os discos.
+    int op[CENTRAL_MAX + 1], n = botoes(op, NULL) + 1;
+    if (foco >= n) foco = n - 1;
+    if (nv_tecla_voltar(e) || k == SDLK_DOWN) { central_fechar(); return; }
+    if (k == SDLK_LEFT && foco > 0) foco--;
+    else if (k == SDLK_RIGHT && foco + 1 < n) foco++;
+    else if (k == SDLK_UP && foco < n - 1 && op[foco] == AJ_RAPIDO_COR) ativarBotao(foco);
+    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) ativarBotao(foco);
     return;
   }
   {
@@ -322,6 +351,11 @@ static float altura(int comFaixa);
 void central_atualizar(float dt, Uint32 agora) {
   kAgora = agora;
   quadroDt = anim_clamp(dt, 0, 0.05f);
+  { int quer = aberta && c1Modo() && !editando;
+    float d = quadroDt / (quer ? 0.42f : 0.36f);
+    if (ajustes_animacoes_reduzidas()) d = 1.0f;
+    c1Lin = quer ? fminf(1.0f, c1Lin + d) : fmaxf(0.0f, c1Lin - d);
+    if (!player_aberto()) c1Lin = 0.0f; }
   if (!aberta) return;
   carregar();
   centralPassoFoco(dt);
@@ -333,7 +367,8 @@ void central_atualizar(float dt, Uint32 agora) {
 // plrilha ("Central de controle" e a hora); o corpo comeca abaixo dele.
 void central_desenhar(Uint32 agora) {
   (void)agora;
-  if (aberta && player_aberto()) {
+  // C1: o andar e desenhado pelo OSD do player; a ilha so para editar atalhos.
+  if (aberta && player_aberto() && (!c1Modo() || editando)) {
     PlrIlhaPedido p;
     memset(&p, 0, sizeof p);
     p.texto = i18n("Central de controle");
@@ -885,3 +920,123 @@ void central_teste_cor(int f) { central_abrir(); editando = 0; escolhendoCor = 1
 #endif
 
 #include "central_k.inc"
+
+// --- C1 · O ANDAR SOBRE OS BOTOES (ver central.h) ------------------------------
+float central_c1_k(void) {
+  float t = c1Lin;
+  return t * t * (3.0f - 2.0f * t);   // sem repique: sobe e pousa
+}
+
+// "Tocando agora · Titulo · 2160p · HDR10 · Atmos · 42,8 Mbps": a tipografia
+// cinza da meta do player; o trecho do Mbps em branco.
+static void c1Tocando(float x, float y, float w, float a) {
+  char tit[96], meta[160], linha[300];
+  const char *mb;
+  float xx = x;
+  if (!tocando(tit, sizeof tit, meta, sizeof meta)) return;
+  snprintf(linha, sizeof linha, "%s · %s%s%s", i18n("Tocando agora"), tit, meta[0] ? " · " : "", meta);
+  mb = strstr(linha, "Mbps");
+  if (mb) {
+    const char *ini = mb;
+    while (ini > linha && !(ini[-1] == ' ' && ini - 1 > linha && ini[-2] == '\xb7')) ini--;
+    { char a1[300]; size_t n1 = (size_t)(ini - linha);
+      TxtLinha l1, l2;
+      memcpy(a1, linha, n1); a1[n1] = 0;
+      l1 = txt_linha_corta(TXT_CAPTION2, a1, 243, 242, 239, 168, w * 0.8f);
+      txt_desenhar_alpha(l1, xx, y, a); xx += (float)l1.w;
+      l2 = txt_linha(TXT_CAPTION2, ini, 255, 255, 255, 255);
+      txt_desenhar_alpha(l2, xx, y, a); }
+  } else {
+    TxtLinha l = txt_linha_corta(TXT_CAPTION2, linha, 243, 242, 239, 168, w);
+    txt_desenhar_alpha(l, xx, y, a);
+  }
+}
+
+void central_c1_desenhar(float x, float yRow, float yToc, float w, float d, float a) {
+  int op[CENTRAL_MAX + 1], item[CENTRAL_MAX + 1], n = botoes(op, item), i;
+  float ws[CENTRAL_MAX + 2], total = 0.0f, rol = 0.0f, xx, fx = 0.0f;
+  static float rolC1;
+  const float gap = 12.0f;
+  if (a < 0.01f || !player_aberto()) return;
+  if (foco > n) foco = n;
+  // Larguras: o disco cresce ate a pilula com o nome e o estado (a mola do foco
+  // de cada um: os vizinhos andam juntos e a pilula desliza de um para o outro).
+  for (i = 0; i <= n; i++) {
+    const char *rot, *val;
+    char ed[24];
+    TxtLinha lr, lv;
+    float wCheio;
+    if (i == n) { snprintf(ed, sizeof ed, "%d / %d", n - temEstat(), ofertas((int[64]){0})); rot = "Editar atalhos"; val = ed; }
+    else if (op[i] == CC_OP_ESTAT) { rot = "Estatísticas"; val = ""; }
+    else { rot = central_catalogo(item[i])->curto; val = ajustes_rapido_valor(op[i]); }
+    lr = txt_linha(TXT_G21B, rot, 0, 0, 0, 255);
+    lv = val && val[0] ? txt_linha(TXT_G22M, val, 0, 0, 0, 255) : (TxtLinha){ 0 };
+    wCheio = 22.0f + 30.0f + 12.0f + (float)lr.w + (lv.w ? 10.0f + (float)lv.w : 0.0f) + 28.0f;
+    ws[i] = d + (wCheio - d) * animFoco[i];
+    if (i == foco) fx = total + ws[i] * 0.5f;
+    total += ws[i] + (i < n ? gap : 0.0f);
+  }
+  // Mais atalhos que a largura: o andar rola para manter o foco a vista.
+  if (total > w) rol = anim_clamp(fx - w * 0.5f, 0.0f, total - w);
+  rolC1 = ajustes_animacoes_reduzidas() ? rol : anim_mola(rolC1, rol, quadroDt, 12.0f);
+  // A fileira das cores (↑ na cor) toma o lugar do "Tocando agora".
+  if (escolhendoCor) {
+    int nc = ajustes_rapido_cor_n(), atual = ajustes_rapido_cor_atual();
+    float cd = 44.0f, cx = x;
+    for (i = 0; i < nc; i++) {
+      float cr, cg, cb, tinta = ajustes_rapido_cor(i, &cr, &cg, &cb);
+      GfxRect r = { cx, yRow - 20.0f - cd, cd, cd };
+      gfx_cor(r, 0.5f, cr, cg, cb, a);
+      if (i == atual) gfx_icone((GfxRect){ r.x + 11.0f, r.y + 11.0f, 22.0f, 22.0f }, "aj_check", tinta, tinta, tinta, a);
+      if (i == focoCor) gfx_anel_fora(r, 0.5f, 3.0f, 3.0f, 0.95f, 0.94f, 0.92f, a);
+      cx += cd + 12.0f;
+    }
+    { TxtLinha l = txt_linha(TXT_CAPTION2, ajustes_rapido_cor_nome(focoCor), 243, 242, 239, 220);
+      txt_desenhar_alpha(l, cx + 8.0f, yRow - 20.0f - cd * 0.5f - (float)l.h * 0.5f, a); }
+  } else c1Tocando(x, yToc, w, a);
+  gfx_recorte(x - 30.0f, yRow - 40.0f, w + 60.0f, d + 80.0f);
+  xx = x - rolC1;
+  for (i = 0; i <= n; i++) {
+    const char *ic, *rot, *val;
+    char ed[24];
+    float f = animFoco[i], cyB = yRow + d * 0.5f;
+    int tinta = (int)(242.0f + (plrui_tinta() - 242.0f) * f), lig = -1;
+    float k = (float)tinta / 255.0f;
+    GfxRect r = { xx, yRow, ws[i], d };
+    if (i == n) { snprintf(ed, sizeof ed, "%d / %d", n - temEstat(), ofertas((int[64]){0}));
+                  ic = "aj_sliders-horizontal"; rot = "Editar atalhos"; val = ed; }
+    else if (op[i] == CC_OP_ESTAT) { ic = "aj_gauge"; rot = "Estatísticas"; val = ""; }
+    else { const CentralItem *c = central_catalogo(item[i]);
+           ic = c->icone; rot = c->curto; val = ajustes_rapido_valor(op[i]); lig = ajustes_rapido_ligado(op[i]); }
+    if (f > 0.02f) plrui_pilula_foco(r, a * f);
+    if (f < 0.98f) plrui_disco_osd(r, a * (1.0f - f));
+    gfx_icone((GfxRect){ r.x + (d - 30.0f) * 0.5f + (22.0f - (d - 30.0f) * 0.5f) * f, cyB - 15.0f, 30.0f, 30.0f },
+              ic, k, k, k, a * 0.96f);
+    // Ligado: o ponto no acento no canto do disco (no foco, a pilula ja diz).
+    if (lig == 1 && f < 0.98f) {
+      float ar, ag, ab;
+      ajustes_acento(&ar, &ag, &ab);
+      gfx_cor((GfxRect){ r.x + d - 17.0f, r.y + 7.0f, 10.0f, 10.0f }, 0.5f, ar, ag, ab, a * (1.0f - f));
+    }
+    if (i < n && op[i] == AJ_RAPIDO_COR && f < 0.98f) {   // a cor de agora, no mesmo canto
+      float cr, cg, cb;
+      ajustes_acento_marca(&cr, &cg, &cb);
+      gfx_cor((GfxRect){ r.x + d - 17.0f, r.y + 7.0f, 10.0f, 10.0f }, 0.5f, cr, cg, cb, a * (1.0f - f));
+    }
+    if (f > 0.05f) {
+      TxtLinha l = txt_linha(TXT_G21B, rot, tinta, tinta, tinta, 255);
+      float tx = r.x + 22.0f + 30.0f + 12.0f;
+      gfx_recorte_empilhar();
+      gfx_recorte_cruzar(r.x, r.y, r.w, r.h);
+      txt_desenhar_alpha(l, tx, cyB - (float)l.h * 0.5f, a * f);
+      if (val && val[0]) {
+        TxtLinha v = txt_linha(TXT_G22M, val, tinta, tinta, tinta, 255);
+        txt_desenhar_alpha(v, tx + (float)l.w + 10.0f, cyB - (float)v.h * 0.5f, 0.62f * a * f);
+      }
+      gfx_recorte_desempilhar();
+    }
+    if (aberta && a > 0.5f && ponteiro_ativo()) ponteiro_alvo(r.x, r.y, r.w, r.h, ptFoco, ptOk, i, 0);
+    xx += ws[i] + gap;
+  }
+  gfx_sem_recorte();
+}

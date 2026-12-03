@@ -28,6 +28,15 @@ void central_evento(const SDL_Event *e);
 void central_atualizar(float dt, Uint32 agora);
 // Com o player aberto: o pedido a plrilha, logo antes de plrilha_desenhar.
 void central_desenhar(Uint32 agora);
+// CENTRAL C1 NO PLAYER (World 03/12, Grupo 3 · 1, aprovada 03/12 10:39):
+// "andar sobre os botoes". Com a Central aberta no player o OSD fica em pe e
+// sobe 150 px (`central_c1_k`, 0..1 ja com a curva), e os atalhos entram
+// como um andar de discos no lugar da fileira de botoes, com o foco na pilula
+// do player (que desliza de disco em disco), o ponto no acento no que esta
+// ligado e "Tocando agora" no lugar da meta. O player desenha o andar no
+// proprio OSD (central_c1_desenhar), na geometria SEM o deslocamento.
+float central_c1_k(void);
+void  central_c1_desenhar(float x, float yRow, float yToc, float w, float d, float a);
 
 // A TECLA (main.c). `ehCh` = este evento e o CH+ cru (antes do remapeamento
 // para Salvos). Devolve 1 quando o evento foi engolido: o toque curto volta

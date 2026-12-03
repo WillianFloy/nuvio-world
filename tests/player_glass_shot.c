@@ -14,6 +14,7 @@
 #include "catalogo.h"
 #include "nvtmp.h"
 #include "player.h"
+#include "central.h"
 #include "idioma.h"
 #include "pausao.h"
 #include "ajustes.h"
@@ -94,6 +95,7 @@ static void quadros(int n) {
     relogio += 16;
     SDL_PumpEvents(); txt_novo_quadro(); tex_novo_quadro(); tex_bombear(8);
     player_atualizar(1.f / 60, relogio);
+    central_atualizar(1.f / 60, relogio);
     episodios_atualizar(1.f / 60);
     stream_folha_atualizar(1.f / 60, relogio); faixas_atualizar(1.f / 60, relogio);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo); glViewport(0, 0, LW, LH);
@@ -390,6 +392,21 @@ int main(int argc, char **argv) {
   }
   // O OSD sobre video 2.39:1 de verdade (#fpsplayer, S90D): furo alfa 0 com as
   // faixas pretas em cima e embaixo, como o .tpk desenha.
+  // World 03/12 (C1): a Central no player, o andar sobre os botoes.
+  if (quer(argc, argv, "c1")) {
+    SDL_Event k;
+    abrir(&filme); simular(3840, 1606, "", 1, 1);
+    quadros(10);
+    player_shot_estado(relogio, 4360.0f, 9420.0f, 1, 0, 0, 0);
+    quadros(30);
+    central_abrir();
+    quadros(12); salvar("c1-abrindo");
+    quadros(40); salvar("c1-aberta");
+    memset(&k, 0, sizeof k); k.type = SDL_KEYDOWN; k.key.keysym.sym = SDLK_RIGHT;
+    central_evento(&k); central_evento(&k); quadros(4); salvar("c1-deslizando");
+    quadros(40); salvar("c1-foco");
+    central_fechar(); quadros(40); salvar("c1-fechou");
+  }
   if (quer(argc, argv, "osd-furo")) {
     VideoSimulacao v;
     memset(&v, 0, sizeof v);
