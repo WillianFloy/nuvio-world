@@ -19,6 +19,7 @@
 #include "horafmt.h"
 #include "app_id.h"
 #include "atualizacao.h"
+#include "cartcentral.h"
 #include "ilha.h"
 #include "dados.h"
 #include "rede.h"
@@ -1236,8 +1237,17 @@ void atualizacao_atualizar(float dt, Uint32 agora) {
       ilha_atividade_ex(fraseDaEtapa(etapa),
                         pct < 0.0f && etapa == 0 ? -1.0f : pctDaEtapa(etapa, pct) / 100.0f, "aj_download");
     }
-    if (!aberto && estAnt == AT_INSTALANDO && est == AT_PRONTO)
-      ilha_avisar("atualizacao", ILHA_OK, NULL, i18n("Atualizado. Feche e abra o app para usar."), 7000u, 0);
+    // World 03/12 (Grupo 5 · 5): a atualizacao instalada e um evento do app
+    // inteiro, entao fala pelo cartao central — ✓ e a frase; ele fecha
+    // sozinho. Fica 6 s (e nao os 1,6 s do sucesso comum) porque a frase pede
+    // uma acao: fechar e abrir o app.
+    if (!aberto && estAnt == AT_INSTALANDO && est == AT_PRONTO) {
+      CartCentral c;
+      memset(&c, 0, sizeof c);
+      c.icone = "aj_download"; c.titulo = i18n("Atualizado. Feche e abra o app para usar.");
+      cartcentral_abrir(&c);
+      cartcentral_estado(CC_OK, NULL, NULL, 0, 6000u);
+    }
     estAnt = est; }
   // A CONSULTA PEDIDA NOS AJUSTES fala pela ilha: a atividade enquanto o
   // GitHub nao responde e, no fim, "Em dia" (ou o neutro sem resposta). Com

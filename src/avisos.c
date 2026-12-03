@@ -37,6 +37,7 @@
 #include "ponteiro.h"
 #include "rolagemtoque.h"
 #include "telefonecartao.h"
+#include "cartcentral.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -884,15 +885,69 @@ void avisos_iniciar(void) {
     } }
 }
 
+// O CARTAO CENTRAL do crash (World 03/12, Grupo 5 · 5; cartcentral.h): a
+// pergunta, o "Enviando…" com o fio, o ✓ que fecha sozinho e, no erro, a
+// causa real do envio (os mesmos textos do painel do registro) e "Tentar de
+// novo / Fechar". `cartao` continua sendo "o crash esta na frente".
+static void cartaoFechar(void);
+static void enviarAgora(void);
+static int crashCentral, crashCentralVisto;
+static void crashCentralAcao(int i, void *u) {
+  (void)u;
+  if (i == 0 || i == CC_TENTAR) { enviarAgora(); crashCentralVisto = -1; }
+  else if (i == 1) cartcentral_estado(CC_OK, NULL, NULL, 0, 1u);   // "Agora não": fecha ja, sem aviso
+  else if (i == CC_FECHOU) { crashCentral = 0; if (cartao) cartaoFechar(); }
+}
+static void crashCentralAbrir(void) {
+  CartCentral c;
+  char txt[300];
+  snprintf(txt, sizeof txt, i18n("Em %s o Nuvio parou sem avisar. O registro daquela sessão (os últimos 200 KB do log, sem senhas nem chaves) ajuda a achar a causa. Quer enviar?"), crashQuando);
+  memset(&c, 0, sizeof c);
+  c.icone = "fluxo"; c.titulo = i18n("O app fechou sozinho"); c.texto = txt;
+  c.nBotoes = 2; c.botao[0] = i18n("Enviar registro"); c.botao[1] = i18n("Agora não");
+  c.acao = crashCentralAcao;
+  cartcentral_abrir(&c);
+  crashCentral = 1; crashCentralVisto = -1;
+}
+// O estado do envio vira o estado do cartao (chamado a cada quadro).
+static void crashCentralSeguir(void) {
+  int est = envioEstado, mot = envMotivo;
+  if (!crashCentral || !cartcentral_aberto() || est == crashCentralVisto) return;
+  crashCentralVisto = est;
+  if (est == 1) cartcentral_estado(CC_ENVIANDO, NULL, NULL, 0, 0);
+  else if (est == 2) cartcentral_estado(CC_OK, i18n("Registro enviado. Obrigado."), "", 0, 0);
+  else if (est == 3) {
+    const char *t, *x;
+    int tentar = mot != AVISOS_ENVIO_OFFLINE && mot != AVISOS_ENVIO_INDISPONIVEL && mot != AVISOS_ENVIO_CONTA;
+    switch (mot) {
+      case AVISOS_ENVIO_OFFLINE: t = "A TV está sem conexão";
+        x = "Nenhum dos últimos endereços respondeu. O registro fica guardado e sai assim que a rede voltar."; break;
+      case AVISOS_ENVIO_PRAZO: t = "O servidor de registros demorou demais";
+        x = "Passaram 30 s sem resposta. A rede da TV funciona; o servidor estava lento. Tente de novo daqui a pouco."; break;
+      case AVISOS_ENVIO_CONEXAO: t = "A conexão caiu no meio do envio";
+        x = "O registro continua aqui. Tente de novo; se repetir, confira a rede da TV."; break;
+      case AVISOS_ENVIO_CONTA: t = "Entre na sua conta para enviar";
+        x = "O servidor de registros só aceita envio de quem entrou com a conta Nuvio ou o Trakt."; break;
+      case AVISOS_ENVIO_INDISPONIVEL: t = "Esta versão não tem servidor de registros";
+        x = "O registro só pode ser lido nesta tela (botão vermelho ou Ajustes › Sobre e ajuda › Ver o registro na tela)."; break;
+      default: t = "O servidor de registros não aceitou agora";
+        x = "O problema é do lado de lá, não da sua TV. O registro continua aqui; tente de novo daqui a pouco."; break;
+    }
+    cartcentral_estado(CC_ERRO, i18n(t), i18n(x), tentar, 0);
+  }
+}
+
 void avisos_mostrar_se_houver(void) {
   if (!cartaoPendente || cartao || aberto) return;
   cartaoPendente = 0;
   cartao = 1; cartaoFoco = 0;
 #ifdef NV_TOUCH_UI
   crashPhoneReiniciar();
+  if (telefoneui_ativo()) return;
 #endif
+  crashCentralAbrir();
 }
-int avisos_cartao_aberto(void) { return cartao; }
+int avisos_cartao_aberto(void) { return cartao || cartcentral_aberto(); }
 
 static void cartaoFechar(void) {
   cartao = 0;
@@ -916,6 +971,7 @@ static void enviarAgora(void) {
 
 static int cartaoEvento(const SDL_Event *e) {
   SDL_Keycode k = e->key.keysym.sym;
+  if (crashCentral) return cartcentral_evento(e) || e->type == SDL_KEYDOWN || e->type == SDL_KEYUP;
   int sc = e->key.keysym.scancode;
   if (e->type != SDL_KEYDOWN) return 1;
   if (e->key.repeat) return 1;
@@ -994,6 +1050,7 @@ static void cartaoDesenhar(void) {
   float ar, ag, ab, bx;
   int alvos = cartao && a > 0.99f;
   char txt[300];
+  if (crashCentral || cartcentral_aberto()) return;   // World: cartcentral, desenhado no fim de avisos_desenhar
   if (cartao) ponteiro_camada();
   if (a < 0.01f) return;
 #ifdef NV_TOUCH_UI
@@ -1112,6 +1169,7 @@ void avisos_atualizar(float dt, Uint32 agora) {
   static Uint32 ultColheita;
   entrada = anim_mola(entrada, aberto ? 1.0f : 0.0f, dt, NV_MOLA_TELA);
   cartaoA = anim_mola(cartaoA, cartao ? 1.0f : 0.0f, dt, NV_MOLA_TELA);
+  crashCentralSeguir();
   if (agora - ultColheita > 2000) { ultColheita = agora; colherLocais(); }
 #ifdef NV_LEVE
   canalProximo = agora + AV_CANAL_INTERVALO_MS;   // build de diagnostico: sem canal
@@ -1208,6 +1266,7 @@ int avisos_evento(const SDL_Event *e) {
   SDL_Keycode k;
   int sc;
   if (cartao) return cartaoEvento(e);
+  if (cartcentral_aberto() && cartcentral_evento(e)) return 1;
   if (e->type == SDL_KEYUP && aberto && okDesde) {
     k = e->key.keysym.sym;
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE)
@@ -1797,7 +1856,7 @@ static void avisos_desenharCorpo_(Uint32 agora) {
   // A CENTRAL ABERTA E UMA CAMADA (app.c nao chama camada para ela): o que
   // esta atras nao recebe o ponteiro, nem durante a entrada.
   if (aberto) ponteiro_camada();
-  if (a < 0.01f) { cartaoDesenhar(); return; }
+  if (a < 0.01f) { cartaoDesenhar(); cartcentral_desenhar(agora); return; }
   dx = (1.0f - a) * 80.0f;
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, 0, 0, 0, 0.45f * a);
   // O painel continua com luz ambiente suave; os cartoes e controles adotam
@@ -1835,6 +1894,7 @@ static void avisos_desenharCorpo_(Uint32 agora) {
                                  140, 144, 154, 255, AVP_W - 2 * AVP_MARG);
     txt_desenhar_alpha(t, AVP_X + dx + AVP_MARG, NV_TELA_H - 62.0f, a * 0.85f); }
   cartaoDesenhar();
+  cartcentral_desenhar(agora);
 }
 
 // --- envio manual (Ajustes) ---------------------------------------------------

@@ -67,6 +67,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "cartcentral.h"
 
 #ifndef NV_VERSAO
 #define NV_VERSAO "dev"
@@ -2066,6 +2067,42 @@ static int botaoVisivel(int b) {
   }
 }
 
+// O ENVIO DO RELATORIO NO CARTAO CENTRAL (World 03/12, Grupo 5 · 5): o
+// reenvio abre o cartao em "Enviando…"; o fim de qualquer envio (o do teste
+// ou o reenvio) vira ✓ ou a falha com "Tentar de novo / Fechar", no mesmo
+// cartao. O relatorio ja foi gravado nesta TV antes do envio (montarRelatorio).
+static int ccDiag;            // 1 = o cartao aberto e deste envio
+static int ccDiagAnt = -1;    // 0 nada/enviando, 1 enviado, 2 falhou (-1 = ainda nao lido)
+static void reenviarRelatorio(void) {
+  atomic_store(&d.enviando, 1);
+  d.fioEnvio = SDL_CreateThread(envioWorker, "nuvio-diag-envio", NULL);
+  if (!d.fioEnvio) atomic_store(&d.enviando, 0);
+}
+static void ccDiagAcao(int i, void *u) {
+  (void)u;
+  if (i == CC_TENTAR) { reenviarRelatorio(); cartcentral_estado(CC_ENVIANDO, i18n("Relatório do diagnóstico"), "", 0, 0); ccDiagAnt = 0; }
+  else if (i == CC_FECHOU) ccDiag = 0;
+}
+static void ccDiagAbrir(void) {
+  CartCentral c;
+  memset(&c, 0, sizeof c);
+  c.icone = "aj_file-text"; c.titulo = i18n("Relatório do diagnóstico"); c.acao = ccDiagAcao;
+  cartcentral_abrir(&c);
+  ccDiag = 1;
+}
+static void ccDiagSeguir(void) {
+  int k = atomic_load(&d.enviando) ? 0 : d.enviado ? 1 : d.envioFalhou ? 2 : 0;
+  if (ccDiagAnt < 0) { ccDiagAnt = k; return; }   // o estado que ja estava (checkpoint) nao abre cartao
+  if (atomic_load(&d.enviando)) { ccDiagAnt = 0; return; }
+  if (k == ccDiagAnt) return;
+  ccDiagAnt = k;
+  if (k == 0) return;
+  if (!ccDiag || !cartcentral_aberto()) ccDiagAbrir();
+  if (k == 1) cartcentral_estado(CC_OK, i18n("Relatório enviado ao suporte"), "", 0, 0);
+  else cartcentral_estado(CC_ERRO, i18n("O relatório não foi enviado"),
+                          i18n("Ele ficou guardado nesta TV. Tente de novo daqui a pouco."), 1, 0);
+}
+
 static int botoesVisiveis(int *lista) {
   int b, n = 0;
   for (b = 0; b < B_N; b++) if (botaoVisivel(b)) lista[n++] = b;
@@ -2078,9 +2115,12 @@ static void acionarBotao(int b) {
     case B_RESTAURAR: restaurarManual(); break;
     case B_SUGESTAO: aplicarSugestao(); break;
     case B_REENVIAR:
-      atomic_store(&d.enviando, 1);
-      d.fioEnvio = SDL_CreateThread(envioWorker, "nuvio-diag-envio", NULL);
-      if (!d.fioEnvio) atomic_store(&d.enviando, 0);
+      reenviarRelatorio();
+      if (atomic_load(&d.enviando)) {
+        ccDiagAbrir();
+        cartcentral_estado(CC_ENVIANDO, NULL, "", 0, 0);
+        ccDiagAnt = 0;
+      }
       break;
     case B_VELOCIDADE: iniciarVazao(); break;
     case B_OBJETIVO: atomic_store(&d.estado, 0); focoLinha = 0; break;
@@ -2162,6 +2202,7 @@ void diagnostico_evento(const SDL_Event *e) {
 void diagnostico_atualizar(float dt, Uint32 agora) {
   (void)agora;
   juntarFios(0);
+  ccDiagSeguir();
   if (vz.fio && atomic_load(&vz.estado) != 1) concluirVazao();
   if (d.passe) {
     int ms = (int)(dt * 1000.0f + 0.5f);
