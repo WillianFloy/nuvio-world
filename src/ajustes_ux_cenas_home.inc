@@ -306,6 +306,18 @@ static void ajcHRelogio(int op) {
   ajcTexto("30", 30, 1, 480, 56, 0.2f + 0.8f * k);
   ajcChaveCanto(k);
 }
+// Relogio em repouso (World 03/12): S1 Capsula contra S2 Hora livre, o atual em foco.
+static void ajcHRelogioRepouso(int op) {
+  int livre = valor[op] == 1, i;
+  for (i = 0; i < 2; i++) {
+    float x = 40 + i * 300;
+    ajcHLado(i, livre, x, 100, 260, 120, 24);
+    if (!i) ajc_ret(x + 62, 134, 136, 56, 14, 0.086f, 0.086f, 0.102f, 1);
+    ajcTexto("20:30", 34, 1, x + 82, 146, 1);
+  }
+  ajcHSeta(320, 160);
+  ajc_icone("aj_clock", 320, 272, 40, 0.5f);
+}
 // Formato do relogio: 24 h contra 12 h, o atual em foco.
 static void ajcHRelogio12(int op) {
   int on = valor[op] == 1, i;
@@ -858,6 +870,7 @@ static int ajcNovaHome(int sec, int op) {
     case AJ_MIC_BUSCA: ajcHMicBusca(op); return 1;
     case AJ_RELOGIO: ajcHRelogio(op); return 1;
     case AJ_RELOGIO_12H: ajcHRelogio12(op); return 1;
+    case AJ_RELOGIO_REPOUSO: ajcHRelogioRepouso(op); return 1;
     case AJ_FIL_ORDEM: ajcHOrdem(); return 1;
     case AJ_FIL_LIMITE: ajcHLimite(); return 1;
     case AJ_ITENS_FILEIRA: ajcHItens(); return 1;

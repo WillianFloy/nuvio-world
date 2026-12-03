@@ -34,6 +34,7 @@
 #include "idiomacod.h"
 #define NV_ESCALA_TELA   // o arquivo inteiro mede pela tela virtual (escala.h)
 #include "escala.h"
+#include "v7.h"
 #include "telefoneui.h"
 #include "rolagemtoque.h"
 #include <math.h>
@@ -789,14 +790,44 @@ static void atualizarHora(void) {
 
 #define PAD_E   22.0f
 #define PAD_D   22.0f   // A27: island pad 22/22
-#define ICONE   28.0f
-#define VAO     12.0f
+#define ICONE   32.0f   // World 03/12: o icone mora num quadrado de 32 (raio 9, sf3)
+#define VAO     14.0f
 #define TECLA   38.0f
 #define ROSTO   36.0f
 #define MINI_W  30.0f
 #define MINI_H  44.0f
 #define DUO_SOBRE 8.0f          // a capa entra 8 px por cima do rosto
 #define PONTO_VIVO 10.0f
+// O QUADRADO DO ICONE (World 03/12, Grupo 3): 32 px, raio 9, no tom sf3; o
+// icone de 18 px no centro. A cor vai SO no icone: neutro na informacao,
+// verde no concluido, vermelho no erro, acento no resto que pede olhar.
+static void slotIcone(float x, float yc, const char *ic, float cr, float cg, float cb, float a) {
+  float s3[3];
+  v7_sup(V7_SF3, &s3[0], &s3[1], &s3[2]);
+  gfx_cor((GfxRect){ x, yc - ICONE * 0.5f, ICONE, ICONE }, 9.0f / ICONE, s3[0], s3[1], s3[2], a);
+  if (ic && ic[0]) gfx_icone((GfxRect){ x + 7.0f, yc - 9.0f, 18.0f, 18.0f }, ic, cr, cg, cb, a);
+}
+// O FIO DE PROGRESSO na base da linha: 3 px, 22 de margem, trilho sf3, enche
+// no acento; sem progresso (p < 0) um trecho de 30 % corre.
+static void fioProgresso(GfxRect r, float p, Uint32 agora, float a) {
+  float s3[3], cr, cg, cb;
+  GfxRect t = { r.x + 22.0f, r.y + r.h - 10.0f, r.w - 44.0f, 3.0f };
+  if (t.w < 8.0f || a < 0.01f) return;
+  v7_sup(V7_SF3, &s3[0], &s3[1], &s3[2]);
+  ajustes_acento(&cr, &cg, &cb);
+  gfx_cor(t, 0.5f, s3[0], s3[1], s3[2], a);
+  if (p >= 0.0f) {
+    if (p > 1.0f) p = 1.0f;
+    if (t.w * p > 3.0f) gfx_cor((GfxRect){ t.x, t.y, t.w * p, 3.0f }, 0.5f, cr, cg, cb, a);
+  } else {
+    float f = ajustes_animacoes_reduzidas() ? 0.35f : (float)(agora % 1400u) / 1400.0f;
+    float x0 = t.x + (f * 1.3f - 0.3f) * t.w, x1 = x0 + 0.3f * t.w;
+    if (x0 < t.x) x0 = t.x;
+    if (x1 > t.x + t.w) x1 = t.x + t.w;
+    if (x1 - x0 > 3.0f) gfx_cor((GfxRect){ x0, t.y, x1 - x0, 3.0f }, 0.5f, cr, cg, cb, a);
+  }
+}
+
 
 // Largura da pilula em repouso, para o menu do topo reservar (TOPO_RELOGIO):
 // a hora + o ponto de enquete + o MEDIDOR DE DESEMPENHO quando ligado — sem
@@ -918,8 +949,7 @@ static void desenharLead(const Aviso *v, float x, float yc, float a) {
   corDoTipo(v->tipo, &cr, &cg, &cb);
   // A capa que voa (ilha_salvar) pousa AQUI: o icone nasce por baixo dela.
   if (!strcmp(v->chave, SALVAR_CHAVE)) a *= svooIconeA;
-  gfx_icone((GfxRect){ x, yc - ICONE * 0.5f, ICONE, ICONE }, iconeDo(v), cr, cg, cb,
-            v->tipo == ILHA_INFO ? a * 0.86f : a);
+  slotIcone(x, yc, iconeDo(v), cr, cg, cb, a);
 }
 
 // --- o aviso v2 (duas linhas / com marca) e a atividade v2 ------------------------
@@ -1084,12 +1114,14 @@ static float larguraConteudo(int m, TxtLinha *t1, TxtLinha *t2) {
     return w + extra;
   }
   *t1 = txt_linha_corta(TXT_BODY, atvTexto, 236, 238, 244, 255, NV_ILHA_TEXTO_MAX);
-  w = 12.0f + VAO + (float)t1->w;
+  w = ICONE + VAO + (float)t1->w;
   if (atvProg >= 0.0f) {
     char n[8];
     snprintf(n, sizeof n, "%d%%", (int)(atvProg * 100.0f + 0.5f));
     *t2 = txt_linha(TXT_CAPTION2, n, 176, 180, 190, 255);
-    w += 14.0f + (float)t2->w;
+    // A porcentagem tem largura FIXA (a de "100%"): a ilha nao respira enquanto enche.
+    { TxtLinha cem = txt_linha(TXT_CAPTION2, "100%", 176, 180, 190, 255);
+      w += 14.0f + (float)(cem.w > t2->w ? cem.w : t2->w); }
   }
   return w;
 }
@@ -1140,25 +1172,14 @@ static void desenharConteudo(int m, GfxRect r, float a, Uint32 agora) {
     }
     return;
   }
-  { float cr, cg, cb, p;
-    ajustes_acento(&cr, &cg, &cb);
-    // Ponto que respira: "esta acontecendo", sem girar nada. O halo fraco em
-    // volta e o do mockup (o mesmo acento a 22%), num disco so.
-    p = ajustes_animacoes_reduzidas() ? 1.0f
-        : 0.55f + 0.45f * sinf((float)agora * (2.0f * 3.14159265f / 1200.0f));
-    gfx_rect((GfxRect){ x - 5.0f, yc - 11.0f, 22.0f, 22.0f }, 0, GFX_DISCO, 0, 0, 0, 0, cr, cg, cb, 0.22f * a * p);
-    gfx_cor((GfxRect){ x, yc - 6.0f, 12.0f, 12.0f }, 0.5f, cr, cg, cb, a * p);
-    x += 12.0f + VAO;
+  // World 03/12: o quadro do icone (baixando, ou o anel girando quando nao ha
+  // numero) e o fio na base, que enche ou corre.
+  { const char *ic = atvIcone[0] ? atvIcone : atvProg >= 0.0f ? "aj_download" : "aj_loader";
+    slotIcone(x, yc, ic, 0.95f, 0.95f, 0.94f, a);
+    x += ICONE + VAO;
     txt_desenhar_alpha(t1, x, yc - (float)t1.h * 0.5f, a);
-    if (atvProg >= 0.0f) {
-      float pr = atvProg > 1.0f ? 1.0f : atvProg;
-      GfxRect trilho = { r.x + PAD_E, r.y + r.h - 11.0f, r.w - PAD_E - PAD_D, 3.0f };
-      txt_desenhar_alpha(t2, x + (float)t1.w + 14.0f, yc - (float)t2.h * 0.5f, a);
-      if (ajustes_vidro()) gfx_vidro_chip(trilho, 0.5f, 0.55f, a);
-      else gfx_cor(trilho, 0.5f, 1.0f, 1.0f, 1.0f, 0.12f * a);
-      if (trilho.w * pr > 3.0f)
-        gfx_cor((GfxRect){ trilho.x, trilho.y, trilho.w * pr, 3.0f }, 0.5f, cr, cg, cb, a);
-    } }
+    if (atvProg >= 0.0f) txt_desenhar_alpha(t2, x + (float)t1.w + 14.0f, yc - (float)t2.h * 0.5f, a);
+    fioProgresso(r, atvProg, agora, a); }
 }
 
 // --- o cartao na pilula --------------------------------------------------------
@@ -1286,7 +1307,7 @@ static void desenharCartao(const IlhaCartao *c, int qual, GfxRect r, float a) {
 #define MC_W       880.0f   // modal com cabecalho (layoutModalCabecalho)
 #define MD_ARTE_W  480.0f
 #define MD_ARTE_H  270.0f
-#define MD_RAIO     30.0f
+#define MD_RAIO     20.0f   // World 03/12 (Grupo 3): raio 14 na linha, 20 nos cartoes e no modal
 #define MD_LOGO_W  380.0f
 #define MD_LOGO_H   80.0f
 #define AT_W       640.0f   // painel da atividade (Home loading)
@@ -2124,7 +2145,13 @@ void ilha_desenhar(Uint32 agora) {
   ilha_desenharCorpo_(agora);
   ESCALA_FIM();
 }
+// A forma (W, H) na curva de 420 ms; a entrada e a saida pela direita sem
+// relogio (slDx: fracao da largura + margem + 40 px); o fundo da S2.
+static float twW0, twH0, twW1 = -1.0f, twH1 = -1.0f, slDx, livreA;
+static Uint32 twT, slT;
+static int slVis;
 static void ilha_desenharCorpo_(Uint32 agora) {
+  int semRel = !ajustes_relogio_ligado(), semRelSai;
   float dt = ultQuadro ? (float)(agora - ultQuadro) / 1000.0f : 1.0f / 60.0f;
   int alvo, vis, dir, trocando = 0;
   float alvoW, alvoH, x, y;
@@ -2185,6 +2212,8 @@ static void ilha_desenharCorpo_(Uint32 agora) {
   // barra do topo ou a capsula da Central (central_k.inc) fazem esse papel.
   vis = alvo != M_RELOGIO || relogioQuer || (central_segurar_progresso(agora) > 0.0f && ajustes_relogio_ligado()) ||
         (modalAviso && (modalAberto || modalT > 0.01f)) || corpoT > 0.0f;
+  // Sem relogio, saindo pela direita: leva o conteudo que tinha (nao vira hora).
+  semRelSai = semRel && !vis && mostra >= 0 && W > 0.0f;
   // O MEDIDOR so ocupa a ilha LIVRE: com aviso, atividade, modal, voo ou o
   // TRAILER tocando (destaque da home, pagina do titulo — dono no S18, 2.0.6)
   // ele sai (o pouso e os avisos nunca esperam por ele) e volta depois.
@@ -2195,7 +2224,7 @@ static void ilha_desenharCorpo_(Uint32 agora) {
   // muda de forma com o texto antigo saindo, e o novo entra com ela perto do
   // tamanho final — a troca nunca acontece com o texto cheio na tela.
   if (mostra < 0) { mostra = alvo; conteudoA = 0.0f; dsMostra = dsVez; }
-  { static const char *const CH_DS[4] = { "", "ds1", "ds2", "ds3" };
+  if (!semRelSai) { static const char *const CH_DS[4] = { "", "ds1", "ds2", "ds3" };
     const char *ch = alvo == M_AVISO ? cur.chave : alvo == M_CARTAO ? cartoes[cartaoVez].chave : CH_DS[dsVez & 3];
     trocando = mostra != alvo || strcmp(mostraChave, ch);
     // EM VOO a pilula ja esta aberta com o cartao esperando o quadro (mockup
@@ -2231,12 +2260,36 @@ static void ilha_desenharCorpo_(Uint32 agora) {
     if (bw > alvoW) alvoW = bw;
     if (bh > 0.0f) alvoH = NV_ILHA_H + bh;
   }
-  // Sumindo, ela encolhe para uma gota antes de apagar (e nasce dela).
-  if (!vis) alvoW = alvoH = NV_ILHA_H * 0.6f;
-  if (W <= 0.0f) { W = NV_ILHA_H * 0.6f; H = W; }
-  W = molaIlha(&vW, W, alvoW, dt);
-  H = molaIlha(&vH, H, alvoH, dt);
-  A = anim_mola(A, vis ? 1.0f : 0.0f, dt, vis ? 9.0f : 12.0f);
+  // WORLD 03/12 (Grupo 3 aprovado): a forma anda numa curva unica de 420 ms,
+  // (.4,0,.2,1), sem repique (acabaram a mola e a gota). Com o relogio, o
+  // aviso cresce da hora e volta para ela; SEM o relogio, a ilha entra
+  // inteira pela direita (420 ms) e sai pela direita (300 ms, (.4,0,1,1)),
+  // levando o conteudo que tinha.
+  if (semRelSai) { alvoW = W; alvoH = H; }
+  if (W <= 0.0f) { W = alvoW; H = alvoH; twW1 = alvoW; twH1 = alvoH; twT = 0; }
+  if (fabsf(alvoW - twW1) > 0.5f || fabsf(alvoH - twH1) > 0.5f) {
+    twW0 = W; twH0 = H; twW1 = alvoW; twH1 = alvoH; twT = agora ? agora : 1u;
+  }
+  { float f = twT ? (float)(Sint32)(agora - twT) / 420.0f : 1.0f, k;
+    if (f > 1.0f || f < 0.0f || gfx_efeitos_minimos() || ajustes_animacoes_reduzidas()) f = 1.0f;
+    k = v7_bezier(0.4f, 0.0f, 0.2f, 1.0f, f);
+    W = twW0 + (twW1 - twW0) * k; H = twH0 + (twH1 - twH0) * k;
+    if (f >= 1.0f) { W = twW1; H = twH1; } }
+  vW = vH = 0.0f;
+  if (semRel) {
+    if (vis && !slVis) { slVis = 1; slT = agora ? agora : 1u; }
+    if (!vis && slVis) { slVis = 0; slT = agora ? agora : 1u; }
+    { int red = ajustes_animacoes_reduzidas() || anim_politica_reduzida;
+      float f = slT ? (float)(Sint32)(agora - slT) / (slVis ? 420.0f : 300.0f) : 1.0f;
+      if (f < 0.0f) f = 0.0f;
+      if (f > 1.0f || red) f = 1.0f;
+      if (red) { A = anim_mola(A, slVis ? 1.0f : 0.0f, dt, 14.0f); slDx = 0.0f; }   // reduzidas: fusao curta
+      else if (slVis) { A = 1.0f; slDx = 1.0f - v7_bezier(0.4f, 0.0f, 0.2f, 1.0f, f); }
+      else { slDx = v7_bezier(0.4f, 0.0f, 1.0f, 1.0f, f); A = f >= 1.0f ? 0.0f : 1.0f; } }
+  } else {
+    slVis = vis; slDx = 0.0f;
+    A = anim_mola(A, vis ? 1.0f : 0.0f, dt, vis ? 9.0f : 12.0f);
+  }
   // TROCANDO DE AVISO PARA AVISO (mesmo modo, outra chave) o texto velho tem
   // de apagar ate o fim antes de o novo entrar. Sem `trocando`, as duas molas
   // puxavam conteudoA para lados opostos assim que a forma chegava perto da
@@ -2246,7 +2299,17 @@ static void ilha_desenharCorpo_(Uint32 agora) {
     float perto = fabsf(W - alvoW) < 0.18f * alvoW ? 1.0f : 0.0f;
     conteudoA = anim_mola(conteudoA, perto, dt, 10.0f);
   }
-  modalT = molaIlhaWZ(&modalV, modalT, modalAberto ? 1.0f : 0.0f, dt, MODAL_MOLA_W, MODAL_MOLA_Z);
+  // World 03/12: o modal desce do cartao e sobe para ele em 360 ms, sem
+  // repique (era a mola subamortecida); reduzidas, fusao direta.
+  { static int mdQuer = -1; static float mdDe; static Uint32 mdT;
+    int quer = modalAberto ? 1 : 0;
+    float f;
+    if (quer != mdQuer) { mdQuer = quer; mdDe = modalT; mdT = agora ? agora : 1u; }
+    f = (float)(Sint32)(agora - mdT) / 360.0f;
+    if (f < 0.0f) f = 0.0f;
+    if (f > 1.0f || ajustes_animacoes_reduzidas() || anim_politica_reduzida || gfx_efeitos_minimos()) f = 1.0f;
+    modalT = mdDe + ((float)quer - mdDe) * v7_bezier(0.4f, 0.0f, 0.2f, 1.0f, f);
+    modalV = 0.0f; }
   if (!modalAberto && modalT < 0.01f) { modalT = 0.0f; modalV = 0.0f; }
   for (int i = 0; i < ILHA_MODAL_BOTOES; i++)
     modalFocoA[i] = anim_mola(modalFocoA[i], modalAberto && i == modalFoco ? 1.0f : 0.0f, dt, NV_MOLA_FOCO);
@@ -2255,6 +2318,8 @@ static void ilha_desenharCorpo_(Uint32 agora) {
   // POSICAO, num ponto so (ilha_ancorar ou o padrao, que e a direita).
   if (ancDef) { x = ancX; y = ancY; dir = ancDir; }
   else { x = NV_TELA_W - NV_ILHA_MARGEM_D / gfx_escala_txt(); y = NV_ILHA_Y / gfx_escala_txt(); dir = 1; }
+  // Sem relogio: entrando ou saindo pela direita.
+  if (slDx > 0.0f && dir) x += slDx * (W + NV_ILHA_MARGEM_D / gfx_escala_txt() + 40.0f);
   // Quem ancora em outro x (testes) desliza em vez de saltar; troca de lado ou
   // ilha apagada assenta seco.
   { static float xSuave; static int xDir = -1;
@@ -2267,7 +2332,7 @@ static void ilha_desenharCorpo_(Uint32 agora) {
     GfxRect pf = { dir ? x - pw : x, y, pw, NV_ILHA_H_ABERTA };
     vooPasso(agora);
     if (A < 0.01f) {
-      if (!vis) { mostra = alvo; dsMostra = dsVez; conteudoA = 0.0f; W = H = NV_ILHA_H * 0.6f; vW = vH = 0.0f; }
+      if (!vis) { mostra = alvo; dsMostra = dsVez; conteudoA = 0.0f; W = H = 0.0f; vW = vH = 0.0f; }
       ancDef = 0; ultRectOk = 0; coberta = 0;
       if (voo) { desenharVoo(pf, 0); desenharVoo(pf, 1); }
       return;
@@ -2277,11 +2342,10 @@ static void ilha_desenharCorpo_(Uint32 agora) {
   ancDef = 0;
   { float w = W < H ? H : W, h = H < 8.0f ? 8.0f : H;
     GfxRect r = { dir ? x - w : x, y, w, h }, R = r;
-    float raio = 0.5f, cr, cg, cb, fundo = 0.80f, solido = 0.86f, aPil = 1.0f, aMod = 0.0f, aHora = 0.0f;
+    float raio, cr, cg, cb, fundo = 0.80f, solido = 0.86f, aPil = 1.0f, aMod = 0.0f, aHora = 0.0f;
+    float rLin = h > 70.0f ? 20.0f : 14.0f;   // World 03/12: 14 na linha, 20 nos cartoes
     int repouso;
-    // Crescida pelo medidor (Menor/Grande), o raio para em 32 px: a pilula
-    // vira um cartao de cantos redondos, nao uma capsula.
-    if (h > NV_ILHA_H_ABERTA) raio = 32.0f / h;
+    raio = rLin / h;
     // O MODAL E A MESMA PILULA CRESCIDA: um retangulo so que vai da forma da
     // pilula ate a do modal na mola subamortecida (o repique e o "pulo" da
     // Dynamic Island), com o raio em pixels indo de meia altura a MD_RAIO. O
@@ -2292,7 +2356,7 @@ static void ilha_desenharCorpo_(Uint32 agora) {
       float t = modalT > 1.06f ? 1.06f : modalT, tr = t > 1.0f ? 1.0f : t, rpx;
       R.x = r.x + (M.x - r.x) * t; R.y = r.y + (M.y - r.y) * t;
       R.w = r.w + (M.w - r.w) * t; R.h = r.h + (M.h - r.h) * t;
-      rpx = r.h * 0.5f + (MD_RAIO - r.h * 0.5f) * tr;
+      rpx = rLin + (MD_RAIO - rLin) * tr;
       // O raio e fracao da ALTURA do retangulo (o SDF de gfx.c mede por ela).
       raio = rpx / (R.h > 1.0f ? R.h : 1.0f);
       fundo = 0.80f + 0.08f * tr;
@@ -2317,7 +2381,7 @@ static void ilha_desenharCorpo_(Uint32 agora) {
         C.h = NV_TELA_H - NV_FOLHA_MARGEM - C.y;
         R.h = r.h + (C.h - r.h) * t;
       }
-      rpx = r.h * 0.5f + (MD_RAIO - r.h * 0.5f) * tr;
+      rpx = rLin + (MD_RAIO - rLin) * tr;
       raio = rpx / (R.h > 1.0f ? R.h : 1.0f);
       fundo = 0.80f + 0.08f * tr;
       solido = 0.86f + 0.08f * tr;
@@ -2353,29 +2417,31 @@ static void ilha_desenharCorpo_(Uint32 agora) {
       if (k > 1.0f) k = 1.0f;
       gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, 0, 0, 0, (ajustes_vidro() ? 0.40f : 0.42f) * k * A);
     }
-    // Sombra caida, curta: separa a pilula de arte clara sem virar halo. No
-    // modal ela cresce junto (e o tamanho dele + folga, nunca a tela).
-    { float k = modalT > corpoT ? modalT : corpoT;
+    // WORLD 03/12 (Grupo 3): o MATERIAL e a superficie do tom (Grafite ou
+    // Preto puro, v7_sup V7_SF), com fio de 1 px e sombra caida -- na linha,
+    // no cartao, no modal e no painel, igual (acabaram o cromado do repouso e
+    // o cinza da pilula). S2 · HORA LIVRE: em repouso so o texto, com sombra;
+    // o fundo aparece quando a linha cresce (aviso, atividade, cartao).
+    { int so = mostra == M_RELOGIO && dsMostra == DS_DESLIGADO && alvo == M_RELOGIO && repouso &&
+               !relogioFocado && central_segurar_progresso(agora) <= 0.0f;
+      float lv = ajustes_relogio_livre() && !semRel && so ? 1.0f : 0.0f;
+      livreA = ajustes_animacoes_reduzidas() ? lv : anim_mola(livreA, lv, dt, 12.0f); }
+    { float k = modalT > corpoT ? modalT : corpoT, sf[3], sl[3], fa = 1.0f - livreA;
       k = k > 1.0f ? 1.0f : k < 0.0f ? 0.0f : k;
-      if (!(corpoSemSombra && corpoT > 0.0f)) gfx_rect((GfxRect){ R.x - 16.0f - 24.0f * k, R.y - 6.0f - 10.0f * k,
-                          R.w + 32.0f + 48.0f * k, R.h + 34.0f + 50.0f * k }, 0, GFX_SOMBRA,
-               1.0f, 0, 0, 0.5f, 0, 0, 0, (0.34f + 0.16f * k) * A); }
-    // At rest (no modal, no body) the island is the A27 top chrome: the same
-    // material and tint as the bar and the avatar chip (gfx_chrome).
-    if (repouso) gfx_chrome(R, raio, A);
-    else {   // World 23/11: sem vidro; aberta (modal, Central, Fontes) e preto puro translucido
-      // MATERIAL SOLIDO: a pilula em repouso tem de LER como pilula em paginas
-      // escuras. Com 0,055 de cinza ela ficava igual ao fundo da pagina (0,051)
-      // e ao escurecido da arte (perfil do amigo, pagina do titulo na TV do
-      // dono: "o relogio nao tem pilula aqui"): fica no cinza dos cartoes
-      // (~0,12) mais um fio claro, e volta ao escuro do modal ao crescer.
-      float mk = modalT > corpoT ? modalT : corpoT;
-      float em = mk > 0.0f ? 1.0f - (mk > 1.0f ? 1.0f : mk) : 1.0f;
-      float c0 = 0.120f * em, c1 = 0.124f * em, c2 = 0.143f * em;   // aberta: 0 = preto puro
-      float opac = 0.90f + (solido + 0.06f - 0.90f) * em;           // aberta 90%: a Home aparece por tras
-      gfx_cor(R, raio, c0, c1, c2, opac * A);
-      gfx_anel(R, raio, 1.5f, 1.0f, 1.0f, 1.0f, (0.085f * em + 0.12f * (1.0f - em)) * A);
-    }
+      v7_sup(V7_SF, &sf[0], &sf[1], &sf[2]);
+      v7_sup(V7_SFL, &sl[0], &sl[1], &sl[2]);
+      if (!(corpoSemSombra && corpoT > 0.0f) && fa > 0.01f)
+        gfx_rect((GfxRect){ R.x - 16.0f - 24.0f * k, R.y + 2.0f - 6.0f * k,
+                            R.w + 32.0f + 48.0f * k, R.h + 30.0f + 50.0f * k }, 0, GFX_SOMBRA,
+                 1.0f, 0, 0, 0.5f, 0, 0, 0, (0.40f + 0.12f * k) * A * fa);
+      if (fa > 0.01f) {
+        gfx_cor(R, raio, sf[0], sf[1], sf[2], (0.96f + 0.04f * k) * A * fa);
+        gfx_anel(R, raio, 1.0f, sl[0], sl[1], sl[2], A * fa);
+      }
+      // Hora livre: a sombra do texto (text-shadow 0 2 10 rgba(0,0,0,.6)).
+      if (livreA > 0.01f)
+        gfx_rect((GfxRect){ R.x + 8.0f, R.y + 10.0f, R.w - 16.0f, R.h - 16.0f }, 0, GFX_SOMBRA,
+                 1.0f, 0, 0, 0.5f, 0, 0, 0, 0.32f * A * livreA); }
     desenharFocoRelogio(R, raio, A);
     // O "vidro": um brilho largo e fraco por cima, branco no relogio e na cor
     // do aviso quando ele abre.
@@ -2394,8 +2460,8 @@ static void ilha_desenharCorpo_(Uint32 agora) {
         luz = ajustes_animacoes_reduzidas() || modalT > 0.3f ? 0.20f
               : 0.14f + 0.10f * (0.5f + 0.5f * sinf((float)agora * (2.0f * 3.14159265f / 1100.0f)));
       // Resting chrome has no white glow; expanded glass has the shared edge light.
-      if (tipoLuz >= 0 || (!repouso && !ajustes_vidro()))
-        gfx_luz_canto(R, raio, R.w * 0.25f, -R.h * 0.9f, R.w * 0.85f, cr, cg, cb, luz * A); }
+      // World 03/12: sem o brilho de canto (a cor vai so no icone do aviso).
+      (void)luz; (void)cr; (void)cg; (void)cb; (void)tipoLuz; }
     central_segurar_desenhar(R, raio, A, agora);
     // ASSINATURA WORLD (20/11): a ilha crescida (modal, Central, Salvos,
     // Spotlight, aviso aberto) ganha a ALCA no acento -- um traco de 4 px no
@@ -2404,10 +2470,8 @@ static void ilha_desenharCorpo_(Uint32 agora) {
     // repouso (so o relogio) nada muda: o relogio continua discreto.
     { float k = modalT > corpoT ? modalT : corpoT;
       k = k > 1.0f ? 1.0f : k < 0.0f ? 0.0f : k;
-      if (k > 0.02f) {
-        // A ALCA SAIU (dono 23/11: o painel tem de parecer o app, sem enfeite solto); fica so o fio.
-        gfx_anel(R, raio, 1.0f, 1.0f, 1.0f, 1.0f, 0.10f * k * A);
-      } }
+      (void)k; }   // o fio de 1 px ja vem com o material (acima)
+    (void)fundo; (void)solido;
     modalSuperficie = R;
     gfx_recorte(R.x + 6.0f, R.y, R.w - 12.0f, R.h);
     if (aPil > 0.0f) {

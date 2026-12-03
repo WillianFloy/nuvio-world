@@ -529,7 +529,8 @@ void v7g_superficie(const V7Gaveta *g, Uint32 t, float X, GfxRect *r, float *rai
   { float e = v7gEq(p), f = v7gEq(v7gFr(p, 0.04f, 1.0f)), a0, a1;
     r->x = v7gLerp(P.x, F.x, e); r->y = v7gLerp(P.y, F.y, e);
     r->w = v7gLerp(P.w, F.w, e); r->h = v7gLerp(P.h, F.h, f);
-    *raio = v7gLerp(P.h * 0.5f, 0.0f, v7gEio(v7gFr(p, 0.35f, 1.0f)));
+    // A linha da ilha tem raio 14 em 60 de altura (World 03/12, Grupo 3).
+    *raio = v7gLerp(P.h * (14.0f / 60.0f), 0.0f, v7gEio(v7gFr(p, 0.35f, 1.0f)));
     a0 = P.w * P.h; a1 = r->w * r->h;
     *cap = 1.0f - v7gFr(a1, a0, a0 * 5.0f); }
 }
@@ -546,10 +547,13 @@ float v7g_conteudo_ini(const V7Gaveta *g, Uint32 t, float X) {
     v7_cor(R, 0.0f, sf[0], sf[1], sf[2], 1.0f);
     return 1.0f;
   }
-  // A: a superficie da gaveta por baixo e a capsula (o material do relogio em
-  // repouso, gfx_chrome) por cima, saindo enquanto a area cresce.
-  v7_cor(R, raio, sf[0], sf[1], sf[2], 1.0f);
-  if (cap > 0.0f) gfx_chrome(R, raio / (R.h > 1.0f ? R.h : 1.0f), cap);
+  // A: a linha da ilha ja e a superficie do tom com o fio (World 03/12), e
+  // cresce nela mesma ate a gaveta; o fio some enquanto a area cresce. Na S2
+  // (hora livre, sem fundo em repouso) o fundo aparece no comeco do caminho.
+  { float fa = ajustes_relogio_livre() ? v7gEo(v7gFr(p, 0.0f, 0.25f)) : 1.0f, sl[3];
+    v7_sup(V7_SFL, &sl[0], &sl[1], &sl[2]);
+    v7_cor(R, raio, sf[0], sf[1], sf[2], fa);
+    if (cap > 0.0f) gfx_anel(R, raio / (R.h > 1.0f ? R.h : 1.0f), 1.0f, sl[0], sl[1], sl[2], cap * fa); }
   o = v7gEo(v7gFr(p, 0.06f, 0.45f));
   if (p >= 1.0f) o = 1.0f;
   { float s = R.w / g->w;

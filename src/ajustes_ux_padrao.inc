@@ -364,3 +364,4 @@
   0, /* World: Collections GIF: Automatic (by RAM), local */
   1, /* World: side rail size: Medium (the usual), local */
   0, /* R8: hold-OK menu: Folha only (Desdobrar retired 27/11), local */
+  0, /* World 03/12: clock at rest: Capsula (S1; Hora livre = 1), local */
