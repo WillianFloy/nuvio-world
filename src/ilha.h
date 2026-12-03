@@ -102,6 +102,12 @@ typedef struct {
   int  resultado;
   int  pct[3];
   int  escolha;
+  // LADRILHOS (World 03/12, Grupo 5 · 4): a decisao entre opcoes. Com
+  // `ladrilhos` = 1 os botoes viram ladrilhos lado a lado (icone em
+  // `botaoIcone`, o nome e, embaixo, `botaoDesc`: o que acontece); o focado
+  // fica branco.
+  int  ladrilhos;
+  char botaoDesc[ILHA_MODAL_BOTOES][96];
 } IlhaModal;
 
 // O aviso completo. `texto` aceita ENFASE: o trecho entre dois ILHA_FORTE sai

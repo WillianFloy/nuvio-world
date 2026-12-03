@@ -117,6 +117,12 @@ int extplayer_tentar(const char *url, const char *titulo, int anime,
     m.nBotoes = 2;
     snprintf(m.botao[0], sizeof m.botao[0], "%s", i18n("Interno"));
     snprintf(m.botao[1], sizeof m.botao[1], "%s", i18n("Externo"));
+    // World 03/12 (Grupo 5 · 4): a decisao em ladrilhos, cada um dizendo o que acontece.
+    m.ladrilhos = 1;
+    snprintf(m.botaoIcone[0], sizeof m.botaoIcone[0], "aj_circle-play");
+    snprintf(m.botaoIcone[1], sizeof m.botaoIcone[1], "aj_tv-minimal-play");
+    snprintf(m.botaoDesc[0], sizeof m.botaoDesc[0], "%s", i18n("Toca no player do Nuvio, com legendas e fontes"));
+    snprintf(m.botaoDesc[1], sizeof m.botaoDesc[1], "%s", i18n("Abre o link no outro player instalado nesta TV"));
     memset(&e, 0, sizeof e);
     e.chave = CHAVE_PERGUNTA; e.tipo = ILHA_ACENTO; e.icone = "aj_circle-play";
     e.texto = i18n("Onde reproduzir?"); e.ms = 60000u; e.modal = &m; e.abrir = 1;

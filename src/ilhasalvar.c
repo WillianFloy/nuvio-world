@@ -129,7 +129,14 @@ int ilhasalvar_perguntar(const CatItem *ci, int entrar) {
     const char *r = opcao[i] == AJ_SALVOS_LOCAL ? (nOpcao > 1 ? i18n("Lista do Nuvio") : i18n("Salvar na Lista do Nuvio"))
                   : opcao[i] == AJ_SALVOS_TRAKT ? i18n("Trakt") : i18n("Simkl");
     snprintf(m.botao[i], sizeof m.botao[i], "%s", r);
+    // World 03/12 (Grupo 5 · 4): com mais de uma opcao, ladrilhos que dizem
+    // o que acontece.
+    snprintf(m.botaoIcone[i], sizeof m.botaoIcone[i], "%s", opcao[i] == AJ_SALVOS_LOCAL ? "aj_bookmark" : "aj_link");
+    snprintf(m.botaoDesc[i], sizeof m.botaoDesc[i], "%s",
+             opcao[i] == AJ_SALVOS_LOCAL ? i18n("Guarda nos Salvos do Nuvio")
+             : opcao[i] == AJ_SALVOS_TRAKT ? i18n("Guarda na sua conta do Trakt") : i18n("Guarda na sua conta do Simkl"));
   }
+  m.ladrilhos = nOpcao > 1;
   snprintf(m.rodape, sizeof m.rodape, "%s", i18n("Voltar mantém o padrão."));
   memset(&e, 0, sizeof e);
   e.chave = CHAVE_ONDE; e.tipo = ILHA_ACENTO; e.icone = "aj_bookmark";

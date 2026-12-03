@@ -127,6 +127,22 @@ int main(int argc, char **argv) {
   ilha_retirar("av3");
   quadros(9, "w12-sem-relogio-saindo-150ms", 0);
   quadros(40, "w13-sem-relogio-saiu", 0);
+  // World 03/12 (Grupo 5 · 4): a pergunta "Onde reproduzir?" em ladrilhos.
+  { static IlhaModal m; IlhaAvisoEx e;
+    memset(&m, 0, sizeof m);
+    snprintf(m.kicker, sizeof m.kicker, "Player");
+    snprintf(m.titulo, sizeof m.titulo, "Onde reproduzir?");
+    snprintf(m.icone, sizeof m.icone, "aj_circle-play");
+    m.tipo = ILHA_ACENTO; m.nBotoes = 2; m.ladrilhos = 1;
+    snprintf(m.botao[0], 40, "Interno"); snprintf(m.botao[1], 40, "Externo");
+    snprintf(m.botaoIcone[0], 32, "aj_circle-play"); snprintf(m.botaoIcone[1], 32, "aj_tv-minimal-play");
+    snprintf(m.botaoDesc[0], 96, "Toca no player do Nuvio, com legendas e fontes");
+    snprintf(m.botaoDesc[1], 96, "Abre o link no outro player instalado nesta TV");
+    memset(&e, 0, sizeof e);
+    e.chave = "perg"; e.tipo = ILHA_ACENTO; e.icone = "aj_circle-play";
+    e.texto = "Onde reproduzir?"; e.ms = 60000u; e.modal = &m; e.abrir = 1;
+    ilha_avisar_ex(&e);
+    quadros(60, "w14-ladrilhos-player", 0); }
   tex_encerrar(); txt_encerrar(); gfx_encerrar();
   SDL_GL_DeleteContext(gl); SDL_DestroyWindow(win); SDL_Quit();
   puts("PASS: capturas da ilha gravadas.");

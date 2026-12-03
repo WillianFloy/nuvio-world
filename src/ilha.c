@@ -1355,6 +1355,7 @@ static GfxRect modalAlvo(GfxRect p, int dir) {
 // vez por abertura (desenha = 0) antes da mola, para a pilula crescer direto
 // para o tamanho certo.
 #define MG_LADO   150.0f
+#define LADR_H    168.0f   // World 03/12: o ladrilho das decisoes (Grupo 5 · 4)
 static float arteLadoW(const char *url);
 #ifdef NV_TOUCH_UI
 /* Media and text share a scrollable body; the real action buttons stay
@@ -1634,7 +1635,7 @@ static float layoutModalAviso(GfxRect m, float a, int desenha) {
   }
   corpoH = colH > ladoH ? colH : ladoH;
   by = ay + corpoH + 24.0f;
-  if (!desenha) return MD_PAD + corpoH + 24.0f + BOTAO_H_SECUNDARIO + MD_PAD;
+  if (!desenha) return MD_PAD + corpoH + 24.0f + (c->ladrilhos ? LADR_H : BOTAO_H_SECUNDARIO) + MD_PAD;
   // O lado esquerdo.
   if (arte) {
     GfxRect ra = { ax, ay, ladoW, MD_ARTE_H };
@@ -1667,7 +1668,30 @@ static float layoutModalAviso(GfxRect m, float a, int desenha) {
     ponteiro_alvo(0, 0, NV_TELA_W, NV_TELA_H, NULL, pontFora, 0, 0);
     ponteiro_alvo(m.x, m.y, m.w, m.h, NULL, NULL, 0, 0);
   }
-  { float x = ax;
+  if (c->ladrilhos) {   // World 03/12: ladrilhos lado a lado, o focado branco
+    int n = nBotoes();
+    float s3[3], iw = m.x + m.w - MD_PAD - ax, tw = (iw - (float)(n - 1) * 16.0f) / (float)(n > 0 ? n : 1);
+    v7_sup(V7_SF3, &s3[0], &s3[1], &s3[2]);
+    for (i = 0; i < n; i++) {
+      GfxRect r = { ax + (float)i * (tw + 16.0f), by, tw, LADR_H };
+      float f = modalFocoA[i] > 1.0f ? 1.0f : modalFocoA[i];
+      int ink = f > 0.5f ? 17 : 243;
+      const char *ic = iconeBotao(i);
+      gfx_cor(r, 16.0f / LADR_H, s3[0] + (1.0f - s3[0]) * f, s3[1] + (1.0f - s3[1]) * f, s3[2] + (1.0f - s3[2]) * f, a);
+      if (ic && ic[0]) {
+        GfxRect q = { r.x + 22.0f, r.y + 22.0f, 40.0f, 40.0f };
+        gfx_cor(q, 10.0f / 40.0f, f > 0.5f ? 0.0f : 1.0f, f > 0.5f ? 0.0f : 1.0f, f > 0.5f ? 0.0f : 1.0f, (f > 0.5f ? 0.9f : 0.08f) * a);
+        gfx_icone((GfxRect){ q.x + 9.0f, q.y + 9.0f, 22.0f, 22.0f }, ic, 1, 1, 1, a);
+      }
+      { TxtLinha tn = txt_linha_corta(TXT_R8_23S, rotuloBotao(i), ink, ink, ink + 2, 255, tw - 44.0f);
+        txt_desenhar_alpha(tn, r.x + 22.0f, r.y + 76.0f, a);
+        if (c->botaoDesc[i][0])
+          txt_bloco_corta(TXT_R8_19M, c->botaoDesc[i], f > 0.5f ? 68 : 169, f > 0.5f ? 68 : 169, f > 0.5f ? 72 : 177,
+                          r.x + 22.0f, r.y + 76.0f + (float)tn.h + 6.0f, tw - 44.0f, 24.0f, a, 2);
+      }
+      if (a > 0.3f) ponteiro_alvo(r.x, r.y, r.w, r.h, pontFoco, NULL, i, 0);
+    }
+  } else { float x = ax;
     for (i = 0; i < nBotoes(); i++) {
       const char *rot = rotuloBotao(i), *ic = iconeBotao(i);
       float w = plrui_botao_largura(rot, ic);
@@ -1690,7 +1714,7 @@ static float layoutModalAviso(GfxRect m, float a, int desenha) {
       if (a > 0.3f) ponteiro_alvo(x0 - 10.0f, by, xr - x0 + 20.0f, BOTAO_H_SECUNDARIO, NULL, pontSalvos, 0, 0);
     }
   }
-  return MD_PAD + corpoH + 24.0f + BOTAO_H_SECUNDARIO + MD_PAD;
+  return MD_PAD + corpoH + 24.0f + (c->ladrilhos ? LADR_H : BOTAO_H_SECUNDARIO) + MD_PAD;
 }
 
 // A linha do outro cartao: miniatura, a etiqueta (o que e) em acento, o titulo
