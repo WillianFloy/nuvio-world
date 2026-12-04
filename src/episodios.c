@@ -197,6 +197,33 @@ static const CatEp *vmVizinho(int dir) {
   return best;
 }
 static char vmComentContagem[24];
+// World 03/12 (Grupo 8 · menu do episodio, ajustes finos): linhas de 58 com 10
+// entre elas, entrando uma apos a outra (40 ms), icone num quadrado discreto de
+// 34 com a cor da categoria so no traco; setas do cabecalho como botoes
+// redondos; a contagem de comentarios em contorno.
+#define VM_LN_H   58.0f
+#define VM_LN_VAO 10.0f
+static Uint32 vmAbriu;
+static void vmCorCategoria(int modo, float *r, float *g, float *b) {
+  switch (modo) {
+    case VM_ESTE: case VM_ATE: *r = 0.43f; *g = 0.86f; *b = 0.61f; break;   // marcar: verde
+    case VM_DAQUI:  *r = 0.96f; *g = 0.73f; *b = 0.26f; break;              // desmarcar: ambar
+    case VM_TEMP:   *r = 0.50f; *g = 0.76f; *b = 0.84f; break;              // temporada: azul
+    case VM_COMENT: *r = 0.72f; *g = 0.62f; *b = 0.92f; break;              // comentarios: lilas
+    default:        *r = 0.95f; *g = 0.95f; *b = 0.94f; break;              // fontes, sinopse: neutro
+  }
+}
+static void vmLinhaFina(GfxRect r, const char *rot, const char *icone, int modo, float f, float a) {
+  float k = f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f, cr, cg, cb;
+  int c = (int)(184.0f + 71.0f * k);
+  if (k > 0.01f) gfx_cor(r, 0.5f, .19f, .195f, .215f, k * a);
+  vmCorCategoria(modo, &cr, &cg, &cb);
+  { GfxRect q = { r.x + 14.0f, r.y + (r.h - 34.0f) * 0.5f, 34.0f, 34.0f };
+    gfx_cor(q, 10.0f / 34.0f, 1, 1, 1, 0.07f * a);
+    if (icone && icone[0]) gfx_icone((GfxRect){ q.x + 7.0f, q.y + 7.0f, 20.0f, 20.0f }, icone, cr, cg, cb, a); }
+  { TxtLinha t = txt_linha_corta(TXT_PG_ROTULO, rot, c, c, c - 2, 255, r.w - 14.0f - 34.0f - 16.0f - 20.0f);
+    txt_desenhar_alpha(t, r.x + 14.0f + 34.0f + 16.0f, r.y + (r.h - (float)t.h) * 0.5f, a); }
+}
 static float    vmLarg;
 static float vmTituloEscala=1, vmTituloLarg;
 static float    vmAnim, vmAnimV, vmFocoAnim[VM_N];
@@ -277,7 +304,7 @@ static void menuAbrir(int idx, int t, int e, const char *nome, int so) {
   // menu nasceu; a regra de ctxmenu.c que isto copiava abre no KEYDOWN, e la
   // consumir o soltar faz sentido.
   vmAberto = 1; vmFoco = 0; vmConsumir = 0; vmFontesPed = 0;
-  vmFeito = 0;
+  vmFeito = 0; vmAbriu = SDL_GetTicks();
   vmQuantos[VM_ESTE] = 1;
   vmQuantos[VM_ATE]  = montarLote(idx, VM_ATE, t, e, NULL, 0);
   vmQuantos[VM_TEMP] = montarLote(idx, VM_TEMP, t, e, NULL, 0);
@@ -506,7 +533,10 @@ static void ponteiroVmFora(int a, int b) { (void)a; (void)b; vmAberto = 0; if (v
 // no menu do cartaz, e as linhas apagam: nao ha mais o que escolher.
 #define VM_TOPO_ILHA 104.0f   // do topo da ilha ao modal: o cabecalho (64) + 40
 #define VM_BORDA      48.0f   // margem minima da tela, a do menu do cartaz
-static float menuAltura(void) { return ctx_menu_altura(vmOpcoes()) + (vmSo && !vmModoTemp ? 30 : 0); }
+static float menuAltura(void) {
+  if (vmSo && !vmModoTemp) return 123.0f + (float)vmOpcoes() * (VM_LN_H + VM_LN_VAO) + 14.0f;   // World 03/12
+  return ctx_menu_altura(vmOpcoes());
+}
 static float menuLargura(float cabe) { return vmLarg < cabe ? vmLarg : cabe; }
 
 // As molas do menu: a de abertura e a do foco de cada linha. O painel da
@@ -678,29 +708,42 @@ static void menuDesenhar(GfxRect area, float a0) {
     content*=fade*fade*(3-2*fade);
     ctx_menu_ilha(m,24,a);
     if (vmFoco<0) gfx_cor((GfxRect){m.x+14,m.y+14,m.w-28,96},.22f,1,1,1,.12f*content);
+    // As setas do cabecalho como botoes redondos (← → trocam de episodio).
+    { float d=40, bx=m.x+m.w-26-d, by=m.y+26, kk=vmFoco<0?1.0f:0.55f;
+      for (int s2=0;s2<2;s2++) {
+        GfxRect b={bx-(1-s2)*(d+8),by,d,d};
+        gfx_cor(b,.5f,1,1,1,(vmFoco<0?.16f:.08f)*content);
+        gfx_icone((GfxRect){b.x+10,b.y+10,20,20},s2?"pl_chevron-right":"pl_chevron-left",kk,kk,kk,content);
+      } }
     float slide=vmDirecao*8*(1-fade), hx=m.x+34+slide;
     // Two complete title lines; no ellipsis. Reserve their height for every episode.
     if (vmTituloLarg!=m.w) {
       vmTituloLarg=m.w; vmTituloEscala=1;
-      while (txt_bloco(TXT_ILHA_NOME,vmCab,243,242,239,0,0,(m.w-68)/vmTituloEscala,28,0,0)>56)
+      while (txt_bloco(TXT_ILHA_NOME,vmCab,243,242,239,0,0,(m.w-68-96)/vmTituloEscala,28,0,0)>56)
         vmTituloEscala*=.95f;
     }
     gfx_transformar(hx,m.y+26,vmTituloEscala,0,0);
-    txt_bloco(TXT_ILHA_NOME,vmCab,243,242,239,hx,m.y+26,(m.w-68)/vmTituloEscala,28,content,2);
+    txt_bloco(TXT_ILHA_NOME,vmCab,243,242,239,hx,m.y+26,(m.w-68-96)/vmTituloEscala,28,content,2);
     gfx_sem_transformar();
     txt_desenhar_alpha(txt_linha(TXT_ILHA_APOIO,vmFoco<0?meta:i18n(meta),243,242,239,255),hx,m.y+86,.5f*content);
     for (int i=0;i<vmOpcoes();i++) {
-      GfxRect line={m.x+14,m.y+123+i*ctx_menu_passo(),m.w-28,60};
+      GfxRect line={m.x+14,m.y+123+i*(VM_LN_H+VM_LN_VAO),m.w-28,VM_LN_H};
+      // Entrando uma apos a outra: 40 ms entre as linhas, 200 ms cada.
+      float en=ajustes_animacoes_reduzidas()?1.0f:anim_clamp(((float)(SDL_GetTicks()-vmAbriu)-40.0f*(float)i)/200.0f,0.0f,1.0f);
       if (vmAberto && !vmFeito && a>.5f) ponteiro_alvo(line.x,line.y,line.w,line.h,ponteiroVmOpcao,NULL,i,0);
-      line.x+=slide;
-      ctx_menu_linha(line,vmLin[i].rot,vmLin[i].icone,vmFocoAnim[i],content*(vmFeito?.35f:1),1);
+      line.x+=slide; line.y+=(1-en)*10;
+      vmLinhaFina(line,vmLin[i].rot,vmLin[i].icone,vmAcoes[i],vmFocoAnim[i],content*en*(vmFeito?.35f:1));
     }
   } else ctx_menu_desenhar(m, vmCab, i18n(meta), vmFeito ? 0.8f : 0.5f, vmLin, vmOpcoes(), vmFocoAnim,
                     vmFeito ? 0.35f : 1.0f, a, vmAberto && !vmFeito ? ponteiroVmOpcao : NULL);
   if (comentarios.w > 0) {
     if (vmN && vmAcoes[vmN - 1] == VM_COMENT) {
-      TxtLinha v = txt_linha(TXT_G18R, vmComentContagem, 180, 181, 187, 255);
-      txt_desenhar_alpha(v, m.x + m.w - 34 - v.w, m.y + 123 + (vmN - 1) * ctx_menu_passo() + (60 - v.h) * .5f, content);
+      // A contagem em contorno (pilula vazada).
+      TxtLinha v = txt_linha(TXT_G18R, vmComentContagem, 200, 201, 207, 255);
+      float cy = m.y + 123 + (vmN - 1) * (VM_LN_H + VM_LN_VAO) + VM_LN_H * .5f;
+      GfxRect cp = { m.x + m.w - 34 - v.w - 14, cy - 15, v.w + 28.0f, 30 };
+      if (v.w > 0) gfx_anel(cp, .5f, 1.5f, 1, 1, 1, .35f * content);
+      txt_desenhar_alpha(v, cp.x + 14, cy - v.h * .5f, content);
     }
     if (vmAberto && ponteiro_ativo()) ponteiro_alvo(comentarios.x, comentarios.y, comentarios.w, comentarios.h, NULL, NULL, 0, 0);
     ctx_menu_ilha(comentarios,24,a);

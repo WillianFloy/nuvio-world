@@ -660,7 +660,7 @@ int main(int argc, char **argv) {
       maisDisponiveis(d);
       detmais_abrir(d);
       { SDL_Event e; memset(&e, 0, sizeof e);
-        e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_DOWN; detail_evento(&e); }
+        e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_RIGHT; detail_evento(&e); }
       for (k = 0; k < 40; k++) { quadros(1); SDL_Delay(16); }
       quadros(4);
       gravar(serie ? "serie-mais" : "filme-mais");

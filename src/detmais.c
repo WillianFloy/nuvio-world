@@ -77,10 +77,12 @@ int detmais_evento(const SDL_Event *e) {
   }
   if (e->type != SDL_KEYDOWN) return -1;
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER) { okArmado = 1; return -1; }
-  if (k == SDLK_UP && foco > 0) foco--;
-  else if (k == SDLK_DOWN && foco + 1 < n) foco++;
+  // World 03/12 (alternativa A): a faixa e horizontal — ← → andam; ← no
+  // primeiro, ↑, ↓ ou Voltar fecham.
+  if (k == SDLK_LEFT && foco > 0) foco--;
+  else if (k == SDLK_RIGHT && foco + 1 < n) foco++;
   else if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
-           k == SDLK_DELETE || k == SDLK_LEFT ||
+           k == SDLK_DELETE || k == SDLK_LEFT || k == SDLK_UP || k == SDLK_DOWN ||
            e->key.keysym.scancode == NV_SCANCODE_BACK) detmais_fechar();
   return -1;
 }
@@ -116,6 +118,36 @@ void detmais_desenhar(GfxRect anc, float a) {
                   : focoAnim[i] + (alvo - focoAnim[i]) * anim_clamp(dt * 18.0f, 0.0f, 1.0f);
   }
   if (vis < 0.003f || n == 0 || a <= 0.002f) return;
+  // WORLD 03/12 · ALTERNATIVA A (aprovada): o "⋯" vira uma FAIXA de botoes
+  // redondos que se desdobra para a direita, na mesma linha das acoes; o nome
+  // da acao em foco aparece logo abaixo. Nada cobre a pagina.
+  {
+    float d = anc.h, gap = 14.0f, x0 = anc.x + d + gap;
+    p = anim_clamp(vis, 0.0f, 1.0f);
+    ponteiro_camada();
+    if (aberto) ponteiro_alvo(0, 0, NV_TELA_W, NV_TELA_H, NULL, ptrFora, 0, 0);
+    for (i = 0; i < n; i++) {
+      float st = anim_clamp((p - (float)i * 0.08f) / 0.7f, 0.0f, 1.0f);
+      float f = focoAnim[i];
+      GfxRect b = { anc.x + (x0 - anc.x + (float)i * (d + gap)) * st, anc.y, d, d };
+      float k = .78f + .22f * f;
+      if (st < 0.01f) continue;
+      if (f > 0.01f) plrui_pilula_foco(b, f * a * st);
+      plrui_botao_repouso(b, (1.0f - f) * a * st);
+      { float ic = d * 0.42f;
+        int tn = (int)(243.0f + ((float)plrui_tinta() - 243.0f) * f);
+        float t = (float)tn / 255.0f;
+        gfx_icone((GfxRect){ b.x + (d - ic) * 0.5f, b.y + (d - ic) * 0.5f, ic, ic }, detmais_icone(linhas[i]), t, t, t, k * a * st); }
+      if (aberto && p > 0.85f) ponteiro_alvo(b.x, b.y, b.w, b.h, ptrFocar, NULL, i, 0);
+    }
+    if (foco >= 0 && foco < n && p > 0.6f) {
+      TxtLinha t = txt_linha(TXT_PG_ROTULO, i18n(detmais_rotulo(linhas[foco])), 243, 242, 239, 255);
+      float cx = x0 + (float)foco * (d + gap) + d * 0.5f - (float)t.w * 0.5f;
+      if (cx < anc.x) cx = anc.x;
+      txt_desenhar_alpha(t, cx, anc.y + d + 14.0f, a * anim_clamp((p - 0.6f) / 0.4f, 0.0f, 1.0f));
+    }
+    return;
+  }
   // O CIRCULAR VIRA A ILHA: o retangulo sai do "..." (um disco) e cresce ate
   // a caixa final, e o raio vai de meia altura ate o da ilha. O conteudo so
   // entra na segunda metade, quando ja ha lugar para ele.

@@ -225,12 +225,12 @@ int main(void) {
     // Back closes the island and keeps the focus on "..." (the page stays).
     e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_ESCAPE; detail_evento(&e);
     assert(!detmais_aberto() && !saindo && botao == nBotoesTodos() - 1);
-    // Reopen, walk down to Explorar, OK: the router gets one request.
+    // Reopen, walk right to Explorar (World 03/12: the strip is horizontal), OK: one request.
     e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_RETURN; detail_evento(&e);
     e.type = SDL_KEYUP; detail_evento(&e);
     // The KEYUP of the OK that opened it must not pick a row.
     assert(detmais_aberto() && detmais_foco() == 0);
-    for (i = 0; i < achou; i++) { e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_DOWN; detail_evento(&e); }
+    for (i = 0; i < achou; i++) { e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_RIGHT; detail_evento(&e); }
     assert(detmais_foco() == achou);
     e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_RETURN; detail_evento(&e);
     e.type = SDL_KEYUP; detail_evento(&e);

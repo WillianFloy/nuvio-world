@@ -238,8 +238,25 @@ void epcoment_desenhar(GfxRect r, float a) {
     cru[EX_TRAKT]=notas.nota*10; querer[EX_TRAKT]=1;
     cru[EX_IMDB]=notaImdb; querer[EX_IMDB]=ajustes_nota_episodio(EX_IMDB);
     cru[EX_TMDB]=notaTmdb*10; querer[EX_TMDB]=ajustes_nota_episodio(EX_TMDB);
-    NotasPlano plano; notasui_planejar(&plano,cru,kx-x-10,0,querer);
-    notasui_desenhar_linha(&plano,x,r.y+223,a);
+    // World 03/12 (menu do episodio, ajustes finos): as notas no chip neutro
+    // com o ponto na cor da marca, na ordem e com o filtro dos Ajustes.
+    { static const int ordem[3]={EX_TRAKT,EX_IMDB,EX_TMDB};
+      static const char *nome[3]={"Trakt","IMDb","TMDB"};
+      static const float cor[3][3]={{.93f,.11f,.14f},{.96f,.77f,.09f},{.0f,.71f,.89f}};
+      float cx=x;
+      for (int q=0;q<3;q++) {
+        int f=ordem[q], v=cru[f];
+        char t[32];
+        if (!querer[f] || v<=0) continue;
+        snprintf(t,sizeof t,"%s %d,%d",nome[q],v/10,v%10);
+        TxtLinha l=txt_linha(TXT_G18R,t,236,236,239,255);
+        GfxRect c={cx,r.y+223-17,l.w+44.0f,34};
+        if (cx+c.w>kx-10) break;
+        gfx_cor(c,.5f,1,1,1,.08f*a);
+        gfx_cor((GfxRect){c.x+14,c.y+14,6,6},.5f,cor[q][0],cor[q][1],cor[q][2],a);
+        txt_desenhar_alpha(l,c.x+28,c.y+(34-l.h)*.5f,a);
+        cx+=c.w+10;
+      } }
   }
   gfx_cor((GfxRect){x, top - 16, w, 1}, 0, 1, 1, 1, .12f * a);
   if (n <= 0) {

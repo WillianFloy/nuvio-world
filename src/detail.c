@@ -4235,7 +4235,11 @@ static int minutosDe(const char *s) {
   return total;
 }
 
+// World 03/12 ("⋯" alternativa A): com a faixa aberta, os outros botoes da
+// linha recuam e apagam (o "⋯" fica).
+static float maisApaga(void) { return 1.0f - 0.7f * anim_clamp(detmais_visivel(), 0.0f, 1.0f); }
 static void desenhaBotao(GfxRect r, const char *rot, int icone, int focado, float a) {
+  if (icone != ACAO_MAIS) { a *= maisApaga(); r.x -= 16.0f * anim_clamp(detmais_visivel(), 0.0f, 1.0f); }
   // FOCO E TAMANHO, NAO ANEL.
   //
   // Aqui havia duas marcas de foco empilhadas e as duas falhavam no botao
@@ -4379,6 +4383,7 @@ static void desenhaBotao(GfxRect r, const char *rot, int icone, int focado, floa
 // rotulo, e por isso a largura sai de `texto + 2 x 34` e nao da conta do
 // primario.
 static void desenhaSecundario(GfxRect r, const char *rot, int focado, float a) {
+  a *= maisApaga(); r.x -= 16.0f * anim_clamp(detmais_visivel(), 0.0f, 1.0f);
   // A PELE DO SECUNDARIO DA TABELA (botoes.h): contorno de 1,5 px a 22 % em
   // repouso, realce + tinta + luz em foco. A largura e a altura continuam
   // as medidas desta tela.
@@ -4452,6 +4457,7 @@ static float larguraSecundario(const char *rot) {
 // vizinhos da 253 px2 — dentro da faixa deles, que vai de 118 ("+") a 316
 // (olho). Um numero a menos, e o que sobrou e o que a fileira ja usava.
 static void desenhaLembrete(GfxRect r, int ligado, int focado, float a) {
+  a *= maisApaga(); r.x -= 16.0f * anim_clamp(detmais_visivel(), 0.0f, 1.0f);
   float cr, cg, cb, g;
   int claro = focado || ligado;
   if (focado) {
