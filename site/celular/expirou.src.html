@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#08080a">
+<title>{{TITULO_PAGINA}}</title>
+<style>
+@@CSS@@
+.tv i{background:var(--av);box-shadow:0 0 0 4px rgba(230,195,106,.18);animation:none}
+main{flex:1;display:grid;place-items:center;padding:20px 22px 16vh;text-align:center}
+.ci{width:104px;height:104px;border-radius:50%;margin:0 auto 28px;display:grid;place-items:center;background:rgba(30,22,6,.8);box-shadow:inset 0 0 0 1px rgba(230,195,106,.35),0 0 0 14px rgba(230,195,106,.06);animation:pop .55s .3s var(--e) both}
+@keyframes pop{from{transform:scale(.5);opacity:0}}
+.ci svg{animation:bal 1.4s .8s ease-in-out both}@keyframes bal{25%{transform:rotate(-12deg)}55%{transform:rotate(9deg)}80%{transform:rotate(-3deg)}}
+h1{max-width:15em;margin-left:auto;margin-right:auto;animation:sobe .5s .45s var(--e) both}
+p{color:var(--t2);margin:0 auto;max-width:24em;animation:sobe .5s .55s var(--e) both}
+.dica{display:inline-flex;gap:10px;align-items:center;margin-top:26px;padding:10px 18px;border-radius:999px;background:rgba(14,14,17,.72);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);font-size:14px;color:#d4d4da;animation:sobe .5s .7s var(--e) both}
+.dica b{font-size:12px;color:#111;background:#dcdad5;border-radius:6px;padding:2px 7px}
+@media (min-width:720px){p{font-size:19px}}
+</style>
+</head>
+<body>
+<div class="fundo" aria-hidden="true"><div class="halo" id="halo"></div></div>
+<div class="cena">
+<header><span class="marca"><img src="data:image/png;base64,@@LOGO_H@@" alt="Nuvio World"></span><span class="tv"><i></i><span>{{T:Sua TV}}</span></span></header>
+<main role="alert"><div>
+<div class="ci"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#E6C36A" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg></div>
+<h1 class="sh">{{T:Este endereço expirou ou já foi usado.}}</h1>
+<p class="sh">{{T:Gere outro na TV: aperte OK no cartão do celular.}}</p>
+<span class="dica"><b>OK</b>{{T:no cartão do celular, na TV}}</span>
+</div></main>
+</div>
+<script>
+@@JS@@
+NV.halo(document.getElementById('halo'),{cores:['#08080a','#2b1a03','#E6C36A','#FF6D00','#8a2b0a','#1c0d05'],paradas:[36,50,60,70,84,100],abre:125,y:34});
+</script>
+</body>
+</html>

@@ -816,6 +816,13 @@ class NuvioActivity : SDLActivity() {
         env("NUVIO_ARTE", File(res, "art").path)
         env("NUVIO_LOCALE", java.util.Locale.getDefault().toLanguageTag())
         env("NUVIO_TV_INFO", "${Build.MANUFACTURER} ${Build.MODEL}|${Build.VERSION.SDK_INT}|${Build.VERSION.RELEASE}|$versao")
+        // World 03/12 (Etapa 10): o nome que a pessoa deu a TV (Ajustes do Android >
+        // Sobre > Nome do dispositivo) vai no chip do site do celular. Sem ele,
+        // o site diz "Sua TV".
+        try {
+            val nomeTv = Settings.Global.getString(contentResolver, "device_name")
+            if (!nomeTv.isNullOrBlank()) env("NUVIO_TV_NOME", nomeTv.trim().take(60))
+        } catch (_: Throwable) {}
         // SDL may expose only the 1080p graphics plane on a 4K television.
         // Mode dimensions describe the physical output, including supported UHD modes.
         try {

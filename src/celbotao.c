@@ -1,5 +1,6 @@
 // Ver celbotao.h para o porque.
 #include "celbotao.h"
+#include "teclado.h"
 #include "qrbloco.h"
 #include "celular.h"
 #include "text.h"
@@ -79,6 +80,14 @@ void celb_botao(int d, GfxRect r, int focado, PonteiroFn focar, int a, int b, fl
               anim_mistura(tf, ar, mx), anim_mistura(tf, ag, mx), anim_mistura(tf, ab, mx), alpha); }
 }
 
+// World 03/12 (Etapa 10): o tipo do pedido para a pagina do celular.
+static int tipoDe(int d) {
+  if (d == CELB_SPOT || d == CELB_BUSCA) return CEL_TIPO_BUSCA;
+  if (d == CELB_AMIGO) return CEL_TIPO_AMIGO;
+  if (d == CELB_TECLADO && teclado_mascarado()) return CEL_TIPO_CHAVE;
+  return CEL_TIPO_TEXTO;
+}
+
 int celb_abrir(int d, const char *t) {
   if (d <= CELB_NENHUM || d >= CELB_N || !celular_disponivel()) return 0;
   snprintf(titulo, sizeof titulo, "%s", t ? t : "");
@@ -88,7 +97,7 @@ int celb_abrir(int d, const char *t) {
   animCartao = 0.0f;
   // Sem rede o cartao abre assim mesmo e diz por que nao ha codigo: um OK que
   // nao faz nada pareceria botao quebrado.
-  celular_abrir(titulo);
+  celular_abrir_tipo(titulo, tipoDe(d));
   printf("[celular] cartao aberto (dono %d)\n", d);
   return 1;
 }
@@ -116,7 +125,7 @@ int celb_pegar(int d, char *dst, size_t n) {
 }
 
 static void regerar(void) {
-  if (aberto) celular_abrir(titulo);
+  if (aberto) celular_abrir_tipo(titulo, tipoDe(dono));
 }
 static void fecharPonteiro(int a, int b) { (void)a; (void)b; celb_fechar(); }
 static void regerarPonteiro(int a, int b) { (void)a; (void)b; regerar(); }

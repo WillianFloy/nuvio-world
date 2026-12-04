@@ -49,6 +49,10 @@ int  celular_disponivel(void);
 // i18n aqui) vai para o cabecalho da pagina. 1 = no ar; 0 = sem rede/sem IP.
 // Thread do app (usa i18n).
 int  celular_abrir(const char *titulo);
+// World 03/12 (Etapa 10): o TIPO do pedido muda a pagina (a busca com a lupa,
+// a chave em fonte fixa, o codigo do amigo em seis caixas).
+enum { CEL_TIPO_TEXTO = 0, CEL_TIPO_BUSCA, CEL_TIPO_CHAVE, CEL_TIPO_AMIGO };
+int  celular_abrir_tipo(const char *titulo, int tipo);
 void celular_fechar(void);
 int  celular_estado(void);
 // World 03/12 (Grupo 7, bloco do QR): 1 depois que o celular abriu a pagina

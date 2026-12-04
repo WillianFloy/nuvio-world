@@ -54,10 +54,10 @@ int main(void) {
   // Pagina pelo IP DA LAN (o caminho do celular) e por 127.0.0.1.
   snprintf(a, sizeof a, "'%s'", u);
   assert(curl(a) == 200 && strstr(saida, "<textarea") && strstr(saida, "Chave do Seekr"));
-  assert(strstr(saida, "lang='pt-BR'") || strstr(saida, "lang='pt"));
+  assert(strstr(saida, "lang=\"pt"));
   // O maxlength da textarea segue o teto do modelo de URL (PP_MODELO_MAX):
   // modelos longos colados pelo celular nao podem ser cortados pelo navegador.
-  { char ml[40]; snprintf(ml, sizeof ml, "maxlength=%d", PP_MODELO_MAX - 1);
+  { char ml[40]; snprintf(ml, sizeof ml, "maxlength=\"%d\"", PP_MODELO_MAX - 1);
     assert(strstr(saida, ml)); }
   snprintf(a, sizeof a, "-I '%s'", local);
   assert(curl(a) == 200);

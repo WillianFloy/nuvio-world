@@ -1,11 +1,15 @@
 // Ver celular.h para o porque e as regras de seguranca.
 #include "celular.h"
 #include "posterprov.h"
+#include <stdlib.h>
 #include <string.h>
 
 #ifdef __EMSCRIPTEN__
 int  celular_disponivel(void) { return 0; }
 int  celular_abrir(const char *t) { (void)t; return 0; }
+int  celular_abrir_tipo(const char *t, int k) { (void)t; (void)k; return 0; }
+int  celular_conectado(void) { return 0; }
+int  celular_restante_s(void) { return 0; }
 void celular_fechar(void) {}
 int  celular_estado(void) { return CEL_PARADO; }
 const char *celular_url(void) { return ""; }
@@ -54,7 +58,6 @@ static volatile int conectado;
 int celular_conectado(void) { return estado == CEL_ESPERANDO && conectado; }
 int celular_restante_s(void) { long r = (long)(expira - time(NULL)); return estado == CEL_ESPERANDO ? (r < 0 ? 0 : (int)r) : 0; }
 // Montadas na abertura (thread do app, por causa do i18n); o fio so le.
-static char pagina[12288], pagEnviado[8192], pagUsado[8192];
 
 int celular_disponivel(void) { return 1; }
 int celular_estado(void) { return estado; }
@@ -157,91 +160,109 @@ static void escapar(char *dst, size_t n, const char *s) {
   dst[k] = 0;
 }
 
-// A PAGINA NO CELULAR, na linguagem 2.0 (ilha): fundo quase preto com UMA luz
-// suave na cor de realce da TV num canto, e o conteudo num cartao-ilha (raio
-// grande, sombra curta, sem contorno). A cor de realce entra por variaveis CSS
-// (--a, --at, --l: ver estiloAcento). Tudo embutido: a pagina vem da TV pela
-// rede local e a CSP abaixo (default-src 'none') nao deixa buscar nada, nem
-// fonte nem imagem.
-#define CEL_ESTILO \
-  "<meta name=viewport content='width=device-width,initial-scale=1'>" \
-  "<meta name=theme-color content='#0b0c0f'>" \
-  "<style>*{box-sizing:border-box}html{background:#0b0c0f}" \
-  "body{margin:0;min-height:100vh;font:17px -apple-system,system-ui,sans-serif;color:#fff;" \
-  "background:radial-gradient(90%% 55%% at 100%% 0%%,var(--l) 0%%,rgba(11,12,15,0) 70%%),#0b0c0f;" \
-  "background-attachment:fixed;overflow-x:hidden}" \
-  "main{max-width:540px;margin:24px auto;width:calc(100%% - 32px);padding:30px 24px 26px;border-radius:28px;" \
-  "background:rgba(20,21,25,.86);box-shadow:0 10px 28px rgba(0,0,0,.45)}" \
-  ".k{font:600 12px system-ui,sans-serif;letter-spacing:.16em;color:rgba(255,255,255,.5);margin:0 0 10px}" \
-  "h1{font-size:26px;line-height:1.2;font-weight:600;margin:0 0 12px;color:#fff}" \
-  "p{color:rgba(255,255,255,.62);margin:0 0 20px;line-height:1.45}" \
-  "textarea{display:block;width:100%%;min-height:9em;font:19px ui-monospace,monospace;padding:16px;border-radius:18px;" \
-  "border:0;background:rgba(255,255,255,.06);color:#fff;outline:0}" \
-  "textarea:focus{box-shadow:0 0 0 2px var(--a)}" \
-  "textarea::placeholder{color:rgba(255,255,255,.4)}" \
-  "button{font:600 18px system-ui,sans-serif;padding:16px 22px;border-radius:999px;border:0;margin-top:14px;cursor:pointer}" \
-  ".ok{background:var(--a);color:var(--at);width:100%%}" \
-  ".ok:active{transform:scale(.98)}" \
-  ".sec{background:rgba(255,255,255,.10);color:#fff}.r{display:flex;gap:8px}" \
-  ".v{display:flex;flex-direction:column;align-items:center;text-align:center;margin-top:18vh}" \
-  ".c{width:84px;height:84px;border-radius:50%%;background:var(--a);color:var(--at);font:700 44px system-ui;" \
-  "display:flex;align-items:center;justify-content:center;margin:0 0 22px}" \
-  ".v h1{margin:0}</style>"
+// O SITE (World 03/12/2026, Etapa 10): o template v2 aprovado em 03/12 13:05
+// (site/celular/, gerado em celular_site.inc por tools/gerar_site_celular.py).
+// A pagina e montada aqui, na abertura, SEM TETO FIXO de buffer (as fontes
+// Inter e os logos vao embutidos em data:, ~90 KB por pagina). A TV preenche:
+//   {{LANG}}, {{TITULO_PAGINA}}, {{TITULO_PEDIDO}}, {{TOKEN}}, {{MAXLEN}},
+//   {{TIPO}} (t-busca, t-texto, t-chave, t-amigo — quem pediu diz),
+//   {{COR_A}}/{{COR_AT}}/{{COR_L}} (SEMPRE a padrao: decisao de 03/12 13:08),
+//   {{T:frase}} (a frase na lingua da TV) e o nome da TV no chip, no lugar de
+//   {{T:Sua TV}} (NUVIO_TV_NOME, o nome do aparelho que o Android da;
+//   sem ele, "Sua TV").
+#include "celular_site.inc"
+static char *pagina, *pagEnviado, *pagUsado;
+static int tipoPedido = CEL_TIPO_TEXTO;
 
-#define CEL_MARCA "<div class=k>NUVIO WORLD</div>"
-
-// A cor de realce da TV como variaveis CSS: --a (cor), --at (tinta do rotulo
-// sobre ela: preto ou branco pela luminancia) e --l (a luz do canto).
-void ajustes_acento(float *r, float *g, float *b);
-int  ajustes_tinta_foco(void);
-static void estiloAcento(char *dst, size_t n) {
-  float r = 0.9f, g = 0.9f, b = 0.9f;
-  int R, G, B;
-  ajustes_acento(&r, &g, &b);
-  R = (int)(r * 255.0f + 0.5f); G = (int)(g * 255.0f + 0.5f); B = (int)(b * 255.0f + 0.5f);
-  R = R < 0 ? 0 : R > 255 ? 255 : R; G = G < 0 ? 0 : G > 255 ? 255 : G; B = B < 0 ? 0 : B > 255 ? 255 : B;
-  snprintf(dst, n, "<style>:root{--a:#%02x%02x%02x;--at:%s;--l:rgba(%d,%d,%d,.34)}</style>",
-           R, G, B, ajustes_tinta_foco() > 128 ? "#fff" : "#111", R, G, B);
+typedef struct { char *b; size_t n, cap; } CelBuf;
+static void bufPor(CelBuf *k, const char *s, size_t m) {
+  if (!k->b && k->cap) return;   // falhou antes
+  if (k->n + m + 1 > k->cap) {
+    size_t c = k->cap ? k->cap : 16384;
+    char *nb;
+    while (k->n + m + 1 > c) c *= 2;
+    nb = (char *)realloc(k->b, c);
+    if (!nb) { free(k->b); k->b = NULL; k->cap = 1; return; }
+    k->b = nb; k->cap = c;
+  }
+  memcpy(k->b + k->n, s, m); k->n += m; k->b[k->n] = 0;
 }
-
+static void bufEsc(CelBuf *k, const char *s) {
+  char t[1024];
+  escapar(t, sizeof t, s);
+  bufPor(k, t, strlen(t));
+}
+static const char *nomeTv(void) {
+  const char *e = getenv("NUVIO_TV_NOME");
+  return e && e[0] ? e : i18n("Sua TV");
+}
+static const char *tipoClasse(void) {
+  switch (tipoPedido) {
+    case CEL_TIPO_BUSCA: return "t-busca";
+    case CEL_TIPO_CHAVE: return "t-chave";
+    case CEL_TIPO_AMIGO: return "t-amigo";
+    default: return "t-texto";
+  }
+}
+// Os @@...@@ das pecas e, depois, os {{...}} da TV. Devolve malloc (ou NULL).
+static char *montar(const char *modelo, const char *titulo) {
+  CelBuf k = { 0 };
+  const char *p = modelo;
+  char ml[16];
+  snprintf(ml, sizeof ml, "%d", tipoPedido == CEL_TIPO_AMIGO ? 6 : PP_MODELO_MAX - 1);
+  while (*p) {
+    if (p[0] == '@' && p[1] == '@') {
+      const char *f = strstr(p + 2, "@@");
+      if (f) {
+        size_t m = (size_t)(f - p - 2);
+        const char *v = NULL;
+        if (m == 3 && !strncmp(p + 2, "CSS", 3)) v = SITE_CSS;
+        else if (m == 2 && !strncmp(p + 2, "JS", 2)) v = SITE_JS;
+        else if (m == 6 && !strncmp(p + 2, "LOGO_H", 6)) v = SITE_LOGO_H;
+        else if (m == 6 && !strncmp(p + 2, "LOGO_S", 6)) v = SITE_LOGO_S;
+        if (v) {
+          // O CSS tem os {{COR_*}}: entra no mesmo passo de troca.
+          char *sub = montar(v, titulo);
+          if (sub) { bufPor(&k, sub, strlen(sub)); free(sub); }
+          p = f + 2; continue;
+        }
+      }
+    }
+    if (p[0] == '{' && p[1] == '{') {
+      const char *f = strstr(p + 2, "}}");
+      if (f) {
+        size_t m = (size_t)(f - p - 2);
+        char nome[512];
+        if (m < sizeof nome) {
+          memcpy(nome, p + 2, m); nome[m] = 0;
+          if (!strcmp(nome, "LANG")) bufEsc(&k, idioma_iso(ajustes_idioma()));
+          else if (!strcmp(nome, "TITULO_PAGINA")) bufEsc(&k, i18n("Digitar pelo celular"));
+          else if (!strcmp(nome, "TITULO_PEDIDO")) bufEsc(&k, i18n(titulo && *titulo ? titulo : "Digitar pelo celular"));
+          else if (!strcmp(nome, "TOKEN")) bufEsc(&k, token);
+          else if (!strcmp(nome, "MAXLEN")) bufPor(&k, ml, strlen(ml));
+          else if (!strcmp(nome, "TIPO")) bufEsc(&k, tipoClasse());
+          else if (!strcmp(nome, "COR_A")) bufPor(&k, "#f2f2f4", 7);
+          else if (!strcmp(nome, "COR_AT")) bufPor(&k, "#111", 4);
+          else if (!strcmp(nome, "COR_L")) bufPor(&k, "rgba(242,242,244,.34)", 21);
+          else if (!strcmp(nome, "T:Sua TV")) bufEsc(&k, nomeTv());
+          else if (!strncmp(nome, "T:", 2)) bufEsc(&k, i18n(nome + 2));
+          else bufPor(&k, p, m + 4);
+          p = f + 2; continue;
+        }
+      }
+    }
+    { const char *q = p + 1;
+      while (*q && *q != '@' && *q != '{') q++;
+      bufPor(&k, p, (size_t)(q - p));
+      p = q; }
+  }
+  return k.b;
+}
 static void montarPaginas(const char *titulo) {
-  char t[256], h1[256], ph[256], colar[96], enviar[128], fim[384], usado[384], cel[128], cv[128];
-  int lang = ajustes_idioma();
-  estiloAcento(cv, sizeof cv);
-  escapar(t, sizeof t, i18n(titulo && *titulo ? titulo : "Digitar pelo celular"));
-  escapar(cel, sizeof cel, i18n("Digitar pelo celular"));
-  escapar(h1, sizeof h1, i18n("Cole ou digite o texto e envie. Ele aparece no campo da TV."));
-  escapar(ph, sizeof ph, i18n("Toque e segure para colar"));
-  escapar(colar, sizeof colar, i18n("Colar"));
-  escapar(enviar, sizeof enviar, i18n("Enviar para a TV"));
-  escapar(fim, sizeof fim, i18n("Enviado. Confira na TV."));
-  escapar(usado, sizeof usado, i18n("Este endereço expirou ou já foi usado. Gere outro na TV."));
-  // FORMULARIO COMUM, sem fetch: funciona em qualquer navegador de celular, com
-  // ou sem JS. O unico JS e o botao Colar, que so aparece onde a area de
-  // transferencia existe (no http da LAN o Safari e o Chrome a escondem: la a
-  // pessoa toca e segura no campo).
-  snprintf(pagina, sizeof pagina,
-    "<!doctype html><html lang='%s'><head><meta charset=utf-8><title>%s</title>" CEL_ESTILO "%s"
-    "</head><body><main>" CEL_MARCA "<h1>%s</h1><p>%s</p>"
-    "<form method=post action='/%s' accept-charset=utf-8>"
-    "<textarea name=t id=t maxlength=%d autocapitalize=off autocomplete=off autocorrect=off "
-    "spellcheck=false placeholder='%s' autofocus></textarea>"
-    "<div class=r><button type=button class=sec id=c hidden>%s</button></div>"
-    "<button class=ok>%s</button></form></main>"
-    "<script>var c=document.getElementById('c'),t=document.getElementById('t');"
-    "if(navigator.clipboard&&navigator.clipboard.readText){c.hidden=false;"
-    "c.onclick=function(){navigator.clipboard.readText().then(function(x){t.value=x;}).catch(function(){t.focus();});};}"
-    "</script></body></html>",
-    idioma_iso(lang), cel, cv, t, h1, token, PP_MODELO_MAX - 1, ph, colar, enviar);
-  snprintf(pagEnviado, sizeof pagEnviado,
-    "<!doctype html><html lang='%s'><head><meta charset=utf-8><title>%s</title>" CEL_ESTILO "%s"
-    "</head><body><main class=v><div class=c>&#10003;</div>" CEL_MARCA
-    "<h1>%s</h1></main></body></html>",
-    idioma_iso(lang), cel, cv, fim);
-  snprintf(pagUsado, sizeof pagUsado,
-    "<!doctype html><html lang='%s'><head><meta charset=utf-8><title>%s</title>" CEL_ESTILO "%s"
-    "</head><body><main>" CEL_MARCA "<h1>%s</h1></main></body></html>",
-    idioma_iso(lang), cel, cv, usado);
+  free(pagina); free(pagEnviado); free(pagUsado);
+  pagina = montar(SITE_PRINCIPAL, titulo);
+  pagEnviado = montar(SITE_ENVIADO, titulo);
+  pagUsado = montar(SITE_EXPIROU, titulo);
 }
 
 // --- HTTP -----------------------------------------------------------------------
@@ -277,7 +298,7 @@ static void enviarTudo(int c, const char *b, size_t n) {
 }
 
 static void responder(int c, int cod, const char *corpo) {
-  char cab[640];
+  char cab[1024];
   const char *txt = cod == 200 ? "OK" : cod == 403 ? "Forbidden" : cod == 404 ? "Not Found"
                   : cod == 405 ? "Method Not Allowed" : cod == 410 ? "Gone"
                   : cod == 413 ? "Payload Too Large" : "Bad Request";
@@ -287,7 +308,8 @@ static void responder(int c, int cod, const char *corpo) {
     "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: same-origin\r\n"
     "X-Frame-Options: DENY\r\n"
     "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; "
-    "script-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'\r\n"
+    "script-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'self'; "
+    "form-action 'self'; frame-ancestors 'none'\r\n"
     "%sConnection: close\r\n\r\n", cod, txt, n, cod == 405 ? "Allow: GET, POST\r\n" : "");
   enviarTudo(c, cab, (size_t)k);
   if (n) enviarTudo(c, corpo, n);
@@ -487,12 +509,14 @@ void celular_fechar(void) {
   estado = CEL_PARADO;
 }
 
-int celular_abrir(const char *titulo) {
+int celular_abrir(const char *titulo) { return celular_abrir_tipo(titulo, CEL_TIPO_TEXTO); }
+int celular_abrir_tipo(const char *titulo, int tipo) {
   struct sockaddr_in a;
   socklen_t tam = sizeof a;
   char ip[48];
   int um = 1;
   celular_fechar();
+  tipoPedido = tipo;
   if (!ipLan(ip, sizeof ip)) { puts("[celular] sem IP de rede local"); return 0; }
   if (!gerarToken() || pipe(acorda)) { acorda[0] = acorda[1] = -1; return 0; }
   ouvir = socket(AF_INET, SOCK_STREAM, 0);
