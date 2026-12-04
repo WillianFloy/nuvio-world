@@ -1,6 +1,9 @@
 // Ver central.h.
 #define NV_ESCALA_TELA
 #include "central.h"
+#ifdef NV_TOUCH_UI
+#include "telefoneui.h"
+#endif
 #include "centrallista.h"
 #include "chsegura.h"
 #include "ajustes.h"
