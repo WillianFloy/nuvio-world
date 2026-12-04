@@ -1551,7 +1551,11 @@ static PlrRect destinoComRecuo(PlrRect d) {
   if (k > 0.999f) return d;
   o.w = d.w * k;
   o.h = d.h * k;
-  o.x = d.x + (d.w - o.w) * 0.5f;
+  // World 03/12 (Grupo 6 · pos-reproducao do filme): o video recua para um
+  // quadro no ALTO A DIREITA (na margem de 96) e continua tocando; a esquerda
+  // fica para o destaque do titulo em foco.
+  o.x = d.x + d.w - o.w - 96.0f * (d.w / NV_TELA_W);
+  if (o.x < d.x) o.x = d.x + (d.w - o.w) * 0.5f;
   o.y = PLR_ENC_TOPO;
   if (o.y + o.h > NV_TELA_H) o.y = NV_TELA_H - o.h;
   if (o.y < 0.0f) o.y = 0.0f;

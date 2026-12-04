@@ -23,6 +23,7 @@
 #include "player.h"
 #include "plrui.h"
 #include "plrilha.h"
+#include "v7.h"
 #include "velocidade.h"
 #define NV_ESCALA_TELA   // o arquivo inteiro mede pela tela virtual (escala.h)
 #include "escala.h"
@@ -613,16 +614,33 @@ int posplay_desfocar_thumb(int idxCatalogo, int temporada, int episodio) {
 
 // O ANEL DA CONTAGEM (26, traco 3): o trilho a 16% e o que resta no acento,
 // em pontos ao longo do circulo (nao ha arco no gfx).
-static void anelContagem(float cx, float cy, float frac, float a) {
-  float ar, ag, ab;
-  int k, n = 36;
+// World 03/12 (Grupo 6 · proximo episodio): o anel de 48 px com o NUMERO dentro.
+static void anelContagem(float cx, float cy, float frac, int numero, float a) {
+  float ar, ag, ab, r = 21.0f;
+  int k, n = 72;
   ajustes_acento(&ar, &ag, &ab);
-  gfx_anel((GfxRect){ cx - 12.0f, cy - 12.0f, 24.0f, 24.0f }, 0.5f, 3.0f, 1, 1, 1, 0.16f * a);
+  gfx_anel((GfxRect){ cx - 24.0f, cy - 24.0f, 48.0f, 48.0f }, 0.5f, 3.0f, 1, 1, 1, 0.16f * a);
   for (k = 0; k < n; k++) {
     float t = (float)k / (float)n, ang = t * 6.2831853f;
     if (t > frac) break;
-    gfx_cor((GfxRect){ cx + sinf(ang) * 10.5f - 1.5f, cy - cosf(ang) * 10.5f - 1.5f, 3.0f, 3.0f }, 0.5f, ar, ag, ab, a);
+    gfx_cor((GfxRect){ cx + sinf(ang) * r - 2.0f, cy - cosf(ang) * r - 2.0f, 4.0f, 4.0f }, 0.5f, ar, ag, ab, a);
   }
+  if (numero > 0) {
+    char b[8];
+    TxtLinha l;
+    snprintf(b, sizeof b, "%d", numero);
+    l = txt_linha(TXT_G20B, b, 243, 242, 239, 255);
+    txt_desenhar_alpha(l, cx - (float)l.w * 0.5f, cy - (float)l.h * 0.5f, a);
+  }
+}
+// O cartao World (superficie do tom, fio de 1 px, raio 20) sobre o video.
+static void cartaoWorld(GfxRect r, float a) {
+  float sf[3], sl[3];
+  v7_sup(V7_SF, &sf[0], &sf[1], &sf[2]);
+  v7_sup(V7_SFL, &sl[0], &sl[1], &sl[2]);
+  gfx_sombra_sob((GfxRect){ r.x - 24.0f, r.y + 4.0f, r.w + 48.0f, r.h + 44.0f }, 1.0f, 0, 0.5f, 0, 0, 0, 0.5f * a, r, 20.0f, a);
+  gfx_cor(r, 20.0f / r.h, sf[0], sf[1], sf[2], 0.96f * a);
+  gfx_anel(r, 20.0f / r.h, 1.0f, sl[0], sl[1], sl[2], a);
 }
 
 // GLASS UI (mockup de 03/10, "proximo" e "mais-como-este"): UMA ILHA. No filme
@@ -697,7 +715,7 @@ static void posplay_desenharCorpo_(Uint32 agora, float baseY) {
     int i, n = cat_n_episodios(idx);
     float sobe = (1.0f - a) * 20.0f;
     // Ancorada na base da tela virtual (escala.h): 660 em 1080.
-    GfxRect ilha = { x, NV_TELA_H - 420.0f + sobe, 1180.0f, 308.0f }, tr;
+    GfxRect ilha = { x, NV_TELA_H - 420.0f + sobe, 1280.0f, 308.0f }, tr;   // World 03/12: 1280
     int resta = fecharEm > agora ? (int)((fecharEm - agora + 999) / 1000) : 0;
     char cab[64], num[64], dur[32];
     // Na tela virtual estreita (150%: 1280) a margem de 96 nao deixa os 1180
@@ -711,7 +729,7 @@ static void posplay_desenharCorpo_(Uint32 agora, float baseY) {
     // garante a leitura sobre qualquer cena, sem escurecer o video todo.
     gfx_rect((GfxRect){ 0.0f, NV_TELA_H - 560.0f, NV_TELA_W, 560.0f }, 0, GFX_VEU_BAIXO,
              0, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.62f * a);
-    plrui_material_video(ilha, 36.0f, a);
+    cartaoWorld(ilha, a);
     tr = (GfxRect){ ilha.x + 28.0f, ilha.y + 28.0f, 448.0f, 252.0f };
     { const char *arte = (px && px->thumb[0]) ? px->thumb : (ci ? ci->backdrop : "");
       GLuint t = arte[0] ? tex_obter_larg(arte, tr.w) : 0;
@@ -725,6 +743,14 @@ static void posplay_desenharCorpo_(Uint32 agora, float baseY) {
         gfx_tex_aspect_atual = tex_aspecto(arte);
         gfx_rect(tr, t, GFX_CARD, 0, 0, 0, 22.0f / tr.h, 0, 0, 0, a);
         gfx_tex_aspect_atual = 0.0f;
+      }
+      // A contagem tambem corre como fio na base do still.
+      if (!aguardaCena && fecharEm) {
+        float fr = fecharEm > agora ? (float)(fecharEm - agora) / (1000.0f * (float)ajustes_proximo_contagem()) : 0.0f, ar, ag, ab;
+        fr = fr < 0.0f ? 0.0f : fr > 1.0f ? 1.0f : fr;
+        ajustes_acento(&ar, &ag, &ab);
+        gfx_cor((GfxRect){ tr.x + 14.0f, tr.y + tr.h - 8.0f, tr.w - 28.0f, 4.0f }, 0.5f, 1, 1, 1, 0.22f * a);
+        gfx_cor((GfxRect){ tr.x + 14.0f, tr.y + tr.h - 8.0f, (tr.w - 28.0f) * (1.0f - fr), 4.0f }, 0.5f, ar, ag, ab, a);
       } }
     dur[0] = 0;
     if (px) desc_duracao_txt(px->duracao, dur, sizeof dur);
@@ -739,9 +765,9 @@ static void posplay_desenharCorpo_(Uint32 agora, float baseY) {
       if (aguardaCena) snprintf(cab, sizeof cab, "%s", i18n("Cena pós-créditos"));
       else if (resta > 0) snprintf(cab, sizeof cab, i18n("A seguir em %d s"), resta);
       else snprintf(cab, sizeof cab, "%s", i18n("A seguir"));
-      anelContagem(tx + 13.0f, ty + 13.0f, resta > 0 ? (float)resta / (float)ajustes_proximo_contagem() : 1.0f, a);
-      plrui_kicker(cab, tx + 26.0f + 12.0f, ty + 4.0f, 243, 242, 239, a * 0.62f);
-      ty += 26.0f + 12.0f;
+      anelContagem(tx + 24.0f, ty + 24.0f, resta > 0 ? (float)resta / (float)ajustes_proximo_contagem() : 1.0f, resta, a);
+      plrui_kicker(cab, tx + 48.0f + 14.0f, ty + 15.0f, 243, 242, 239, a * 0.62f);
+      ty += 48.0f + 10.0f;
       { TxtLinha t = txt_linha_corta(TXT_ILHA_TITULO, (px && px->nome[0]) ? px->nome : num, 243, 242, 239, 255, tw);
         txt_desenhar_alpha(t, tx, ty, a); ty += (float)t.h + 6.0f; }
       if (px && (px->data[0] || dur[0])) {
@@ -764,11 +790,55 @@ static void posplay_desenharCorpo_(Uint32 agora, float baseY) {
         float bw = plrui_botao_video(tx, by, aguardaCena ? "Cena pós-créditos — continuar assistindo" : "Começar agora", "pl_play-f", 1.0f, a);
         if (visivel && a > 0.99f && a < 1.01f)   // so assentado (sem a subida)
           ponteiro_alvo(tx, by, bw, 60.0f, ponteiroComecar, NULL, 0, 0);
-        const char *k[2] = { "\xe2\x86\x93", "Voltar" }, *r[2] = { "Voltar ao player", "Ficar nos créditos" };
-        plrui_dicas_video(k, r, 2, tx + bw + 22.0f, by + 30.0f, 0, a); } }
+        // Teclas no lugar das dicas (World 03/12).
+        { const char *k[2] = { "\xe2\x86\x93", "Voltar" }, *r[2] = { "Voltar ao player", "Ficar nos créditos" };
+          plrui_dicas(k, r, 2, tx + bw + 22.0f, by + 30.0f, 0, a); } } }
     return;
   }
 
+  // FILME (World 03/12, Grupo 6 · pos-reproducao): o video recuou para o alto a
+  // direita (player.c) e continua tocando; a esquerda, o destaque do titulo em
+  // foco (nome, ano e a sinopse quando o catalogo a tem); a fileira de
+  // cartazes embaixo; as teclas no rodape.
+  if (!telefoneui_ativo()) {
+    int n = extras_n_relacionados(), i;
+    float sobe = (1.0f - a) * 20.0f, y, cx = x;
+    if (n > PP_MAX) n = PP_MAX;
+    gfx_rect((GfxRect){ 0.0f, NV_TELA_H - 520.0f, NV_TELA_W, 520.0f }, 0, GFX_VEU_BAIXO, 0, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.70f * a);
+    { float hx = x, hy = 96.0f + sobe, hw = NV_TELA_W * 0.48f - 96.0f * 2.0f - 48.0f;
+      plrui_kicker("Mais como este", hx, hy, 243, 242, 239, a * 0.55f);
+      hy += 34.0f;
+      if (foco < n) {
+        int ci = cat_indice_por_imdb(extras_relacionado_imdb(foco));
+        const CatItem *c = ci >= 0 ? cat_item(ci) : NULL;
+        TxtLinha t = txt_linha_corta(TXT_TITULO2, extras_relacionado_titulo(foco), 243, 242, 239, 255, hw);
+        txt_desenhar_alpha(t, hx, hy, a); hy += (float)t.h + 10.0f;
+        { char meta[200];
+          snprintf(meta, sizeof meta, "%s%s%s", extras_relacionado_ano(foco), c && c->genero[0] && extras_relacionado_ano(foco)[0] ? " \xc2\xb7 " : "", c ? c->genero : "");
+          if (meta[0]) { TxtLinha m = txt_linha_corta(TXT_ILHA_SUB, meta, 243, 242, 239, 150, hw); txt_desenhar_alpha(m, hx, hy, a); hy += (float)m.h + 14.0f; } }
+        if (c && c->sinopse[0]) sinopse_bloco_corta(TXT_ILHA_SUB, c->sinopse, 243, 242, 239, hx, hy, hw, 30.0f, a * 0.72f, 4);
+      } }
+    y = NV_TELA_H - 96.0f - 60.0f - 273.0f + sobe;
+    for (i = 0; i < n; i++) {
+      const char *po = posterprov_card(extras_relacionado_imdb(i), 0, "movie", extras_relacionado_poster(i));
+      GLuint t = po[0] ? tex_obter_larg(po, 200.0f) : 0;
+      int sel = (i == foco);
+      float k = sel ? 1.08f : 1.0f, w = 182.0f * k, h = 273.0f * k;
+      GfxRect r = { cx + (182.0f - w) * 0.5f, y + 273.0f - h, w, h };
+      if (cx + 182.0f > NV_TELA_W - 96.0f) break;
+      if (visivel && a > 0.99f && a < 1.01f) ponteiro_alvo(cx, y - 20.0f, 182.0f + 30.0f, 313.0f, ponteiroCartaz, NULL, i, 0);
+      if (sel) gfx_rect((GfxRect){ r.x - 20.0f, r.y + 4.0f, r.w + 40.0f, r.h + 40.0f }, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, 0, 0, 0, 0.55f * a);
+      if (t) {
+        gfx_tex_aspect_atual = tex_aspecto(po);
+        gfx_rect(r, t, GFX_CARD, 0, 0, 0, 14.0f / r.h, 0, 0, 0, a * (sel ? 1.0f : 0.82f));
+        gfx_tex_aspect_atual = 0.0f;
+      } else gfx_cor(r, 14.0f / r.h, .133f, .133f, .133f, a);
+      cx += 182.0f + 30.0f;
+    }
+    { const char *k[3] = { "OK", "\xe2\x86\x93", "Voltar" }, *r[3] = { "Abrir", "Voltar ao player", "Dispensar" };
+      plrui_dicas(k, r, 3, x, NV_TELA_H - 96.0f + 10.0f + sobe, 0, a); }
+    return;
+  }
   // FILME: os relacionados que o Trakt ja deu ao abrir o titulo.
   { int n = extras_n_relacionados(), i;
     float sobe = (1.0f - a) * 20.0f;
@@ -845,7 +915,9 @@ static void posplay_desenharCorpo_(Uint32 agora, float baseY) {
 // reacao, reacao.h). As contas sao as de posplay_desenhar, sem a mola.
 float posplay_topo(float baseY) {
   if (anim < 0.01f) return baseY;
-  return serie ? NV_TELA_H - 420.0f - 16.0f : aguardaCena ? NV_TELA_H - 252.0f - 16.0f : NV_TELA_H - 444.0f - (telefoneui_ativo() ? 40 : 0) - 16.0f;
+  return serie ? NV_TELA_H - 420.0f - 16.0f : aguardaCena ? NV_TELA_H - 252.0f - 16.0f
+       : !telefoneui_ativo() ? NV_TELA_H - 96.0f - 60.0f - 273.0f - 16.0f
+       : NV_TELA_H - 444.0f - 40 - 16.0f;
 }
 
 #ifdef NV_SHOT_HOOKS

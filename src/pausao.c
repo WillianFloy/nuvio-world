@@ -16,6 +16,11 @@
 #define NV_ESCALA_TELA   // o arquivo inteiro mede pela tela virtual (escala.h)
 #include "escala.h"
 #include "ponteiro.h"
+#include "descoberta.h"
+#include "js.h"
+#include "rede.h"
+#include <pthread.h>
+#include <stdlib.h>
 #include <time.h>
 #include <stdio.h>
 #include <string.h>
@@ -23,7 +28,17 @@
 // Os cinco segundos do web (playerScreen.js:567). Nao e um numero de gosto: e o
 // que separa "parei um instante" de "parei para ler". Encurtar faz o painel
 // pular na cara de quem so ajustou o volume.
-#define PAUSAO_ESPERA_MS  5000u
+// World 03/12 (Grupo 6 · pausa, aprovado): a espera passou a 12 s. Os 5 s do
+// web separavam "parei um instante" de "parei para ler"; o dono quer ainda
+// mais folga antes de cobrir o quadro.
+#define PAUSAO_ESPERA_MS  12000u
+// OS FUNDOS (World 03/12): primeiro o quadro pausado; 5 s depois do painel de
+// pe, os backdrops do TMDB (/images, sem texto) entram por fusao de 1,4 s,
+// com zoom lento, trocando a cada 4,5 s. Nada mais muda.
+#define PAUSAO_FUNDO_APOS_MS 5000u
+#define PAUSAO_FUNDO_FUSAO   1400.0f
+#define PAUSAO_FUNDO_TROCA   4500u
+#define PAUSAO_FUNDOS_MAX    10
 
 // GLASS UI (mockup aprovado em 03/10, quadro "pausa"): o veu e um degrade da
 // ESQUERDA (sai o .34 da tela inteira), o titulo e o LOGO, o elenco ganha
@@ -43,7 +58,107 @@
 #define PAUSAO_ELENCO_MAX 6
 
 static int    visivel;
+static Uint32 visivelDesde;    // World 03/12: quando o painel subiu (os fundos contam daqui)
 static float  anim;            // 0..1, a entrada por mola
+
+// --- OS FUNDOS DO TMDB (World 03/12) -------------------------------------------
+static pthread_mutex_t fdTrava = PTHREAD_MUTEX_INITIALIZER;
+static char fdUrl[PAUSAO_FUNDOS_MAX][200];
+static int  fdN, fdGer, fdBuscando;
+static char fdDe[64];          // o titulo da lista (imdb)
+typedef struct { char imdb[64]; long tmdb; int serie, ger; } FdPedido;
+static void *fdFio(void *arg) {
+  FdPedido *q = (FdPedido *)arg;
+  const char *chave = desc_chave_tmdb_reserva();
+  char api[512];
+  char *resp;
+  long id = q->tmdb;
+  int serie = q->serie, n = 0;
+  char urls[PAUSAO_FUNDOS_MAX][200];
+  if (!chave[0]) goto fim;
+  if (id <= 0 && !strncmp(q->imdb, "tt", 2)) {
+    const char *v;
+    snprintf(api, sizeof api, "https://api.themoviedb.org/3/find/%s?api_key=%s&external_source=imdb_id", q->imdb, chave);
+    resp = rede_baixar(api, 8);
+    if (!resp) goto fim;
+    v = js_array(resp, NULL, serie ? "tv_results" : "movie_results");
+    if (!v) { v = js_array(resp, NULL, serie ? "movie_results" : "tv_results"); if (v) serie = !serie; }
+    if (v) id = (long)js_num(v, js_fim(v), "id", 0.0);
+    free(resp);
+  }
+  if (id <= 0) goto fim;
+  snprintf(api, sizeof api, "https://api.themoviedb.org/3/%s/%ld/images?api_key=%s&include_image_language=null",
+           serie ? "tv" : "movie", id, chave);
+  resp = rede_baixar(api, 8);
+  if (!resp) goto fim;
+  { const char *p = js_array(resp, NULL, "backdrops");
+    while (p && n < PAUSAO_FUNDOS_MAX) {
+      const char *f = js_fim(p);
+      char fp[160] = "", iso[8] = "";
+      js_texto(p, f, "file_path", fp, sizeof fp);
+      js_texto(p, f, "iso_639_1", iso, sizeof iso);
+      if (fp[0] == '/' && !iso[0]) snprintf(urls[n++], sizeof urls[0], "https://image.tmdb.org/t/p/w1280%s", fp);
+      p = js_prox(f);
+    } }
+  free(resp);
+fim:
+  pthread_mutex_lock(&fdTrava);
+  if (q->ger == fdGer) { int i; fdN = n; for (i = 0; i < n; i++) snprintf(fdUrl[i], sizeof fdUrl[i], "%s", urls[i]); fdBuscando = 0; }
+  pthread_mutex_unlock(&fdTrava);
+  free(q);
+  return NULL;
+}
+static void fdPedir(const CatItem *c) {
+  FdPedido *q;
+  pthread_t t;
+  if (!c || !strcmp(fdDe, c->imdb)) return;
+  pthread_mutex_lock(&fdTrava);
+  snprintf(fdDe, sizeof fdDe, "%s", c->imdb);
+  fdN = 0; fdGer++; fdBuscando = 1;
+  q = (FdPedido *)calloc(1, sizeof *q);
+  if (q) { snprintf(q->imdb, sizeof q->imdb, "%s", c->imdb); q->tmdb = c->tmdb; q->serie = !strcmp(c->tipo, "series"); q->ger = fdGer; }
+  pthread_mutex_unlock(&fdTrava);
+  if (!q) return;
+  if (pthread_create(&t, NULL, fdFio, q) == 0) pthread_detach(t);
+  else { free(q); pthread_mutex_lock(&fdTrava); fdBuscando = 0; pthread_mutex_unlock(&fdTrava); }
+}
+// Desenha o fundo que vale agora (e o que esta saindo) por cima do video.
+static void fdDesenhar(Uint32 agora, float a) {
+  Uint32 t;
+  int n, i0, i1;
+  float f, z0, z1;
+  char u0[200], u1[200];
+  if (!visivelDesde || (Sint32)(agora - visivelDesde) < (Sint32)PAUSAO_FUNDO_APOS_MS) return;
+  t = agora - visivelDesde - PAUSAO_FUNDO_APOS_MS;
+  pthread_mutex_lock(&fdTrava);
+  n = fdN;
+  i1 = n ? (int)(t / PAUSAO_FUNDO_TROCA) % n : 0;
+  i0 = n ? (i1 + n - 1) % n : 0;
+  if (n) { snprintf(u0, sizeof u0, "%s", fdUrl[i0]); snprintf(u1, sizeof u1, "%s", fdUrl[i1]); }
+  pthread_mutex_unlock(&fdTrava);
+  if (!n) return;
+  f = (float)(t % PAUSAO_FUNDO_TROCA) / PAUSAO_FUNDO_FUSAO;
+  if (f > 1.0f) f = 1.0f;
+  // O zoom lento: cada fundo vai de 100% a 106% enquanto fica.
+  z1 = 1.0f + 0.06f * (float)(t % PAUSAO_FUNDO_TROCA) / (float)(PAUSAO_FUNDO_TROCA + (Uint32)PAUSAO_FUNDO_FUSAO);
+  z0 = 1.06f;
+  { GLuint t0 = t >= PAUSAO_FUNDO_TROCA && n > 1 ? tex_obter_larg(u0, NV_TELA_W) : 0;
+    GLuint t1 = tex_obter_larg(u1, NV_TELA_W);
+    // O primeiro fundo entra sobre o quadro pausado (que e o "anterior").
+    if (t0 && f < 1.0f) {
+      GfxRect r = { (NV_TELA_W - NV_TELA_W * z0) * 0.5f, (NV_TELA_H - NV_TELA_H * z0) * 0.5f, NV_TELA_W * z0, NV_TELA_H * z0 };
+      gfx_tex_aspect_atual = tex_aspecto(u0);
+      gfx_rect(r, t0, GFX_CARD, 0, 0, 0, 0, 0, 0, 0, a);
+      gfx_tex_aspect_atual = 0;
+    }
+    if (t1) {
+      GfxRect r = { (NV_TELA_W - NV_TELA_W * z1) * 0.5f, (NV_TELA_H - NV_TELA_H * z1) * 0.5f, NV_TELA_W * z1, NV_TELA_H * z1 };
+      float af = (t < PAUSAO_FUNDO_TROCA || n == 1 || t0) ? f : 1.0f;
+      gfx_tex_aspect_atual = tex_aspecto(u1);
+      gfx_rect(r, t1, GFX_CARD, 0, 0, 0, 0, 0, 0, 0, a * af);
+      gfx_tex_aspect_atual = 0;
+    } }
+}
 static Uint32 desdeQuando;     // quando a condicao passou a valer; 0 = nao vale
 static int    idxItem = -1;
 static char   idItem[64];      // o titulo de idxItem (#190; ver pausao.h)
@@ -56,7 +171,7 @@ void pausao_activity(void) {
 }
 
 void pausao_fechar(void) {
-  visivel = 0;
+  visivel = 0; visivelDesde = 0;
   anim = 0.0f;
   desdeQuando = 0;
   idxItem = -1;
@@ -79,11 +194,11 @@ void pausao_atualizar(float dt, Uint32 agora, int podeSubir, int idx,
     // derruba o painel e ZERA o relogio. Rearmar de onde parou faria uma
     // sequencia de pausas curtas somar cinco segundos e o painel subir sozinho
     // no meio de uma cena.
-    visivel = 0;
+    visivel = 0; visivelDesde = 0;
     desdeQuando = 0;
   } else {
     if (!desdeQuando) desdeQuando = agora;
-    if (!visivel && agora - desdeQuando >= PAUSAO_ESPERA_MS) visivel = 1;
+    if (!visivel && agora - desdeQuando >= PAUSAO_ESPERA_MS) { visivel = 1; visivelDesde = agora ? agora : 1; fdPedir(cat_item(idx)); }
   }
 
   anim = anim_mola(anim, visivel ? 1.0f : 0.0f, dt,
@@ -105,7 +220,7 @@ int pausao_evento(const SDL_Event *e) {
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE) return PAUSAO_LIVRE;
 
-  visivel = 0;
+  visivel = 0; visivelDesde = 0;
   desdeQuando = 0;
 
   // playerScreen.js:22212 — OK/Play com o painel de pe derruba o painel E
@@ -182,8 +297,6 @@ static void pausao_desenharCorpo_(Uint32 agora, const PausaoCena *cena) {
   GLuint logo = 0;
   TxtLinha lEp = { 0 };
   int temEp = 0, temCast, i;
-  (void)agora;
-
   if (a <= 0.004f) return;
   if (visivel) ponteiro_alvo(0, 0, NV_TELA_W, NV_TELA_H, ponteiroFicha, NULL, 0, 0);
   // PELO TITULO, e nao so pelo indice (#190): uma troca de bloco entre o
@@ -194,6 +307,8 @@ static void pausao_desenharCorpo_(Uint32 agora, const PausaoCena *cena) {
   c = cat_item(idxItem);
   if (!c) return;
 
+  // --- OS FUNDOS (World 03/12): depois de 5 s, os backdrops sobre o quadro.
+  if (visivel) fdDesenhar(agora, a);
   // --- VEUS: o degrade da esquerda (.78 -> 0 a 80%) e o leve de baixo, pelo
   // shader com dither. A arte continua viva a direita.
   gfx_veu_css((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 2, 0.0f, 0.80f, 0.78f * a);

@@ -889,7 +889,7 @@ int main(int argc, char **argv) {
     { struct tm lt; time_t t = time(NULL);
       localtime_r(&t, &lt); lt.tm_hour = 20; lt.tm_min = 41; lt.tm_sec = 0;
       plrilha_shot_hora(mktime(&lt)); }
-    quadros(420);
+    quadros(780);   // World 03/12: a espera da pausa passou a 12 s
     salvar("pausa");
     { struct tm lt; time_t t = time(NULL);
       localtime_r(&t, &lt); lt.tm_hour = 20; lt.tm_min = 19; lt.tm_sec = 0;
