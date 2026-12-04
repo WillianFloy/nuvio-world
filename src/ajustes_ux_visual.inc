@@ -180,6 +180,8 @@ static const char *ajVisualIcone(int op) {
     case AJ_FONTE_REGEX: case AJ_FONTE_REGEX_PADRAO: case AJ_FONTE_REGEX_MODELO: return "aj_search";
     case AJ_SELOS_CORES: return "aj_list-video";
     case AJ_ADDON_LOGOS: return "aj_puzzle";
+    case AJ_LOGIN_FUNDO: return "aj_images";
+    case AJ_LOGIN_PARADO: return "aj_clapperboard";
     case AJ_SELOS_PACOTE: return "aj_list-video";
     case AJ_SELOS_PACOTE_ADD: return "aj_list-video";
     case AJ_SELOS_PACOTE_REM: return "aj_list-video";

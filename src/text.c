@@ -516,6 +516,7 @@ static const struct { int corpo, peso; } ESTILOS[TXT_NFONTES] = {
   { 22, PESO_MEDIUM },   // TXT_R8_22M
   { 24, PESO_REGULAR },   // TXT_R8_24R
   { 22, PESO_REGULAR },   // TXT_R8_22R
+  { 76, PESO_EXTRA  },   // TXT_R8_76X
 };
 
 // CORPO E PESO de um estilo, para teste e diagnostico (o desenho nao usa:

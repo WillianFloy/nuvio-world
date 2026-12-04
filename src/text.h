@@ -256,6 +256,7 @@ typedef enum {
   TXT_R8_22M,      // 22 / 500
   TXT_R8_24R,      // 24 / 400
   TXT_R8_22R,      // 22 / 400 (descricoes da versao 7)
+  TXT_R8_76X,      // 76 / 800 ("Entrar na sua conta", Etapa 11)
   TXT_NFONTES
 } TxtEstilo;
 

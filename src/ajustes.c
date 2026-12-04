@@ -766,6 +766,8 @@ typedef enum {
   AJ_MENU_SEGURAR,         // APOSENTADO (27/11): era Folha | Desdobrar; so a Folha ficou. A chave fica (dados gravados)
   AJ_RELOGIO_REPOUSO,      // World 03/12: o relogio em repouso: 0 Capsula (S1) | 1 Hora livre (S2) (local)
   AJ_ADDON_LOGOS,          // World 03/12: Exibir logos dos addons (o campo logo do manifesto): V_LIGA, ligado (local)
+  AJ_LOGIN_FUNDO,          // World 03/12 (Etapa 11): fundo do Entrar na conta: 0 Arte | 1 Simbolo | 2 Grafite liso (local)
+  AJ_LOGIN_PARADO,         // World 03/12 (Etapa 11): tela de entrada parada: 0 30 s | 1 1 min | 2 Desligado (local)
   AJ_N
 } OpcaoId;
 _Static_assert(DEBRID_RD == 0 && DEBRID_TB == 1 && DEBRID_PM == 2 && DEBRID_AD == 3,
@@ -849,6 +851,8 @@ static const char *V_TAMANHO_GB[] = { "Sem limite", "1 GB", "2 GB", "4 GB", "8 G
 static const int   TAMANHO_GB[]   = { 0, 1, 2, 4, 8, 15, 30 };
 static const char *V_RELOGIO_12H[] = { "24 horas", "12 horas (AM/PM)" };
 static const char *V_RELOGIO_REPOUSO[] = { "Cápsula", "Hora livre" };
+static const char *V_LOGIN_FUNDO[] = { "Arte do catálogo", "Símbolo Nuvio World", "Grafite liso" };
+static const char *V_LOGIN_PARADO[] = { "Depois de 30 s", "Depois de 1 min", "Desligado" };
 static const char *V_LAYOUT_AJUSTES[] = { "Painel", "Lista" };   // #339
 static const char *V_DESCANSO_FONTE[]  = { "Catálogo", "Minha lista e Continuar" };
 static const char *V_BRILHO_PLAYER[] = { "100%", "80%", "65%", "50%" };
@@ -1922,6 +1926,8 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Menu de opções",                  V_MENU_SEGURAR, 1),      // menuSegurarLocal: aposentada (27/11), fora da tela
   ESC("Relógio em repouso",              V_RELOGIO_REPOUSO, 2),   // relogioRepousoLocal (World 03/12)
   ESC("Exibir logos dos addons",         V_LIGA, 2),   // addonLogosLocal (World 03/12)
+  ESC("Fundo",                           V_LOGIN_FUNDO, 3),  // loginFundoLocal (World 03/12, Etapa 11)
+  ESC("Trailers quando parado",          V_LOGIN_PARADO, 3), // loginParadoLocal (World 03/12, Etapa 11)
 };
 
 // Nome de cada opcao no arquivo. O formato era POSICIONAL — uma linha por
@@ -2268,6 +2274,8 @@ static const char *CHAVE[] = {
   "menuSegurarLocal",
   "relogioRepousoLocal",
   "addonLogosLocal",
+  "loginFundoLocal",
+  "loginParadoLocal",
 };
 // QUATRO VETORES PARALELOS indexados pelo mesmo enum AJ_*: OPCOES, CHAVE,
 // valor e as secoes. OPCOES ja e declarado [AJ_N], e `valor` aceita inicializacao
@@ -3130,6 +3138,10 @@ int ajustes_classif_player(void) { return lig(AJ_PLR_CLASSIF); }
 int ajustes_relogio_12h(void) { return valor[AJ_RELOGIO_12H] == 1; }
 int ajustes_relogio_livre(void) { return valor[AJ_RELOGIO_REPOUSO] == 1; }
 int ajustes_addon_logos(void) { return lig(AJ_ADDON_LOGOS); }
+int ajustes_login_fundo(void) { return valor[AJ_LOGIN_FUNDO]; }
+int ajustes_login_parado_ms(void) { return valor[AJ_LOGIN_PARADO] == 2 ? 0 : valor[AJ_LOGIN_PARADO] == 1 ? 60000 : 30000; }
+// Captura (tests/login_shot.c): o fundo e a tela parada sem passar pelos Ajustes.
+void ajustes_teste_login(int fundo, int parado) { valor[AJ_LOGIN_FUNDO] = fundo; valor[AJ_LOGIN_PARADO] = parado; }
 // GB da faixa de tamanho da escolha automatica; 0 = "Sem limite".
 int ajustes_tamanho_max_gb(void) { int v = valor[AJ_TAM_MAX]; return v < 0 || v >= (int)(sizeof TAMANHO_GB / sizeof *TAMANHO_GB) ? 0 : TAMANHO_GB[v]; }
 int ajustes_tamanho_min_gb(void) { int v = valor[AJ_TAM_MIN]; return v < 0 || v >= (int)(sizeof TAMANHO_GB / sizeof *TAMANHO_GB) ? 0 : TAMANHO_GB[v]; }
@@ -6201,6 +6213,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_RELOGIO: case AJ_RELOGIO_POS: case AJ_SAIDA_PLAYER: /* o web nao tem a ilha */
     case AJ_RELOGIO_12H:    /* formato da hora: desta TV */
     case AJ_RELOGIO_REPOUSO: /* o relogio em repouso: desta TV (o web nao tem a ilha) */
+    case AJ_LOGIN_FUNDO: case AJ_LOGIN_PARADO: /* a tela de entrada aparece antes da conta: desta TV */
     case AJ_PLR_CLASSIF:    /* o web nao tem esta escolha */
     case AJ_CW_RETIDO_TAMBEM: /* o web nao tem a ilha */
     case AJ_PS_CONTINUAR:   /* o web nao tem este cartao; escolha desta TV */
@@ -7456,6 +7469,7 @@ static int inativa(int op) {
     // Sem o relogio nao ha ilha para onde minimizar: sai para a pagina, como antes.
     case AJ_SAIDA_PLAYER: return !lig(AJ_RELOGIO);
     case AJ_RELOGIO_REPOUSO: return !lig(AJ_RELOGIO);
+    case AJ_LOGIN_PARADO: return valor[AJ_LOGIN_FUNDO] != 0;
     // So existe sessao para manter quando a saida vai para a ilha.
     case AJ_MANTER_VIDEO: return !ajustes_saida_player_home();
     case AJ_MANTER_PRAZO: return !ajustes_manter_video();
@@ -8123,6 +8137,8 @@ static const char *ajudaOpcaoBase(int op) {
     case AJ_MENU_CARTAZ: return "Ligado (padrão): o menu de contexto traz o cartaz ampliado com logo, notas e sinopse, e a Home continua atrás. Desligado: só a lista de ações ao lado do cartaz, sem ampliar. Vale só nesta TV.";
     case AJ_ABERTURA_FUNDO: return "O fundo da tela Cinema da abertura. Desligado: preto. Arte: o backdrop do título, nítido, com véu escuro. Arte borrada (padrão): o backdrop ampliado, desfocado e escurecido, com o logo no centro. Vale só nesta TV.";
     case AJ_PLR_CLASSIF: return "Ligado (padrão): no começo do filme, a ilha mostra a classificação indicativa e os avisos do guia parental (violência, nudez, palavrões). Desligado: o player não mostra nada disso.";
+    case AJ_LOGIN_FUNDO: return "O que fica atrás da tela Entrar na conta: a arte dos títulos em alta, o símbolo Nuvio World em movimento lento, ou grafite liso (o mais leve para TVs fracas). Vale só nesta TV.";
+    case AJ_LOGIN_PARADO: return "Sem mexer no controle por esse tempo, a tela Entrar na conta se recolhe e a arte ocupa a tela inteira. Qualquer tecla volta, com o mesmo código. Só acontece com o fundo Arte do catálogo.";
     case AJ_RELOGIO_REPOUSO: return "Cápsula: a hora fica numa linha com fundo. Hora livre: só o texto da hora, com sombra; o fundo aparece quando chega um aviso. Vale só nesta TV.";
     case AJ_RELOGIO_12H: return "Como a hora aparece no relógio, na tela de descanso, no fim do filme e no guia de TV: 18:30 ou 6:30 PM.";
     case AJ_RELOGIO_POS: return "Em que canto de cima fica a pílula do relógio e dos avisos. Automática fica à direita, em qualquer layout. Esquerda no layout Dinâmica fica ao lado da pílula do menu.";
@@ -10973,6 +10989,7 @@ static AjPreview familiaPreviaOpcao(int op) {
     case AJ_AVANCADAS: case AJ_LOGO_APP: case AJ_ABERTURA: case AJ_TEMA_FUNDO: case AJ_ABERTURA_VIDEO:
     case AJ_ESMAECER: case AJ_BRILHO_PLAYER: case AJ_HDR_UI: case AJ_MANTER_VIDEO:
     case AJ_DESCANSO_ESTILO: case AJ_DESCANSO_FONTE:
+    case AJ_LOGIN_FUNDO: case AJ_LOGIN_PARADO:
       return AJPV_INTERFACE;
     case AJ_PERFIL_ATIVO: case AJ_SYNC: case AJ_SAIR:
     case AJ_PERFIL_PESQ: case AJ_PERFIL_EDITAR: case AJ_ADDONS_PRINCIPAL: case AJ_PROVEDORES_ESCOPO: case AJ_ENQUETES:

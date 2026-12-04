@@ -534,6 +534,8 @@ int   ajustes_relogio_ligado(void);
 int   ajustes_relogio_pos(void);
 int   ajustes_relogio_12h(void);
 int   ajustes_relogio_livre(void);
+int   ajustes_login_fundo(void);      // World 03/12 (Etapa 11): 0 arte | 1 simbolo | 2 grafite
+int   ajustes_login_parado_ms(void);  // World 03/12 (Etapa 11): ms sem tecla ate a tela recolher (0 = nunca)
 int   ajustes_addon_logos(void);   // World 03/12: 1 = mostrar o logo do manifesto (addonlogo.h)  // World 03/12: 1 = S2 Hora livre (so o texto em repouso)   // 1 = 12 h com AM/PM (relogio.h)
 // Local interface factor: 0.8..1.5, or automatic from physical panel size.
 // #477: synopsis typography follows the local Synopsis size (Normal/Grande).

@@ -61,6 +61,7 @@ alarm-clock badge-check captions chart-column chevrons-down circle-check circle-
 pipette blend spotlight paint-roller
 ellipsis
 hard-drive volume-2 package tag
+qr-code mail cloud-off
 "
 # A linha que comeca em "clock" e da ILHA DO RELOGIO (02/10, mockup aprovado em design/ilha):
 # os icones dos avisos (alerta, wifi, debrid baixando, Trakt desconectado...) e
@@ -75,6 +76,8 @@ hard-drive volume-2 package tag
 # os discos da lista, as pecas da previa, capitulos e recursos do guia.
 # A penultima linha e da REGUA de cores (05/10): um desenho por dinamica (Da arte,
 # Gradiente, Imersiva, Textura), que antes mostravam todas a mesma miniatura.
+# A linha "qr-code mail cloud-off" e da tela ENTRAR NA CONTA (World 03/12,
+# Etapa 11): o seletor Codigo QR | E-mail e senha e o erro de servidor.
 # A ultima e do "..." da pagina do titulo (06/10): o circular "Mais opcoes" que
 # guarda trailer, Explorar, Trocar arte e Recomendar (src/detmais.h).
 # A de baixo e do TEXTO DO ADDON na folha de fontes (07/10): os emojis do AIOStreams

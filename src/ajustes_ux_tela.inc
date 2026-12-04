@@ -72,6 +72,8 @@ static const Item TELA[] = {
       OPC(AJ_ICONE_APP),
     ROT("Tela de descanso"),
       OPC(AJ_ESMAECER), OPC(AJ_DESCANSO_ESTILO), OPC(AJ_DESCANSO_FONTE),
+    ROT("Tela de entrada"),
+      OPC(AJ_LOGIN_FUNDO), OPC(AJ_LOGIN_PARADO),
     MAIS(),
     ROT("Vidro"), OPC(AJ_VIDRO_OPAC), OPC(AJ_VIDRO_FOSCO), OPC(AJ_VIDRO_QUALIDADE),
 

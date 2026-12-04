@@ -366,3 +366,5 @@
   0, /* R8: hold-OK menu: Folha only (Desdobrar retired 27/11), local */
   0, /* World 03/12: clock at rest: Capsula (S1; Hora livre = 1), local */
   0, /* World 03/12: addon logos: LIGADO (V_LIGA: 0 = Ligado), local */
+  0, /* World 03/12 (Etapa 11): login background: catalog art, local */
+  0, /* World 03/12 (Etapa 11): login idle: after 30 s, local */
