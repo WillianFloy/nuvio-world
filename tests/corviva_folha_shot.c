@@ -56,7 +56,7 @@ int main(int argc, char **argv) {
   static const float escuro[3] = { 0.051f, 0.051f, 0.051f }, cinza[3] = { 0.16f, 0.16f, 0.17f };
   SDL_Init(0); IMG_Init(IMG_INIT_PNG | IMG_INIT_JPG); TTF_Init();
   fonte = TTF_OpenFont("deploy/app/fonts/InterDisplay-Regular.ttf", 15);
-  fonteB = TTF_OpenFont("deploy/app/fonts/InterDisplay-Bold.ttf", 20);
+  fonteB = TTF_OpenFont("deploy/app/fonts/Inter-Bold.ttf", 20);
   folha = SDL_CreateRGBSurfaceWithFormat(0, 1500, 40 + n * H, 32, SDL_PIXELFORMAT_ARGB8888);
   SDL_FillRect(folha, NULL, cor(folha, escuro));
   texto(folha, fonte, "fundo | logo | ARTE: destaque, degrade, luzes E/D/T/B | LOGO: destaque, degrade | FINAL (cor da logo ligada)", 10, 10, 200);

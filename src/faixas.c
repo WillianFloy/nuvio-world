@@ -32,6 +32,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
+#include "textvar_m.h"   // T006 2c: familia por tela (so Android)
 
 // 1400 e nao 1180: com a terceira coluna, "Muito pequena" e "Escuro 100%" nao
 // cabiam no espaco do valor e saiam cortados. A folha de AUDIO, que tem uma
@@ -1588,7 +1589,7 @@ static void linhaLista(int col, int i, float x, float y, float w, float a) {
   ativo = col == 0 ? i == video_audio_atual() : legDaLinha(i - 1) == legendaAtiva();
   { float tx = x + 22.0f + 52.0f + 18.0f, tw = w - (tx - x) - 22.0f - (ativo ? 46.0f : 0.0f);
     int c = sel ? 255 : 219, cs = 122;
-    TxtLinha ln = txt_linha_corta(TXT_ILHA_FORTE, nome, c, c, c - 2, 255, tw);
+    TxtLinha ln = txt_linha_corta(TXT_M_ILHA_FORTE_M, nome, c, c, c - 2, 255, tw);
     TxtLinha ls = txt_linha_corta(TXT_ILHA_GENERO, sub, cs, cs, cs - 2, 255, tw);
     float th = (float)ln.h + (sub[0] ? 5.0f + (float)ls.h : 0.0f), ty = y + (IL_LN_H - th) * 0.5f;
     txt_desenhar_alpha(ln, tx, ty, a);
@@ -2078,7 +2079,7 @@ static void fontesCtl(GfxRect r, float a, int ativo) {
     float ai = a * anim_clamp(ctlAnim * 1.7f - (float)i * 0.12f, 0.0f, 1.0f);
     int em = i == player_leg_estilo()->familia, sel = i == ctlSub;
     float tw = cw - 40.0f - 34.0f;
-    TxtLinha n = txt_linha_corta_familia(TXT_G30B, TXT_FAMILIAS_PT[i], 243, 242, 239, sel ? 255 : 220, tw, (TxtFamilia)i);
+    TxtLinha n = txt_linha_corta_familia(TXT_G30B_AMOSTRA, TXT_FAMILIAS_PT[i], 243, 242, 239, sel ? 255 : 220, tw, (TxtFamilia)i);
     if (sel) plrui_linha_foco(c, 22.0f, ai); else fundoCtl(c, ai);
     txt_desenhar_alpha(n, c.x + 22.0f, c.y + (c.h - (float)n.h) * 0.5f, ai);
     if (em) gfx_icone((GfxRect){ c.x + c.w - 22.0f - 26.0f, c.y + (c.h - 26.0f) * 0.5f, 26.0f, 26.0f }, "pl_check", ar, ag, ab, ai);

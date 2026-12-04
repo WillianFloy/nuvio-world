@@ -78,7 +78,7 @@ void plrguia_pedir(float tg, float osd, const char *classificacao) {
   if (temSelo && kb > 0.0f) {
     float s = 0.9f + 0.1f * kb, w = 76.0f * s, bx = tx + (76.0f - w) * 0.5f, by = y0 + (76.0f - w) * 0.5f;
     int tc = fx->escuro ? 17 : 255;
-    TxtLinha tl = txt_linha(strlen(classificacao) > 2 ? TXT_R8_26X : TXT_R8_40X, fx == &neutra ? classificacao : fx->cod, tc, tc, tc, 255);
+    TxtLinha tl = txt_linha(strlen(classificacao) > 2 ? TXT_R8_26X : TXT_RM_40X, fx == &neutra ? classificacao : fx->cod, tc, tc, tc, 255);
     gfx_rect((GfxRect){ bx - 10.0f, by + 4.0f, w + 20.0f, w + 20.0f }, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, 0, 0, 0, 0.45f * kb);
     gfx_cor((GfxRect){ bx, by, w, w }, 12.0f / w, fx->r, fx->g, fx->b, kb);
     if (fx->contorno) gfx_anel((GfxRect){ bx, by, w, w }, 12.0f / w, 2.0f, 1, 1, 1, 0.7f * kb);

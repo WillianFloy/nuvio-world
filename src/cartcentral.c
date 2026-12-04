@@ -156,8 +156,8 @@ void cartcentral_desenhar(Uint32 agora) {
   // do envio ou do sucesso).
   tw = CC_W - CC_PAD * 2.0f - CC_ICO - 28.0f;
   textoH = 0.0f;
-  textoH += txt_bloco(TXT_R8_34B, C.titulo, 0, 0, 0, 0, -4000.0f, tw, 42.0f, 0.0f, 2) + 12.0f;
-  if (C.texto[0]) textoH += txt_bloco(TXT_R8_22M, C.texto, 0, 0, 0, 0, -4000.0f, tw, 32.0f, 0.0f, 4);
+  textoH += txt_bloco(TXT_RM_34B, C.titulo, 0, 0, 0, 0, -4000.0f, tw, 42.0f, 0.0f, 2) + 12.0f;
+  if (C.texto[0]) textoH += txt_bloco(TXT_RM_22M, C.texto, 0, 0, 0, 0, -4000.0f, tw, 32.0f, 0.0f, 4);
   { float corpo = textoH > CC_ICO ? textoH : CC_ICO;
     float baixo = n > 0 ? CC_BT_H : 40.0f;
     float alvoH = CC_PAD + corpo + 32.0f + baixo + CC_PAD;
@@ -191,13 +191,13 @@ void cartcentral_desenhar(Uint32 agora) {
   { float tx = X + CC_PAD + CC_ICO + 28.0f;
     float corpo = textoH > CC_ICO ? textoH : CC_ICO;
     y = Y + CC_PAD + (corpo - textoH) * 0.5f;
-    y += txt_bloco(TXT_R8_34B, C.titulo, 255, 255, 255, tx, y, tw, 42.0f, k, 2) + 12.0f;
-    if (C.texto[0]) txt_bloco(TXT_R8_22M, C.texto, 190, 192, 200, tx, y, tw, 32.0f, k, 4);
+    y += txt_bloco(TXT_RM_34B, C.titulo, 255, 255, 255, tx, y, tw, 42.0f, k, 2) + 12.0f;
+    if (C.texto[0]) txt_bloco(TXT_RM_22M, C.texto, 190, 192, 200, tx, y, tw, 32.0f, k, 4);
     y = Y + CC_PAD + corpo + 32.0f; }
   // A linha de baixo.
   if (C.est == CC_ENVIANDO) {
     // "Enviando…" e o fio indeterminado correndo na base do cartao.
-    TxtLinha t = txt_linha(TXT_R8_22M, i18n("Enviando…"), 214, 214, 220, 255);
+    TxtLinha t = txt_linha(TXT_RM_22M, i18n("Enviando…"), 214, 214, 220, 255);
     float fy = Y + H - 3.0f, fw = CC_W - CC_RAIO * 2.0f, seg = fw * 0.32f;
     float p = (float)((agora - C.estDesde) % 1400u) / 1400.0f, ar, ag, ab, x0, x1;
     txt_desenhar_alpha(t, X + CC_PAD, y + 20.0f - (float)t.h * 0.5f, k);
@@ -220,7 +220,7 @@ void cartcentral_desenhar(Uint32 agora) {
       int f = C.foco == i;
       TxtLinha t;
       gfx_cor(b, 0.5f, f ? 1.0f : s3[0], f ? 1.0f : s3[1], f ? 1.0f : s3[2], k);
-      t = txt_linha_corta(TXT_R8_23S, rot[i], f ? 17 : 243, f ? 17 : 242, f ? 19 : 239, 255, bw - 32.0f);
+      t = txt_linha_corta(TXT_RM_23S, rot[i], f ? 17 : 243, f ? 17 : 242, f ? 19 : 239, 255, bw - 32.0f);
       txt_desenhar_alpha(t, b.x + (b.w - (float)t.w) * 0.5f, b.y + (b.h - (float)t.h) * 0.5f, k);
       if (alvos) ponteiro_alvo(b.x, b.y, b.w, b.h, pontFoco, pontAtivar, i, 0);
     }

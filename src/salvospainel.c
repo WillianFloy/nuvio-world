@@ -70,6 +70,7 @@
 // camada no mesmo lugar, so com outro conteudo.
 #include "telefoneui.h"
 #include "menu.h"
+#include "textvar_i.h"   // T006 2c: familia por tela (so Android)
 // VERSAO 7 (Salvos C, 28/11): a gaveta de 760 px colada na borda direita,
 // da altura toda, em px de 1920 x 1080 REAIS (salvos_c.inc).
 #define SP_X          (NV_LAYOUT_REAL_W - SP_W)
@@ -2134,7 +2135,7 @@ static void extraSocial(int k) {
       if (menuSxPessoa[0]) {
         snprintf(pedidoPerfil, sizeof pedidoPerfil, "%s", menuSxPessoa);
         temPedidoPerfil = 1;
-        aberto = 0;
+        spainel_fechar();
       }
       break;
     case SPX_REMOVER:
@@ -2198,7 +2199,7 @@ static void abrirLinha(void) {
   if (foco >= 0 && foco < nLinhas) {
     snprintf(pedido, sizeof pedido, "%s", linhas[foco].id);
     temPedido = 1;
-    aberto = 0;
+    spainel_fechar();
   }
 }
 
@@ -2210,7 +2211,7 @@ static void okSocial(void) {
     if (ev && ev->imdb[0]) {
       snprintf(pedido, sizeof pedido, "%s", ev->imdb);
       temPedido = 1;
-      aberto = 0;
+      spainel_fechar();
     }
     return;
   }
@@ -2278,7 +2279,7 @@ static void okSocial(void) {
         if (social[foco].idx >= 0 && social[foco].idx < nCtts) {
           snprintf(pedidoPerfil, sizeof pedidoPerfil, "%s", ctts[social[foco].idx].id);
           temPedidoPerfil = 1;
-          aberto = 0;
+          spainel_fechar();
         }
         return;
 #if SP_V2
@@ -2389,7 +2390,7 @@ static void okSocial(void) {
           atividade_marcar_origem(recs[social[foco].idx].id, recs[social[foco].idx].imdb,
                                   recs[social[foco].idx].deNome);
           temPedido = 1;
-          aberto = 0;
+          spainel_fechar();
         }
         return;
     }
@@ -2647,9 +2648,9 @@ void spainel_evento(const SDL_Event *e) {
         if (it && it->imdb[0]) {
           snprintf(pedido, sizeof pedido, "%s", it->imdb);
           temPedido = 1;
-          aberto = 0;
+          spainel_fechar();
         }
-      } else if (foco == nAg) { temPedidoAgenda = 1; aberto = 0; }
+      } else if (foco == nAg) { temPedidoAgenda = 1; spainel_fechar(); }
       return;
     }
     // ATIVIDADE E AMIGOS: titulo e amigo tem menu (OK longo); o resto decide

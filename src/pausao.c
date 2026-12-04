@@ -24,6 +24,7 @@
 #include <time.h>
 #include <stdio.h>
 #include <string.h>
+#include "textvar_m.h"   // T006 2c: familia por tela (so Android)
 
 // Os cinco segundos do web (playerScreen.js:567). Nao e um numero de gosto: e o
 // que separa "parei um instante" de "parei para ler". Encurtar faz o painel

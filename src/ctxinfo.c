@@ -20,6 +20,7 @@
 #include <ctype.h>
 #define NV_ESCALA_TELA   // mede pela tela virtual, como ctxmenu.c (escala.h)
 #include "escala.h"
+#include "textvar_m.h"   // T006 2c: familia por tela (so Android)
 
 #define CTXI_BORDA   48.0f   // a mesma margem minima do menu (CTX_BORDA)
 #define CTXI_AO_LADO 30.0f   // do cartaz ao menu (CTX_AO_LADO)

@@ -370,7 +370,7 @@ static void desenhaConvite(float x0, float y, float alt, int focada, Uint32 agor
   if (cel && cod[0]) {
     float hx = r.x + r.w - 48.0f - bd - 40.0f - 300.0f, hy = r.y + 30.0f;
     TxtLinha k = txt_linha(TXT_G16B, i18n("SEU CÓDIGO"), 168, 166, 178, 255);
-    TxtLinha c = txt_linha(TXT_MONO18B, cod, 246, 246, 250, 255);
+    TxtLinha c = txt_linha(TXT_QR_COD, cod, 246, 246, 250, 255);
     if (hx > tx + 240.0f) {
       gfx_cor((GfxRect){ hx - 30.0f, r.y + 24.0f, 1.0f, r.h - 48.0f }, 0, 1, 1, 1, 0.10f);
       txt_desenhar(k, hx, hy);

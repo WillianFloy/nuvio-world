@@ -210,7 +210,7 @@ static void r8Linha(GfxRect r, const char *icone, const char *rot, float a) {
   TxtLinha t;
   if (a <= 0.003f) return;
   gfx_icone((GfxRect){ r.x + r8LinPad, r.y + (r.h - 26.0f) * 0.5f, 26.0f, 26.0f }, icone, R8_OSSO, a);
-  t = txt_linha_corta(TXT_R8_23S, rot, 244, 242, 238, 255, r.w - r8LinPad - 26.0f - 14.0f - r8LinPad);
+  t = txt_linha_corta(TXT_RM_23S, rot, 244, 242, 238, 255, r.w - r8LinPad - 26.0f - 14.0f - r8LinPad);
   txt_desenhar_alpha(t, r.x + r8LinPad + 26.0f + 14.0f, r.y + (r.h - (float)t.h) * 0.5f, a);
 }
 // A pilula de foco (r8_foco_linha: raio 10, veu 10 %, contorno de 1,5 px a
@@ -410,7 +410,7 @@ static void r8Estilos(R8Lista L, float trA, float trDx, double t, float (*cascat
       TxtLinha tl;
       if (aberto && c > 0.5f) ponteiro_alvo(r.x, r.y, r.w, r.h, ponteiroEstFoco, ponteiroEstOk, i, 0);
       estGlifo((GfxRect){ r.x + r8LinPad, r.y + (r.h - 26.0f) * 0.5f, 26.0f, 26.0f }, estTipo(i), 0.95f, c);
-      tl = txt_linha_corta(TXT_R8_23S, estLin[i].rotulo, 244, 242, 238, 255, r.w - 160.0f);
+      tl = txt_linha_corta(TXT_RM_23S, estLin[i].rotulo, 244, 242, 238, 255, r.w - 160.0f);
       txt_desenhar_alpha(tl, r.x + r8LinPad + 40.0f, r.y + (r.h - (float)tl.h) * 0.5f, c * (i == estFoco ? 1.0f : 0.72f));
       // O tamanho: as letras na ponta; a escolhida em osso, as outras apagadas.
       if (estLin[i].n > 1) {
@@ -423,7 +423,7 @@ static void r8Estilos(R8Lista L, float trA, float trDx, double t, float (*cascat
           if (pal[0]) { letra[k++] = pal[0];
             while (k < 6 && ((unsigned char)pal[k] & 0xC0) == 0x80) { letra[k] = pal[k]; k++; } }
           letra[k] = 0;
-          l = txt_linha(TXT_R8_19S, letra, 244, 242, 238, 255);
+          l = txt_linha(TXT_RM_19S, letra, 244, 242, 238, 255);
           x -= 30.0f;
           if (esc && i == estFoco) gfx_cor((GfxRect){ x, r.y + (r.h - 30.0f) * 0.5f, 30.0f, 30.0f }, 0.5f, 1, 1, 1, 0.16f * c);
           txt_desenhar_alpha(l, x + (30.0f - (float)l.w) * 0.5f, r.y + (r.h - (float)l.h) * 0.5f,
@@ -463,11 +463,11 @@ static float r8Confirmacao(const CatItem *ci, float x, float y, float w, float a
   r8mola_valor(&r8Foco, t, &fp);
   bx = x - 18.0f;
   { float wb[2]; const char *rot[2] = { i18n(botao), i18n("Cancelar") };
-    for (i = 0; i < 2; i++) wb[i] = (float)txt_largura(TXT_R8_23S, rot[i]) + 56.0f;
+    for (i = 0; i < 2; i++) wb[i] = (float)txt_largura(TXT_RM_23S, rot[i]) + 56.0f;
     r8Pilula((GfxRect){ bx + (fp > 0.5f ? wb[0] + 12.0f : 0.0f), y, fp > 0.5f ? wb[1] : wb[0], R8M_ACAO_H },
              R8_RAIO_PAINEL, a, 0.03f, t);
     for (i = 0; i < 2; i++) {
-      TxtLinha l = txt_linha(TXT_R8_23S, rot[i], 244, 242, 238, 255);
+      TxtLinha l = txt_linha(TXT_RM_23S, rot[i], 244, 242, 238, 255);
       if (aberto && a > 0.5f && ponteiro_ativo())
         ponteiro_alvo(bx, y, wb[i], R8M_ACAO_H, ponteiroConfFoco, ponteiroConfOk, i, 0);
       txt_desenhar_alpha(l, bx + 28.0f, y + (R8M_ACAO_H - (float)l.h) * 0.5f, a);
@@ -530,7 +530,7 @@ static void r8DesenharFolha(const CatItem *ci, double t, float m, float aGeral) 
     TxtLinha l;
     float tx = x + R8M_FOLHA_P, tWid = R8M_FOLHA_W - 2.0f * R8M_FOLHA_P;
     r8Maiusc(nome && nome[0] ? nome : i18n("Estilo da fileira"), tit, sizeof tit);
-    l = txt_linha_corta(TXT_R8_40X, tit, 244, 242, 238, 255, tWid);
+    l = txt_linha_corta(TXT_RM_40X, tit, 244, 242, 238, 255, tWid);
     txt_desenhar_alpha(l, tx, R8M_ARTE_H - 64.0f, sa);
     r8Geo.tituloY = R8M_ARTE_H - 64.0f; r8Geo.tituloA = sa;
     { float mx = tx, my = R8M_ARTE_H + 8.0f, mw = tWid;
@@ -543,15 +543,15 @@ static void r8DesenharFolha(const CatItem *ci, double t, float m, float aGeral) 
           char n[24];
           snprintf(n, sizeof n, idioma_ponto_decimal(ajustes_idioma()) ? "IMDb %d.%d" : "IMDb %d,%d",
                    inf.notaImdb / 10, inf.notaImdb % 10);
-          l = txt_linha(TXT_R8_19S, n, 244, 242, 238, 255);
+          l = txt_linha(TXT_RM_19S, n, 244, 242, 238, 255);
           txt_desenhar_alpha(l, mx, my, sa);
           mx += (float)l.w + 18.0f; mw -= (float)l.w + 18.0f;
         }
         snprintf(meta, sizeof meta, "%s%s%s", inf.meta, inf.meta[0] && inf.classif[0] ? " \xc2\xb7 " : "", inf.classif);
       }
       if (meta[0] && mw > 40.0f) {
-        l = falha ? txt_linha_corta(TXT_R8_19S, meta, 240, 190, 130, 255, mw)
-                  : txt_linha_corta(TXT_R8_19S, meta, 180, 177, 171, 255, mw);
+        l = falha ? txt_linha_corta(TXT_RM_19S, meta, 240, 190, 130, 255, mw)
+                  : txt_linha_corta(TXT_RM_19S, meta, 180, 177, 171, 255, mw);
         txt_desenhar_alpha(l, mx, my, sa);
       } } }
   { R8Lista L = { x + R8M_FOLHA_LX, R8M_ACAO_Y0, R8M_FOLHA_W - 2.0f * R8M_FOLHA_LX,
@@ -562,7 +562,7 @@ static void r8DesenharFolha(const CatItem *ci, double t, float m, float aGeral) 
       // A SINOPSE (e onde a pessoa parou) embaixo das acoes, ate o fim da folha.
       { float y = L.y + L.passo * (float)nOps + 28.0f, c = tw[0] * sa;
         if (inf.prog[0] && y + 30.0f < teto) {
-          TxtLinha p = txt_linha_corta(TXT_R8_19S, inf.prog, 244, 242, 238, 255, tWid);
+          TxtLinha p = txt_linha_corta(TXT_RM_19S, inf.prog, 244, 242, 238, 255, tWid);
           txt_desenhar_alpha(p, tx + tdx[0], y, c);
           if (inf.progFrac > 0.0f) {
             gfx_cor((GfxRect){ tx + tdx[0], y + 30.0f, tWid, 4.0f }, 0.5f, 1, 1, 1, 0.14f * c);

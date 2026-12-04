@@ -44,7 +44,7 @@ static const char *DOC =
   "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
   "Dialogue: 0,0:00:00.00,0:00:09.00,Default,,0,0,0,,Fala que precisa aparecer\n";
 
-static const char *NOMES[3] = { "InterDisplay-Regular.ttf", "InterDisplay-Bold.ttf", "InterDisplay-Medium.ttf" };
+static const char *NOMES[3] = { "InterDisplay-Regular.ttf", "Inter-Bold.ttf", "Inter-Medium.ttf" };
 static char *fonte[3]; static size_t tamFonte[3];
 static unsigned g;
 

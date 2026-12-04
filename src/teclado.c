@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include "textvar_i.h"   // T006 2c: familia por tela (so Android)
 
 // AS MESMAS MEDIDAS DA GRADE DA BUSCA (busca.c): tecla de 74 com vao de 12, e
 // o mesmo crescimento de 10% no foco. Nao e coincidencia nem copia — e o

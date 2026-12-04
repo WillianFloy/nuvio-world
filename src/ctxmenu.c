@@ -46,6 +46,7 @@
 #include "telefoneui.h"
 #define NV_ESCALA_TELA   // o arquivo inteiro mede pela tela virtual (escala.h)
 #include "escala.h"
+#include "textvar_m.h"   // T006 2c: familia por tela (so Android)
 
 // Optional imports belong to consumers: public declarations keep producers strong.
 extern int tirarremoto_capturar(TirarRemotoPedido *, const char *) NV_PERFIL_OPCIONAL;

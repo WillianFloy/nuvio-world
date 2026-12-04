@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include "textvar_m.h"   // T006 2c: familia por tela (so Android)
 
 // A mola da ilha (ilha.c, ILHA_MOLA_W/Z; o Spotlight usa a mesma, SP_MOLA).
 #define MOLA_W 10.0f
@@ -349,13 +350,13 @@ static void gavetaDesenhar(Uint32 agora) {
     { float yc = PLR_GAV_CAB * 0.5f, xx = R.x + 32.0f, dirX = R.x + R.w - 32.0f;
       TxtLinha lh;
       horaAgora(h, sizeof h, fim, sizeof fim);
-      lh = txt_linha(TXT_G23B, h, 243, 242, 239, 255);
+      lh = txt_linha(TXT_M_G23B_B, h, 243, 242, 239, 255);
       txt_desenhar_alpha(lh, xx, yc - (float)lh.h * 0.5f, ca);
       xx += (float)lh.w + 14.0f;
       gfx_cor((GfxRect){ xx, yc - 15.0f, 1.0f, 30.0f }, 0.0f, 1, 1, 1, 0.18f * ca);
       xx += 15.0f;
       if (gav.texto && gav.texto[0]) {
-        TxtLinha ln = txt_linha(TXT_G23B, gav.texto, 243, 242, 239, 255);
+        TxtLinha ln = txt_linha(TXT_M_G23B_B, gav.texto, 243, 242, 239, 255);
         txt_desenhar_alpha(ln, xx, yc - (float)ln.h * 0.5f, ca);
         xx += (float)ln.w + 14.0f;
       }

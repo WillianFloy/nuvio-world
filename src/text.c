@@ -116,7 +116,11 @@ static SDL_RWops     *rwFonteCam[TXT_NCAM][TXT_FAMILIA_N][TXT_NFONTES];
 // familia (ver arquivoDoPeso), para a escolha de fonte da interface continuar
 // valendo inteira. O QUINTO e o 600 das pecas R8 (PESO_SEMI,
 // fonts/Montserrat-SemiBold.ttf, mesma origem), com a mesma regra do 800.
-#define TXT_NMONO 5
+// Os QUATRO ULTIMOS (T006, passo 2a): [5] e [6] sao a JetBrains Mono NL 500 e 700
+// (PESO_MONO_M / PESO_MONO_BD, em toda familia, como a mono do registro); [7] e
+// [8] sao Inter 4.0 SemiBold e ExtraBold (600 e 800), que PESO_SEMI / PESO_EXTRA
+// usam so em estilo com familia FORCADA em Inter (ver ESTILOS e arquivoDoPeso).
+#define TXT_NMONO 9
 static char           caminhoMono[TXT_NMONO][512];
 static unsigned char *bytesMono[TXT_NMONO];
 static size_t         tamMono[TXT_NMONO];
@@ -272,8 +276,35 @@ enum { PESO_REGULAR, PESO_MEDIUM, PESO_BOLD,
        PESO_EXTRA,
        // 600 das pecas R8. Mesma regra do 800: so a Montserrat tem o arquivo;
        // nas outras familias (e sem o arquivo) cai no Bold da familia.
-       PESO_SEMI };
-static const struct { int corpo, peso; } ESTILOS[TXT_NFONTES] = {
+       PESO_SEMI,
+       // JetBrains Mono NL 500 e 700 (T006, passo 2a: o .end e o #vc do qrp).
+       // Mesma regra da mono do registro: o arquivo vale em toda familia. Sem
+       // o arquivo, cai no Medium/Bold da familia. A ORDEM importa: o indice em
+       // caminhoMono e (peso - PESO_MONO_R).
+       PESO_MONO_M, PESO_MONO_BD };
+// FAMILIA E PESO POR ESTILO (T006, passo 2a). `fam` = 0: o estilo segue a fonte
+// escolhida em Ajustes (o comportamento de sempre, todos os estilos de hoje).
+// `fam` = FAM(TXT_FAMILIA_X): o estilo usa SEMPRE essa familia, qualquer que
+// seja a escolha de Ajustes, e o peso e o real daquela familia:
+//   Inter       PESO_REGULAR 400, PESO_MEDIUM 500, PESO_SEMI 600, PESO_BOLD 700, PESO_EXTRA 800;
+//   Montserrat  PESO_FINO 200 (so digitos e ':'), 400, 500, 600, 700, 800 (idem acima).
+// PESO_SEMI / PESO_EXTRA SEM familia forcada seguem como antes (Montserrat tem o
+// arquivo; as outras familias caem no Bold), para os estilos existentes nao mudarem.
+// A mono 500/700 e PESO_MONO_M / PESO_MONO_BD, com ou sem familia forcada.
+// Familia forcada que nao e a da interface: so os bytes e os estilos usados, sob
+// demanda (fonteDe -> carregarFamiliaBytes). Fora do Android a familia Inter e a
+// InterDisplay (400/500/700): Inter 600/800 reais so existem como arquivo.
+#define FAM(f) ((f) + 1)
+// T006 passo 2b: familia por TELA so no Android (o protocolo manda). Fora dele
+// `fam` fica 0 e todos os estilos seguem a escolha de Ajustes, como antes.
+#ifdef NV_ANDROID
+#define A_INTER FAM(TXT_FAMILIA_INTER)
+#define A_MONT  FAM(TXT_FAMILIA_MONTSERRAT)
+#else
+#define A_INTER 0
+#define A_MONT  0
+#endif
+static const struct { int corpo, peso, fam; } ESTILOS[TXT_NFONTES] = {
   { NV_FT_TITULO1,  PESO_BOLD   },   // titulo do filme na tela de detalhe
   // ERA PESO_REGULAR, pelo cabecalho espacado da pagina de titulo do app da
   // Apple. Esse cabecalho NAO EXISTE MAIS: a tela de detalhe do web e um
@@ -295,7 +326,7 @@ static const struct { int corpo, peso; } ESTILOS[TXT_NFONTES] = {
   // Player, do app web: titulo em 700 e o corpo em 400 (.player-title tem
   // font-weight 700; .player-subtitle e .player-time-label nao declaram peso e
   // herdam o normal).
-  { NV_FT_PLR_TITULO, PESO_BOLD    },
+  { NV_FT_PLR_TITULO, PESO_BOLD, A_INTER },   // plr-v10: titulo do player (Inter 700)
   { NV_FT_PLR_CORPO,  PESO_REGULAR },
   { NV_FT_ROW_TITULO, PESO_BOLD    },  // .home-row-title (600)
   // Linha secundaria do hero em tela cheia. 600 sobre fundo escuro: Bold,
@@ -388,7 +419,7 @@ static const struct { int corpo, peso; } ESTILOS[TXT_NFONTES] = {
   { 20, PESO_BOLD    },   // TXT_G20B
   { 20, PESO_MEDIUM  },   // TXT_G20M
   { 21, PESO_BOLD    },   // TXT_G21B
-  { 22, PESO_MEDIUM  },   // TXT_G22M
+  { 22, PESO_MEDIUM  , A_INTER },   // TXT_G22M
   { 23, PESO_BOLD    },   // TXT_G23B
   { 26, PESO_BOLD    },   // TXT_G26B
   { 28, PESO_BOLD    },   // TXT_G28B
@@ -434,8 +465,8 @@ static const struct { int corpo, peso; } ESTILOS[TXT_NFONTES] = {
   { 26, PESO_BOLD    },   // TXT_V2_LN_B
   { 48, PESO_BOLD    },   // TXT_V2_A3TIT
   { 28, PESO_BOLD    },   // TXT_ILHA_NOME_L (24 + 17 %)
-  { 22, PESO_REGULAR },   // TXT_ILHA_SUB_L (19 + 16 %)
-  { 17, PESO_REGULAR },   // TXT_ILHA_HORA_L (15 + 13 %)
+  { 22, PESO_REGULAR , A_INTER },   // TXT_ILHA_SUB_L (19 + 16 %)
+  { 17, PESO_REGULAR , A_INTER },   // TXT_ILHA_HORA_L (15 + 13 %)
   { 124, PESO_BOLD   },   // TXT_W20_HERO (mockup 120/800)
   { 24, PESO_BOLD    },   // TXT_W20_24B (24/600)
   { 230, PESO_FINO   },   // TXT_DESC_HORA: numeral do relogio da tela de descanso
@@ -468,55 +499,173 @@ static const struct { int corpo, peso; } ESTILOS[TXT_NFONTES] = {
   { 30, PESO_MEDIUM },  // TXT_W_LN
   { 30, PESO_BOLD },    // TXT_W_LN_B
   // Pecas R8 (text.h, TXT_R8_*), na mesma ordem do enum.
-  { 64, PESO_EXTRA  },   // TXT_R8_64X
+  { 64, PESO_EXTRA  , A_INTER },   // TXT_R8_64X
   { 60, PESO_EXTRA  },   // TXT_R8_60X
-  { 44, PESO_EXTRA  },   // TXT_R8_44X
-  { 40, PESO_EXTRA  },   // TXT_R8_40X
+  { 44, PESO_EXTRA  , A_MONT },   // TXT_R8_44X
+  { 40, PESO_EXTRA  , A_INTER },   // TXT_R8_40X
   { 34, PESO_EXTRA  },   // TXT_R8_34X
   { 30, PESO_EXTRA  },   // TXT_R8_30X
-  { 28, PESO_EXTRA  },   // TXT_R8_28X
-  { 26, PESO_EXTRA  },   // TXT_R8_26X
-  { 44, PESO_BOLD   },   // TXT_R8_44B
-  { 30, PESO_BOLD   },   // TXT_R8_30B
-  { 26, PESO_BOLD   },   // TXT_R8_26B
-  { 24, PESO_BOLD   },   // TXT_R8_24B
+  { 28, PESO_EXTRA  , A_MONT },   // TXT_R8_28X
+  { 26, PESO_EXTRA  , A_MONT },   // TXT_R8_26X
+  { 44, PESO_BOLD   , A_INTER },   // TXT_R8_44B
+  { 30, PESO_BOLD   , A_INTER },   // TXT_R8_30B
+  { 26, PESO_BOLD   , A_INTER },   // TXT_R8_26B
+  { 24, PESO_BOLD   , A_INTER },   // TXT_R8_24B
   { 23, PESO_BOLD   },   // TXT_R8_23B
   { 22, PESO_BOLD   },   // TXT_R8_22B
   { 20, PESO_BOLD   },   // TXT_R8_20B
-  { 19, PESO_BOLD   },   // TXT_R8_19B
-  { 15, PESO_BOLD   },   // TXT_R8_15B
+  { 19, PESO_BOLD   , A_INTER },   // TXT_R8_19B
+  { 15, PESO_BOLD   , A_INTER },   // TXT_R8_15B
   { 14, PESO_BOLD   },   // TXT_R8_14B
   { 12, PESO_BOLD   },   // TXT_R8_12B
-  { 34, PESO_SEMI   },   // TXT_R8_34S
-  { 30, PESO_SEMI   },   // TXT_R8_30S
-  { 28, PESO_SEMI   },   // TXT_R8_28S
-  { 26, PESO_SEMI   },   // TXT_R8_26S
-  { 24, PESO_SEMI   },   // TXT_R8_24S
-  { 22, PESO_SEMI   },   // TXT_R8_22S
+  { 34, PESO_SEMI   , A_INTER },   // TXT_R8_34S
+  { 30, PESO_SEMI   , A_INTER },   // TXT_R8_30S
+  { 28, PESO_SEMI   , A_INTER },   // TXT_R8_28S
+  { 26, PESO_SEMI   , A_INTER },   // TXT_R8_26S
+  { 24, PESO_SEMI   , A_INTER },   // TXT_R8_24S
+  { 22, PESO_SEMI   , A_INTER },   // TXT_R8_22S
   { 21, PESO_SEMI   },   // TXT_R8_21S
   { 20, PESO_SEMI   },   // TXT_R8_20S
-  { 19, PESO_SEMI   },   // TXT_R8_19S
+  { 19, PESO_SEMI   , A_INTER },   // TXT_R8_19S
   { 18, PESO_SEMI   },   // TXT_R8_18S
-  { 16, PESO_SEMI   },   // TXT_R8_16S
-  { 26, PESO_MEDIUM },   // TXT_R8_26M
-  { 21, PESO_MEDIUM },   // TXT_R8_21M
-  { 20, PESO_MEDIUM },   // TXT_R8_20M
-  { 19, PESO_MEDIUM },   // TXT_R8_19M
+  { 16, PESO_SEMI   , A_MONT },   // TXT_R8_16S
+  { 26, PESO_MEDIUM , A_INTER },   // TXT_R8_26M
+  { 21, PESO_MEDIUM , A_MONT },   // TXT_R8_21M
+  { 20, PESO_MEDIUM , A_INTER },   // TXT_R8_20M
+  { 19, PESO_MEDIUM , A_INTER },   // TXT_R8_19M
   { 18, PESO_MEDIUM },   // TXT_R8_18M
   { 17, PESO_MEDIUM },   // TXT_R8_17M
-  { 23, PESO_SEMI   },   // TXT_R8_23S
-  { 20, PESO_REGULAR },  // TXT_R8_20R
+  { 23, PESO_SEMI   , A_INTER },   // TXT_R8_23S
+  { 20, PESO_REGULAR , A_MONT },  // TXT_R8_20R
   { 21, PESO_REGULAR },  // TXT_R8_21R
   { 44, PESO_SEMI   },   // TXT_R8_44S
-  { 42, PESO_BOLD   },   // TXT_R8_42B
-  { 34, PESO_BOLD   },   // TXT_R8_34B
-  { 32, PESO_SEMI   },   // TXT_R8_32S
-  { 30, PESO_MEDIUM },   // TXT_R8_30M
-  { 24, PESO_MEDIUM },   // TXT_R8_24M
-  { 22, PESO_MEDIUM },   // TXT_R8_22M
-  { 24, PESO_REGULAR },   // TXT_R8_24R
-  { 22, PESO_REGULAR },   // TXT_R8_22R
-  { 76, PESO_EXTRA  },   // TXT_R8_76X
+  { 42, PESO_BOLD   , A_INTER },   // TXT_R8_42B
+  { 34, PESO_BOLD   , A_INTER },   // TXT_R8_34B
+  { 32, PESO_SEMI   , A_MONT },   // TXT_R8_32S
+  { 30, PESO_MEDIUM , A_INTER },   // TXT_R8_30M
+  { 24, PESO_MEDIUM , A_INTER },   // TXT_R8_24M
+  { 22, PESO_MEDIUM , A_INTER },   // TXT_R8_22M
+  { 24, PESO_REGULAR , A_INTER },   // TXT_R8_24R
+  { 22, PESO_REGULAR , A_INTER },   // TXT_R8_22R
+  { 76, PESO_EXTRA  , A_INTER },   // TXT_R8_76X
+  // T006 passo 2b (text.h, TXT_RM_*, TXT_RELOGIO_G3, TXT_QR_*), na mesma ordem do enum.
+  { 19, PESO_MEDIUM, A_MONT },   // TXT_RM_19M
+  { 22, PESO_MEDIUM, A_MONT },   // TXT_RM_22M
+  { 23, PESO_SEMI,   A_MONT },   // TXT_RM_23S
+  { 26, PESO_BOLD,   A_MONT },   // TXT_RM_26B
+  { 34, PESO_BOLD,   A_MONT },   // TXT_RM_34B
+  { 40, PESO_EXTRA,  A_MONT },   // TXT_RM_40X
+#ifdef NV_ANDROID
+  { NV_FT_PG_RELOGIO, PESO_BOLD, A_MONT },   // TXT_RELOGIO_G3: Montserrat 700 26 (.ln .h)
+  { 18, PESO_MONO_M  },  // TXT_QR_END: JetBrains Mono 500 (.end; o corpo 24 do CSS e da T008)
+  { 18, PESO_MONO_BD },  // TXT_QR_COD: JetBrains Mono 700 (#vc; corpo do CSS e da T008)
+#else
+  { NV_FT_PG_RELOGIO, PESO_MEDIUM },         // TXT_RELOGIO_G3 (= TXT_PG_RELOGIO)
+  { 18, PESO_MONO_R },   // TXT_QR_END (= TXT_MONO18)
+  { 18, PESO_MONO_B },   // TXT_QR_COD (= TXT_MONO18B)
+#endif
+  { 19, PESO_SEMI,   A_MONT },   // TXT_RM_19S
+#ifdef NV_TXT_TELAS
+  // T006 passo 2c: variantes por tela dos estilos legados (text.h, TXT_VI_* e TXT_VM_*), na ordem do enum.
+  { 19, PESO_REGULAR, A_INTER },   // TXT_VI_ILHA_SUB
+  { 15, PESO_REGULAR, A_INTER },   // TXT_VI_ILHA_HORA
+  { 22, PESO_SEMI, A_INTER },   // TXT_VI_ILHA_ITEM
+  { 16, PESO_BOLD, A_INTER },   // TXT_VI_G16B
+  { 14, PESO_BOLD, A_INTER },   // TXT_VI_AJ_KBD
+  { 17, PESO_REGULAR, A_INTER },   // TXT_VI_ILHA_GENERO
+  { NV_FT_CAPTION2, PESO_REGULAR, A_INTER },   // TXT_VI_CAPTION2
+  { 21, PESO_SEMI, A_INTER },   // TXT_VI_G21B
+  { 22, PESO_MEDIUM, A_INTER },   // TXT_VI_G22M
+  { 16, PESO_REGULAR, A_INTER },   // TXT_VI_ILHA_APOIO
+  { NV_FT_MINI, PESO_BOLD, A_INTER },   // TXT_VI_MINI
+  { NV_FT_CALLOUT, PESO_MEDIUM, A_INTER },   // TXT_VI_CALLOUT
+  { 19, PESO_REGULAR, A_INTER },   // TXT_VI_ILHA_META
+  { NV_FT_CAPTION, PESO_REGULAR, A_INTER },   // TXT_VI_CAPTION
+  { NV_FT_TITULO3, PESO_BOLD, A_INTER },   // TXT_VI_TITULO3
+  { NV_FT_SHEET_BODY, PESO_MEDIUM, A_INTER },   // TXT_VI_PAINEL_ITEM
+  { 32, PESO_BOLD, A_INTER },   // TXT_VI_AJ_INSP
+  { 17, PESO_REGULAR, A_INTER },   // TXT_VI_AJ_ESTADO
+  { 16, PESO_SEMI, A_INTER },   // TXT_VI_AJ_16B
+  { NV_FT_PG_ROTULO, PESO_SEMI, A_INTER },   // TXT_VI_PG_ROTULO
+  { NV_FT_ROW_TITULO, PESO_SEMI, A_INTER },   // TXT_VI_ROW_TITULO
+  { 22, PESO_EXTRA, A_INTER },   // TXT_VI_ILHA_SECAO
+  { 24, PESO_REGULAR, A_INTER },   // TXT_VI_ILHA_CORPO
+  { NV_FT_HEADLINE, PESO_MEDIUM, A_INTER },   // TXT_VI_HEADLINE
+  { 26, PESO_BOLD, A_INTER },   // TXT_VI_G26B
+  { 19, PESO_SEMI, A_INTER },   // TXT_VI_AJ_SEG
+  { NV_FT_SHEET_BODY * 20 / 13, PESO_BOLD, A_INTER },   // TXT_VI_ILHA_TITULO
+  { 24, PESO_BOLD, A_INTER },   // TXT_VI_ILHA_NOME
+  { NV_FT_TITULO2, PESO_SEMI, A_INTER },   // TXT_VI_TITULO2
+  { 19, PESO_SEMI, A_INTER },   // TXT_VI_ILHA_SEG
+  { 19, PESO_REGULAR, A_INTER },   // TXT_VI_AJ_SUB
+  { 28, PESO_BOLD, A_INTER },   // TXT_VI_AJ_TIT28
+  { 18, PESO_REGULAR, A_INTER },   // TXT_VI_G18R
+  { 18, PESO_MEDIUM, A_INTER },   // TXT_VI_G18M
+  { 20, PESO_SEMI, A_INTER },   // TXT_VI_G20B
+  { 23, PESO_SEMI, A_INTER },   // TXT_VI_G23B
+  { 30, PESO_SEMI, A_INTER },   // TXT_VI_G30B
+  { 30, PESO_MEDIUM, A_INTER },   // TXT_VI_G30M
+  { NV_FT_BODY, PESO_SEMI, A_MONT },   // TXT_VM_ILHA_FORTE
+  { NV_FT_BODY, PESO_MEDIUM, A_MONT },   // TXT_VM_BODY
+  { NV_FT_TITULO3, PESO_BOLD, A_MONT },   // TXT_VM_TITULO3
+  { NV_FT_CALLOUT, PESO_MEDIUM, A_MONT },   // TXT_VM_CALLOUT
+  { NV_FT_MINI, PESO_BOLD, A_MONT },   // TXT_VM_MINI
+  { 14, PESO_BOLD, A_MONT },   // TXT_VM_AJ_CAPS13
+  { 28, PESO_BOLD, A_MONT },   // TXT_VM_G28B
+  { 22, PESO_REGULAR, A_MONT },   // TXT_VM_AJ_TEXTO
+  { NV_FT_CAPTION2, PESO_REGULAR, A_MONT },   // TXT_VM_CAPTION2
+  { 26, PESO_BOLD, A_MONT },   // TXT_VM_G26B
+  { 24, PESO_REGULAR, A_MONT },   // TXT_VM_ILHA_CORPO
+  { NV_FT_CAPTION, PESO_REGULAR, A_MONT },   // TXT_VM_CAPTION
+  { 21, PESO_SEMI, A_MONT },   // TXT_VM_G21B
+  { 24, PESO_BOLD, A_MONT },   // TXT_VM_ILHA_NOME
+  { 35, PESO_BOLD, A_MONT },   // TXT_VM_LOG_T34
+  { NV_FT_DET_META2, PESO_REGULAR, A_MONT },   // TXT_VM_DET_META2
+  { NV_FT_HERO_SIN, PESO_REGULAR, A_MONT },   // TXT_VM_HERO_SIN
+  { NV_FT_HERO_META, PESO_MEDIUM, A_MONT },   // TXT_VM_HERO_META
+  { 19, PESO_REGULAR, A_MONT },   // TXT_VM_ILHA_SUB
+  { 15, PESO_REGULAR, A_MONT },   // TXT_VM_ILHA_HORA
+  { NV_FT_HEADLINE, PESO_MEDIUM, A_MONT },   // TXT_VM_HEADLINE
+  { 19, PESO_MEDIUM, A_MONT },   // TXT_VM_G19M
+  { 23, PESO_SEMI, A_MONT },   // TXT_VM_G23B
+  { 16, PESO_BOLD, A_MONT },   // TXT_VM_G16B
+  { NV_FT_PLR_CORPO, PESO_REGULAR, A_MONT },   // TXT_VM_PLR_CORPO
+  { NV_FT_TITULO2, PESO_SEMI, A_MONT },   // TXT_VM_TITULO2
+  { 30, PESO_SEMI, A_MONT },   // TXT_VM_G30B
+  { 20, PESO_SEMI, A_MONT },   // TXT_VM_G20B
+  { NV_FT_SHEET_BODY * 20 / 13, PESO_BOLD, A_MONT },   // TXT_VM_ILHA_TITULO
+  { 18, PESO_REGULAR, A_MONT },   // TXT_VM_G18R
+  { 22, PESO_EXTRA, A_MONT },   // TXT_VM_ILHA_SECAO
+  { 16, PESO_REGULAR, A_MONT },   // TXT_VM_ILHA_APOIO
+  { 17, PESO_REGULAR, A_MONT },   // TXT_VM_ILHA_GENERO
+  { 36, PESO_BOLD, A_MONT },   // TXT_VM_ILHA_PERGUNTA
+  { 20, PESO_REGULAR, A_MONT },   // TXT_VM_ILHA_TEXTO
+  { NV_FT_PG_ROTULO, PESO_SEMI, A_MONT },   // TXT_VM_PG_ROTULO
+  { 19, PESO_SEMI, A_MONT },   // TXT_VM_ILHA_SEG
+  { 16, PESO_REGULAR, A_MONT },   // TXT_VM_ILHA_NUM
+  { 19, PESO_BOLD, A_MONT },   // TXT_VM_V2_KICK
+  { 14, PESO_BOLD, A_MONT },   // TXT_VM_G14B
+  { 20, PESO_MEDIUM, A_MONT },   // TXT_VM_G20M
+  { 26, PESO_SEMI, A_MONT },   // TXT_VM_V2_LN_B
+  { 58, PESO_BOLD, A_MONT },   // TXT_VM_AJ_NUM58
+  { 26, PESO_MEDIUM, A_MONT },   // TXT_VM_V2_LN
+  { 17, PESO_REGULAR, A_MONT },   // TXT_VM_ILHA_HORA_L
+  { 18, PESO_MEDIUM, A_MONT },   // TXT_VM_G18M
+  { 22, PESO_MEDIUM, A_MONT },   // TXT_VM_G22M
+  { 19, PESO_BOLD, A_MONT },   // TXT_VM_V2_KBD18
+  { NV_FT_DET_BOTAO, PESO_SEMI, A_MONT },   // TXT_VM_DET_BOTAO
+  { 19, PESO_REGULAR, A_MONT },   // TXT_VM_ILHA_META
+  { NV_FT_PG_FIM, PESO_REGULAR, A_MONT },   // TXT_VM_PG_FIM
+  { NV_FT_SHEET_BODY, PESO_MEDIUM, A_MONT },   // TXT_VM_PAINEL_ITEM
+  { 28, PESO_MEDIUM, A_MONT },   // TXT_VM_CW_TITULO
+  { 20, PESO_BOLD, A_INTER },   // TXT_VI_ILHA_INICIAL
+  { 16, PESO_REGULAR, A_INTER },   // TXT_VI_ILHA_NUM
+  { 23, PESO_BOLD, A_MONT },   // TXT_VM_G23B_B (plrilha: 700 do CSS)
+  { 21, PESO_BOLD, A_MONT },   // TXT_VM_G21B_B (Central C1 .focop 700)
+  { NV_FT_CAPTION2, PESO_MEDIUM, A_MONT },   // TXT_VM_CAPTION2_M (Central C1 .toc 500)
+  { NV_FT_BODY, PESO_MEDIUM, A_MONT },   // TXT_VM_ILHA_FORTE_M (nome da linha .s 500)
+  { 22, PESO_SEMI, A_MONT },   // TXT_VM_CARTAO_T (T013: titulo do cartao da sessao, 600)
+#endif
 };
 
 // CORPO E PESO de um estilo, para teste e diagnostico (o desenho nao usa:
@@ -588,7 +737,10 @@ static char caminhoReserva[ESC_N][RES_CAND][512];
 // mais (abrir um segundo arquivo de fonte por estilo e rasterizar com uma fonte
 // muito maior) na tela que o mesmo relato descreve como lenta.
 //
-// CONFERIDO nos tres pesos da InterDisplay embarcada, por TTF_GlyphIsProvided:
+// CONFERIDO nos tres pesos da InterDisplay embarcada, por TTF_GlyphIsProvided
+// (medido antes do T006; a Inter 4.0 de texto, que a familia Inter usa no Android,
+// tem o mesmo resultado nessa lista, medido no cmap em 04/12; a cobertura geral
+// e conferida por tools/idiomas.py nos dois conjuntos):
 //   TEM      ← ↑ → ↓  •  …  –  —  " '  ★  ▶  ✓  ·
 //   NAO TEM  ⚡  ⚙  ⭐
 // Ou seja: quem derrubava a linha eram os que a Inter nao tem — e "⚡" e o mais
@@ -693,6 +845,7 @@ static Escrita escritaDe(Uint32 cp) {
 }
 
 static int carregarFamilia(TxtFamilia familia);
+static int carregarFamiliaBytes(TxtFamilia familia, int soBytes);
 static void abrirEstiloCamada(TxtFamilia familia, int i);
 static void camadaAtualizar(void);
 // Alvo de composicao do contorno da legenda (ver txt_desenhar_borda).
@@ -803,10 +956,14 @@ static TTF_Font *fonteDeLento(TxtFamilia familia, TxtEstilo estilo, const char *
                               TTF_Font *principal);
 static TTF_Font *fonteDe(TxtFamilia familia, TxtEstilo estilo, const char *s) {
   TTF_Font *principal = NULL, *r;
+  if (estilo >= 0 && estilo < TXT_NFONTES && ESTILOS[estilo].fam)
+    familia = (TxtFamilia)(ESTILOS[estilo].fam - 1);   // familia forcada pelo estilo
   if (familia < TXT_FAMILIA_INTER || familia >= TXT_FAMILIA_N)
     familia = TXT_FAMILIA_INTER;
+  // Estilo de familia forcada que NAO e a da interface: so os bytes da familia
+  // e este estilo, sob demanda (a familia inteira nao se abre; TV 32 bits).
   if (!fontes[familia][estilo] && !familiaTentada[familia])
-    carregarFamilia(familia);
+    carregarFamiliaBytes(familia, familia != fonteInterface && ESTILOS[estilo].fam != 0);
   if (!fontes[familia][estilo] && familiaCarregada[familia])
     abrirEstiloCamada(familia, estilo);
   if (!fontes[familia][estilo]) {
@@ -1008,6 +1165,9 @@ const char *txt_fonte_da_linha(TxtFamilia familia, TxtEstilo estilo, const char 
   camadaAtualizar();
   TTF_Font *f = (s && estilo >= 0 && estilo < TXT_NFONTES) ? fonteDe(familia, estilo, s) : NULL;
   if (!f) return NULL;
+  // Estilo de familia forcada (FAM): a "principal" e a forcada, nao a pedida.
+  if (estilo >= 0 && estilo < TXT_NFONTES && ESTILOS[estilo].fam)
+    familia = (TxtFamilia)(ESTILOS[estilo].fam - 1);
   for (int fam = 0; fam < TXT_FAMILIA_N; fam++)
     if (fontes[fam][estilo] == f)
       return fam == (int)familia || familia < 0 || familia >= TXT_FAMILIA_N ? "principal" : "inter";
@@ -1086,6 +1246,9 @@ static int corpoNegrito(TTF_Font *regular, TTF_Font *bold, int corpo, Uint16 gli
 // sintetico). So quando `fonte` e a face principal da familia naquele estilo.
 static TTF_Font *fonteNegritoReal(TxtFamilia familia, TxtEstilo estilo, TTF_Font *fonte) {
   int i = estilo - TXT_LEG_50;
+  // Familia forcada pelo estilo (FAM): o negrito real e o da forcada, como em fonteDe.
+  if (estilo >= 0 && estilo < TXT_NFONTES && ESTILOS[estilo].fam)
+    familia = (TxtFamilia)(ESTILOS[estilo].fam - 1);
   if (familia < TXT_FAMILIA_INTER || familia >= TXT_FAMILIA_N ||
       familia == TXT_FAMILIA_LG || familia == TXT_FAMILIA_DROID) return NULL;
   if (estilo < TXT_LEG_50 || estilo > TXT_LEG_300 || ESTILOS[estilo].peso == PESO_BOLD) return NULL;
@@ -1163,12 +1326,17 @@ static void liberarFamilia(TxtFamilia familia) {
 // (`ler`) e valem para toda familia — menos o 800, que so existe na Montserrat.
 // Sem o arquivo extra, cai no peso de reserva da familia. Devolve o peso que
 // de fato foi usado (o Bold sintetico das fontes legadas depende dele).
-static int arquivoDoPeso(TxtFamilia familia, int peso, int ler, const unsigned char **buf, size_t *tam) {
+static int arquivoDoPeso(TxtFamilia familia, int peso, int forcada, int ler, const unsigned char **buf, size_t *tam) {
   if (peso >= PESO_MONO_R) {
     int m = peso - PESO_MONO_R;
     int soMontserrat = peso == PESO_EXTRA || peso == PESO_SEMI;
-    int reserva = (peso == PESO_MONO_B || soMontserrat) ? PESO_BOLD : PESO_REGULAR;
-    if (soMontserrat && familia != TXT_FAMILIA_MONTSERRAT) m = -1;
+    int reserva = (peso == PESO_MONO_B || peso == PESO_MONO_BD || soMontserrat) ? PESO_BOLD
+                : peso == PESO_MONO_M ? PESO_MEDIUM : PESO_REGULAR;
+    if (soMontserrat && familia != TXT_FAMILIA_MONTSERRAT) {
+      // Inter 600/800 reais so quando o estilo FORCA a familia Inter.
+      if (forcada && familia == TXT_FAMILIA_INTER) m = (peso == PESO_SEMI) ? 7 : 8;
+      else m = -1;
+    }
     if (m >= 0 && ler && !monoTentada[m]) {
       monoTentada[m] = 1;
       bytesMono[m] = lerTudo(caminhoMono[m], &tamMono[m]);
@@ -1184,7 +1352,10 @@ static int arquivoDoPeso(TxtFamilia familia, int peso, int ler, const unsigned c
 // Cada família lê só seus três arquivos, e só quando uma linha passa a usar
 // aquela família. As dezenas de TTF_Font por tamanho são abertas sobre os
 // mesmos buffers em memória; a TV não relê cada arquivo para cada estilo.
-static int carregarFamilia(TxtFamilia familia) {
+static int carregarFamilia(TxtFamilia familia) { return carregarFamiliaBytes(familia, 0); }
+// `soBytes`: le os arquivos da familia e para (familiaCarregada = 1, nenhum
+// estilo aberto); abrirEstiloCamada abre cada estilo usado quando alguem o pede.
+static int carregarFamiliaBytes(TxtFamilia familia, int soBytes) {
   if (familia < TXT_FAMILIA_INTER || familia >= TXT_FAMILIA_N) return 0;
   if (familiaCarregada[familia]) return 1;
   if (familiaTentada[familia]) return 0;
@@ -1208,12 +1379,19 @@ static int carregarFamilia(TxtFamilia familia) {
       return 0;
     }
   }
+  if (soBytes) {
+    familiaCarregada[familia] = 1;
+    return 1;
+  }
   for (int i = 0; i < TXT_NFONTES; i++) {
     int peso = ESTILOS[i].peso;
     const unsigned char *buf;
     size_t tam;
     SDL_RWops *rw;
-    peso = arquivoDoPeso(familia, peso, 1, &buf, &tam);
+    // Estilo de familia forcada nao se abre aqui: fonteDe o pede na familia forcada e
+    // abrirEstiloCamada o abre so quando alguem o usa (T006 2c: ~90 variantes, TV de 32 bits).
+    if (ESTILOS[i].fam) continue;   // forcados: abrem sob demanda (abrirEstiloCamada)
+    peso = arquivoDoPeso(familia, peso, ESTILOS[i].fam != 0, 1, &buf, &tam);
     rw = SDL_RWFromConstMem(buf, (int)tam);
     fontes[familia][i] = rw
       ? TTF_OpenFontRW(rw, 0, (int)(corpoAtual(i) * ESC_T + 0.5f))
@@ -1248,7 +1426,7 @@ static void abrirEstiloCamada(TxtFamilia familia, int i) {
   SDL_RWops *rw;
   // Os arquivos extras (mono, fino, 800): os mesmos bytes que carregarFamilia
   // leu (ou, sem o arquivo, o peso de reserva da familia, como la).
-  peso = arquivoDoPeso(familia, peso, 1, &buf, &tam);
+  peso = arquivoDoPeso(familia, peso, ESTILOS[i].fam != 0, 1, &buf, &tam);
   if (!buf) return;
   rw = SDL_RWFromConstMem(buf, (int)tam);
   if (!rw) return;
@@ -1331,9 +1509,20 @@ int txt_iniciar(const char *dirRecursos, float escala) {
     if (bp) { snprintf(base, sizeof base, "%s", bp); SDL_free(bp); }
   }
 
+#ifdef NV_ANDROID
+  // Inter 4.0 versao de TEXTO (T006, decisoes §2.24), nao a Display. So no
+  // Android TV: o APK nao leva InterDisplay-Medium/Bold (tools/android.sh);
+  // a InterDisplay-Regular fica so para o fallback do ASS (assrender.c).
+  snprintf(caminhoPeso[TXT_FAMILIA_INTER][0], 512, "%sfonts/Inter-Regular.ttf", base);
+  snprintf(caminhoPeso[TXT_FAMILIA_INTER][1], 512, "%sfonts/Inter-Medium.ttf", base);
+  snprintf(caminhoPeso[TXT_FAMILIA_INTER][2], 512, "%sfonts/Inter-Bold.ttf", base);
+#else
+  // Fora do Android a familia Inter segue na InterDisplay, como antes do T006
+  // (os corpos <24 px foram calibrados "+8%" para ela: ver text.h).
   snprintf(caminhoPeso[TXT_FAMILIA_INTER][0], 512, "%sfonts/InterDisplay-Regular.ttf", base);
   snprintf(caminhoPeso[TXT_FAMILIA_INTER][1], 512, "%sfonts/InterDisplay-Medium.ttf", base);
   snprintf(caminhoPeso[TXT_FAMILIA_INTER][2], 512, "%sfonts/InterDisplay-Bold.ttf", base);
+#endif
   snprintf(caminhoPeso[TXT_FAMILIA_MONTSERRAT][0], 512, "%sfonts/Montserrat-Regular.ttf", base);
   snprintf(caminhoPeso[TXT_FAMILIA_MONTSERRAT][1], 512, "%sfonts/Montserrat-Medium.ttf", base);
   snprintf(caminhoPeso[TXT_FAMILIA_MONTSERRAT][2], 512, "%sfonts/Montserrat-Bold.ttf", base);
@@ -1352,6 +1541,10 @@ int txt_iniciar(const char *dirRecursos, float escala) {
   snprintf(caminhoMono[2], 512, "%sfonts/Montserrat-ExtraLight-Relogio.ttf", base);
   snprintf(caminhoMono[3], 512, "%sfonts/Montserrat-ExtraBold.ttf", base);
   snprintf(caminhoMono[4], 512, "%sfonts/Montserrat-SemiBold.ttf", base);
+  snprintf(caminhoMono[5], 512, "%sfonts/JetBrainsMonoNL-Medium.ttf", base);
+  snprintf(caminhoMono[6], 512, "%sfonts/JetBrainsMonoNL-Bold.ttf", base);
+  snprintf(caminhoMono[7], 512, "%sfonts/Inter-SemiBold.ttf", base);
+  snprintf(caminhoMono[8], 512, "%sfonts/Inter-ExtraBold.ttf", base);
 #ifdef NV_ANDROID
   // Android: nao ha LG_Display nem /usr/share/fonts. A "LG" vira Roboto do
   // sistema e a "Droid" a DroidSans (so nas versoes antigas) ou Roboto.
@@ -1512,6 +1705,8 @@ typedef struct { int ini, fim; TTF_Font *f; } Corrida;
 static void altDe(TxtFamilia familia, TxtEstilo estilo, TTF_Font *f,
                   TTF_Font **a, TTF_Font **b) {
   *a = *b = NULL;
+  if (estilo >= 0 && estilo < TXT_NFONTES && ESTILOS[estilo].fam)
+    familia = (TxtFamilia)(ESTILOS[estilo].fam - 1);   // familia forcada pelo estilo
   if (familia < TXT_FAMILIA_INTER || familia >= TXT_FAMILIA_N) familia = TXT_FAMILIA_INTER;
   if (!f || estilo < 0 || estilo >= TXT_NFONTES) return;
   if (f == fontes[familia][estilo] || f == fontes[TXT_FAMILIA_INTER][estilo]) return;

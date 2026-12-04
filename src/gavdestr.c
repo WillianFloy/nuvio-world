@@ -117,7 +117,7 @@ void gavdestr_desenhar(Uint32 agora) {
       char h[16];
       TxtLinha th;
       horaAgora(h, sizeof h);
-      th = txt_linha(TXT_R8_26B, h, 244, 245, 248, 255);
+      th = txt_linha(TXT_RM_26B, h, 244, 245, 248, 255);
       txt_desenhar(th, x, yc - (float)th.h * 0.5f);
       x += (float)th.w + 14.0f;
       gfx_cor((GfxRect){ x, yc - 12.0f, 1.0f, 24.0f }, 0, sl[0], sl[1], sl[2], 1.0f);
@@ -126,7 +126,7 @@ void gavdestr_desenhar(Uint32 agora) {
     gfx_cor((GfxRect){ x, yc - 16.0f, 32, 32 }, 9.0f / 32.0f, s3[0], s3[1], s3[2], 1.0f);
     gfx_icone((GfxRect){ x + 7.0f, yc - 9.0f, 18, 18 }, "aj_x", 1.0f, 0.42f, 0.42f, 1.0f);
     x += 32.0f + 14.0f;
-    { TxtLinha tc = txt_linha_corta(TXT_R8_23S, G.cab, 243, 242, 239, 255, X + GD_W - 32.0f - x);
+    { TxtLinha tc = txt_linha_corta(TXT_RM_23S, G.cab, 243, 242, 239, 255, X + GD_W - 32.0f - x);
       txt_desenhar(tc, x, yc - (float)tc.h * 0.5f); } }
   gfx_cor((GfxRect){ X, 96.0f, GD_W, 1.0f }, 0, sl[0], sl[1], sl[2], 1.0f);
   // A pergunta e o que fica / o que some.
@@ -140,7 +140,7 @@ void gavdestr_desenhar(Uint32 agora) {
       gfx_cor((GfxRect){ X + 32.0f, y + 10.0f, 32, 32 }, 9.0f / 32.0f, s3[0], s3[1], s3[2], 1.0f);
       if (i == 0) gfx_icone((GfxRect){ X + 39.0f, y + 17.0f, 18, 18 }, "aj_check", 0.43f, 0.86f, 0.61f, 1.0f);
       else gfx_icone((GfxRect){ X + 39.0f, y + 17.0f, 18, 18 }, "aj_x", 1.0f, 0.54f, 0.54f, 1.0f);
-      t = txt_linha_corta(TXT_R8_22M, l[i], 214, 214, 220, 255, GD_W - 64.0f - 48.0f);
+      t = txt_linha_corta(TXT_RM_22M, l[i], 214, 214, 220, 255, GD_W - 64.0f - 48.0f);
       txt_desenhar(t, X + 32.0f + 48.0f, y + 26.0f - (float)t.h * 0.5f);
       y += 52.0f + 10.0f;
     } }
@@ -150,11 +150,11 @@ void gavdestr_desenhar(Uint32 agora) {
     TxtLinha tc, ta;
     int f0 = !G.foco && !G.feito, f1 = G.foco && !G.feito;
     gfx_cor(b0, 0.5f, f0 ? 1.0f : s3[0], f0 ? 1.0f : s3[1], f0 ? 1.0f : s3[2], 1.0f);
-    tc = txt_linha(TXT_R8_23S, i18n("Cancelar"), f0 ? 17 : 243, f0 ? 17 : 242, f0 ? 19 : 239, 255);
+    tc = txt_linha(TXT_RM_23S, i18n("Cancelar"), f0 ? 17 : 243, f0 ? 17 : 242, f0 ? 19 : 239, 255);
     txt_desenhar(tc, b0.x + (b0.w - (float)tc.w) * 0.5f, b0.y + (b0.h - (float)tc.h) * 0.5f);
     if (G.feito) {
       gfx_cor(b1, 0.5f, s3[0], s3[1], s3[2], 1.0f);
-      ta = txt_linha(TXT_R8_23S, G.ok[0] ? G.ok : i18n("Pronto"), 111, 220, 155, 255);
+      ta = txt_linha(TXT_RM_23S, G.ok[0] ? G.ok : i18n("Pronto"), 111, 220, 155, 255);
       gfx_icone((GfxRect){ b1.x + (b1.w - (float)ta.w) * 0.5f - 34.0f, b1.y + 20.0f, 24, 24 }, "aj_check", 0.43f, 0.86f, 0.61f, 1.0f);
       txt_desenhar(ta, b1.x + (b1.w - (float)ta.w) * 0.5f, b1.y + (b1.h - (float)ta.h) * 0.5f);
     } else {
@@ -167,12 +167,12 @@ void gavdestr_desenhar(Uint32 agora) {
         gfx_cor(b1, 0.5f, 1.0f, 0.42f, 0.42f, 1.0f);
         gfx_recorte_desempilhar();
       }
-      ta = txt_linha(TXT_R8_23S, G.acao, 255, 255, 255, 255);
+      ta = txt_linha(TXT_RM_23S, G.acao, 255, 255, 255, 255);
       { float cr = f1 ? (hold > 0.5f ? 1.0f : 0.78f) : 1.0f, cg = f1 ? (hold > 0.5f ? 1.0f : 0.18f) : 0.54f,
               cb = f1 ? (hold > 0.5f ? 1.0f : 0.18f) : 0.54f;
         txt_desenhar_tom(ta, b1.x + (b1.w - (float)ta.w) * 0.5f, b1.y + (b1.h - (float)ta.h) * 0.5f, cr, cg, cb, 1.0f); }
     }
-    { TxtLinha d = txt_linha(TXT_R8_19M, i18n("Soltar antes desiste"), 141, 141, 150, 255);
+    { TxtLinha d = txt_linha(TXT_RM_19M, i18n("Soltar antes desiste"), 141, 141, 150, 255);
       txt_desenhar(d, b1.x + (b1.w - (float)d.w) * 0.5f, by1 + GD_BT_H + 16.0f); } }
   ESCALA_FIM();
 }

@@ -43,6 +43,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "textvar_m.h"   // T006 2c: familia por tela (so Android)
 
 #ifndef NV_VERSAO
 #define NV_VERSAO "dev"

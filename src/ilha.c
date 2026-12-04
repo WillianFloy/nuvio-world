@@ -41,6 +41,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include "textvar_m.h"   // T006 2c: familia por tela (so Android)
 
 enum { M_RELOGIO = 0, M_AVISO, M_ATIVIDADE, M_CARTAO };
 
@@ -837,7 +838,7 @@ float ilha_relogio_largura(void) {
   int ds = desempenho_forma();
   float w, bw, bh;
   atualizarHora();
-  w = PAD_E + PAD_D + (float)txt_largura(TXT_PG_RELOGIO, hora) +
+  w = PAD_E + PAD_D + (float)txt_largura(TXT_RELOGIO_G3, hora) +
       (pontoEnquete ? 12.0f + PONTO_ENQ : 0.0f) + desempenho_linha_w(ds);
   desempenho_corpo_tam(ds, &bw, &bh);
   if (bw > w) w = bw;
@@ -1093,7 +1094,7 @@ static float larguraConteudo(int m, TxtLinha *t1, TxtLinha *t2) {
   float w;
   t1->w = t1->h = 0; t2->w = t2->h = 0;
   if (m == M_RELOGIO) {
-    *t1 = txt_linha(TXT_PG_RELOGIO, hora, 244, 245, 248, 255);
+    *t1 = txt_linha(TXT_RELOGIO_G3, hora, 244, 245, 248, 255);
     return (float)t1->w + (pontoEnquete ? 12.0f + PONTO_ENQ : 0.0f);
   }
   if (atvV2) {
@@ -1184,10 +1185,45 @@ static void desenharConteudo(int m, GfxRect r, float a, Uint32 agora) {
 
 // --- o cartao na pilula --------------------------------------------------------
 #define CT_TIT_MAX 300.0f
+#define CT_VAO      14.0f
+// T013 (04/12, so Android; o harness Linux liga com NV_TXT_TELAS_TESTE): o
+// cartao da SESSAO (ILHA_VIVO) segue o prototipo aprovado (redesign-v3/v8,
+// "Cartao e modal"): DUAS linhas (titulo sobre "T1E2 · 8 min restantes"), capa
+// 64x36, pilula de 72 de altura, largura pelo conteudo, fio de progresso na
+// base entre as margens de 22. D7 (decisoes 2.25): o medidor de desempenho SAI
+// enquanto o cartao esta na tela e volta quando ele sai.
+#if defined(NV_ANDROID) || defined(NV_TXT_TELAS_TESTE)
+#define ILHA_CARTAO_V3 1
+#define CT_CAPA_W   64.0f
+#define CT_CAPA_H   36.0f
+#define CT_FIO_W     1.0f
+#define CT_FIO_H    24.0f
+#define CT_ALTURA   72.0f
+#else
 #define CT_CAPA_W   30.0f
 #define CT_CAPA_H   44.0f
-#define CT_VAO      14.0f
+#define CT_FIO_W     1.5f
+#define CT_FIO_H    26.0f
+#endif
+#ifdef ILHA_CARTAO_V3
+// Cartao da sessao: titulo (+ " · T1E3" na mesma linha; filme sem sufixo) sobre
+// "N min restantes". `modo`: 0 inteiro, 1 sem a capa, 2 so a hora (guarda da barra).
+typedef struct { TxtLinha hora, tit, meta, suf; float ds, esp; int modo; } LinhasCartao;
+#else
 typedef struct { TxtLinha hora, tit, meta; float ds; } LinhasCartao;
+#endif
+#ifdef ILHA_CARTAO_V3
+// Largura que sobra para a pilula do cartao entre a borda direita da barra do
+// topo e a margem direita da ilha (unidades de layout da ilha); 0 = sem barra,
+// sem limite. Guarda: sem ela, titulo longo + "N min restantes" invadem a barra.
+static float cartaoLivreW(void) {
+  float b = menu_topo_borda_direita(), esc = gfx_escala();
+  float dir = ancDef ? ancX : NV_TELA_W - NV_ILHA_MARGEM_D / gfx_escala_txt();
+  if (b <= 0.0f) return 0.0f;
+  if (esc <= 0.0f) esc = 1.0f;
+  return dir - b / esc - 16.0f / esc;
+}
+#endif
 
 // "T1E3 · 32 min restantes" / "T2E5 · hoje". O FORMATO passa por i18n inteiro
 // quando existe; na estreia sao duas partes ja traduzidas juntadas por " · ",
@@ -1209,14 +1245,54 @@ static void metaCartao(const IlhaCartao *c, int qual, char *b, size_t n) {
 static float larguraCartao(const IlhaCartao *c, int qual, LinhasCartao *L) {
   char meta[96];
   float w;
-  L->hora = txt_linha(TXT_PG_RELOGIO, hora, 244, 245, 248, 255);
+  L->hora = txt_linha(TXT_RELOGIO_G3, hora, 244, 245, 248, 255);
+#ifdef ILHA_CARTAO_V3
+  if (qual == ILHA_VIVO) {
+    // Fonte do prototipo (redesign-v3 :281): titulo Montserrat 600 22, meta 500 18.
+    // Conteudo: "Titulo · T1E3" (filme sem sufixo) e so "N min restantes".
+    float livre = cartaoLivreW(), disp = 0.0f, max = CT_TIT_MAX, fixoC, fixoS, sufW = 0.0f, colMin = 90.0f;
+    char te[40] = "", cm[64];
+    int m = c->restanteMin < 1 ? 1 : c->restanteMin;
+    L->esp = (float)(txt_largura(TXT_VM_CARTAO_T, "a a") - txt_largura(TXT_VM_CARTAO_T, "aa"));
+    if (L->esp <= 0.0f) L->esp = 6.0f;
+    if (c->serie && c->t > 0 && c->e > 0) {
+      char t2[24];
+      snprintf(t2, sizeof t2, i18n("T%dE%d"), c->t, c->e);
+      snprintf(te, sizeof te, "· %s", t2);
+    }
+    snprintf(cm, sizeof cm, i18n("%d min restantes"), m);
+    memset(&L->suf, 0, sizeof L->suf);
+    if (te[0]) { L->suf = txt_linha(TXT_VM_CARTAO_T, te, 240, 242, 246, 255); sufW = L->esp + (float)L->suf.w; }
+    fixoC = (float)L->hora.w + CT_VAO * 2.0f + CT_FIO_W + CT_CAPA_W + VAO;
+    fixoS = (float)L->hora.w + CT_VAO * 2.0f + CT_FIO_W;
+    L->modo = 0;
+    if (livre > 0.0f) {
+      disp = livre - PAD_E - PAD_D;
+      if (disp - fixoC >= colMin) { if (disp - fixoC < max) max = disp - fixoC; }
+      else if (disp - fixoS >= colMin) { L->modo = 1; if (disp - fixoS < max) max = disp - fixoS; }
+      else L->modo = 2;   // nem o minimo: so a hora, a barra fica livre
+    }
+    L->ds = 0.0f;   // D7: sem medidor enquanto o cartao de video aparece
+    if (L->modo == 2) {
+      memset(&L->tit, 0, sizeof L->tit); memset(&L->meta, 0, sizeof L->meta); memset(&L->suf, 0, sizeof L->suf);
+      return (float)L->hora.w;
+    }
+    // Aperto demais para titulo + sufixo: o sufixo cai e o titulo ocupa o que sobra.
+    if (te[0] && max - sufW < 40.0f) { memset(&L->suf, 0, sizeof L->suf); te[0] = 0; sufW = 0.0f; }
+    L->tit = txt_linha_corta(TXT_VM_CARTAO_T, c->titulo, 240, 242, 246, 255, max - sufW);
+    L->meta = txt_linha_corta(TXT_VM_G18M, cm, 176, 180, 190, 255, max);
+    { float col = (float)L->tit.w + (te[0] ? sufW : 0.0f);
+      if ((float)L->meta.w > col) col = (float)L->meta.w;
+      return (L->modo == 1 ? fixoS : fixoC) + col; }
+  }
+#endif
   // No cartao do amigo o nome vai em destaque e o titulo vira a meta.
   L->tit = qual == ILHA_AMIGO
          ? txt_linha_corta(TXT_ILHA_FORTE, c->pessoa, 240, 242, 246, 255, CT_TIT_MAX)
          : txt_linha_corta(TXT_BODY, c->titulo, 240, 242, 246, 255, CT_TIT_MAX);
   metaCartao(c, qual, meta, sizeof meta);
   L->meta = txt_linha_corta(TXT_CAPTION2, meta, 176, 180, 190, 255, CT_TIT_MAX);
-  w = (float)L->hora.w + CT_VAO * 2.0f + 1.5f +
+  w = (float)L->hora.w + CT_VAO * 2.0f + CT_FIO_W +
       (qual == ILHA_VIVO ? CT_CAPA_W : qual == ILHA_AMIGO ? ROSTO + MINI_W - DUO_SOBRE : ICONE) + VAO +
       (float)L->tit.w + 10.0f + (float)L->meta.w;
   if (qual != ILHA_VIVO) w += 12.0f + 10.0f;   // o ponto de nao lido / de "agora"
@@ -1231,7 +1307,7 @@ static float larguraCartao(const IlhaCartao *c, int qual, LinhasCartao *L) {
 static GfxRect capaNaPilula(const IlhaCartao *c, GfxRect r) {
   LinhasCartao L;
   float cw = larguraCartao(c, ILHA_VIVO, &L);
-  float x = r.x + (r.w - cw) * 0.5f + (float)L.hora.w + CT_VAO + 1.5f + CT_VAO;
+  float x = r.x + (r.w - cw) * 0.5f + (float)L.hora.w + CT_VAO + CT_FIO_W + CT_VAO;
   return (GfxRect){ x, r.y + r.h * 0.5f - CT_CAPA_H * 0.5f, CT_CAPA_W, CT_CAPA_H };
 }
 
@@ -1244,10 +1320,16 @@ static void desenharCartao(const IlhaCartao *c, int qual, GfxRect r, float a) {
   if (a < 0.01f) return;
   ajustes_acento(&cr, &cg, &cb);
   txt_desenhar_alpha(L.hora, x, yc - (float)L.hora.h * 0.5f, a);
+#ifdef ILHA_CARTAO_V3
+  if (qual == ILHA_VIVO && L.modo == 2) return;   // guarda da barra: so a hora
+#endif
   x += (float)L.hora.w + CT_VAO;
   // Fio entre o relogio e o cartao: e a mesma pilula, com duas coisas dentro.
-  gfx_cor((GfxRect){ x, yc - 13.0f, 1.5f, 26.0f }, 0.0f, 1.0f, 1.0f, 1.0f, 0.22f * a);
-  x += 1.5f + CT_VAO;
+  gfx_cor((GfxRect){ x, yc - CT_FIO_H * 0.5f, CT_FIO_W, CT_FIO_H }, 0.0f, 1.0f, 1.0f, 1.0f, 0.22f * a);
+  x += CT_FIO_W + CT_VAO;
+#ifdef ILHA_CARTAO_V3
+  if (qual == ILHA_VIVO && L.modo == 1) { /* sem a capa: falta espaco ao lado da barra */ } else
+#endif
   if (qual == ILHA_VIVO) {
     GfxRect capa = { x, yc - CT_CAPA_H * 0.5f, CT_CAPA_W, CT_CAPA_H };
     GLuint tex = c->poster[0] ? tex_obter_larg(c->poster, CT_CAPA_W) : 0;
@@ -1276,6 +1358,25 @@ static void desenharCartao(const IlhaCartao *c, int qual, GfxRect r, float a) {
     x += ICONE + VAO;
   }
   xTexto = x;
+#ifdef ILHA_CARTAO_V3
+  if (qual == ILHA_VIVO) {
+    // Duas linhas empilhadas (titulo sobre a meta), o bloco centrado na pilula.
+    float gh = (float)(L.tit.h + L.meta.h), y0 = yc - gh * 0.5f;
+    txt_desenhar_alpha(L.tit, x, y0, a);
+    if (L.suf.w > 0) txt_desenhar_alpha(L.suf, x + (float)L.tit.w + L.esp, y0, a);
+    txt_desenhar_alpha(L.meta, x, y0 + (float)L.tit.h, a);
+    if (barra) {
+      // Fio de progresso do prototipo: 3 px, entre as margens de 22, a 5 px da base.
+      float pr = c->progresso > 1.0f ? 1.0f : c->progresso;
+      GfxRect trilho = { r.x + PAD_E, r.y + r.h - 8.0f, r.w - PAD_E - PAD_D, 3.0f };
+      if (ajustes_vidro()) gfx_vidro_chip(trilho, 0.5f, 0.55f, a);
+      else gfx_cor(trilho, 0.5f, 1.0f, 1.0f, 1.0f, 0.14f * a);
+      if (trilho.w * pr > 3.0f)
+        gfx_cor((GfxRect){ trilho.x, trilho.y, trilho.w * pr, 3.0f }, 0.5f, cr, cg, cb, a);
+    }
+    return;
+  }
+#endif
   txt_desenhar_alpha(L.tit, x, yt - (float)L.tit.h * 0.5f, a);
   x += (float)L.tit.w + 10.0f;
   txt_desenhar_alpha(L.meta, x, yt - (float)L.meta.h * 0.5f, a);
@@ -1683,10 +1784,10 @@ static float layoutModalAviso(GfxRect m, float a, int desenha) {
         gfx_cor(q, 10.0f / 40.0f, f > 0.5f ? 0.0f : 1.0f, f > 0.5f ? 0.0f : 1.0f, f > 0.5f ? 0.0f : 1.0f, (f > 0.5f ? 0.9f : 0.08f) * a);
         gfx_icone((GfxRect){ q.x + 9.0f, q.y + 9.0f, 22.0f, 22.0f }, ic, 1, 1, 1, a);
       }
-      { TxtLinha tn = txt_linha_corta(TXT_R8_23S, rotuloBotao(i), ink, ink, ink + 2, 255, tw - 44.0f);
+      { TxtLinha tn = txt_linha_corta(TXT_RM_23S, rotuloBotao(i), ink, ink, ink + 2, 255, tw - 44.0f);
         txt_desenhar_alpha(tn, r.x + 22.0f, r.y + 76.0f, a);
         if (c->botaoDesc[i][0])
-          txt_bloco_corta(TXT_R8_19M, c->botaoDesc[i], f > 0.5f ? 68 : 169, f > 0.5f ? 68 : 169, f > 0.5f ? 72 : 177,
+          txt_bloco_corta(TXT_RM_19M, c->botaoDesc[i], f > 0.5f ? 68 : 169, f > 0.5f ? 68 : 169, f > 0.5f ? 72 : 177,
                           r.x + 22.0f, r.y + 76.0f + (float)tn.h + 6.0f, tw - 44.0f, 24.0f, a, 2);
       }
       if (a > 0.3f) ponteiro_alvo(r.x, r.y, r.w, r.h, pontFoco, NULL, i, 0);
@@ -2273,7 +2374,11 @@ static void ilha_desenharCorpo_(Uint32 agora) {
   alvoH = alvo == M_RELOGIO ? NV_ILHA_H : NV_ILHA_H_ABERTA;
   if (alvo == M_AVISO && avisoV2(&cur)) alvoH = V2_AV_H;
   if (alvo == M_ATIVIDADE && atvV2) alvoH = V2_ATV_H;
-  if (alvo == M_CARTAO) { LinhasCartao L; alvoW = PAD_E + PAD_D + larguraCartao(&cartoes[cartaoVez], cartaoVez, &L); }
+  if (alvo == M_CARTAO) { LinhasCartao L; alvoW = PAD_E + PAD_D + larguraCartao(&cartoes[cartaoVez], cartaoVez, &L);
+#ifdef ILHA_CARTAO_V3
+    if (cartaoVez == ILHA_VIVO) alvoH = CT_ALTURA;   // prototipo: cartao da sessao, 72
+#endif
+  }
   else if (alvo == M_AVISO) { LinhasAviso L; alvoW = PAD_E + PAD_D + larguraAviso(&cur, esperando(), &L); }
   else alvoW = PAD_E + PAD_D + larguraConteudo(alvo, &t1, &t2);
   if (alvo == M_RELOGIO && dsVez != DS_DESLIGADO) {
@@ -2353,7 +2458,12 @@ static void ilha_desenharCorpo_(Uint32 agora) {
   // do voo: quando o quadro pousa, ela ja esta la).
   { LinhasCartao Lv;
     float pw = voo ? PAD_E + PAD_D + larguraCartao(&cartoes[ILHA_VIVO], ILHA_VIVO, &Lv) : alvoW;
-    GfxRect pf = { dir ? x - pw : x, y, pw, NV_ILHA_H_ABERTA };
+    GfxRect pf = { dir ? x - pw : x, y, pw,
+#ifdef ILHA_CARTAO_V3
+                   CT_ALTURA };
+#else
+                   NV_ILHA_H_ABERTA };
+#endif
     vooPasso(agora);
     if (A < 0.01f) {
       if (!vis) { mostra = alvo; dsMostra = dsVez; conteudoA = 0.0f; W = H = 0.0f; vW = vH = 0.0f; }

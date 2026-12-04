@@ -2037,6 +2037,13 @@ void menu_topo_geo(MenuTopoGeo *o) {
   o->foc[0] = (x0 + topoFoc.x) * e; o->foc[1] = topoFoc.w * e; o->foc[2] = limita01(topoFoc.a);
 }
 
+float menu_topo_borda_direita(void) {
+  MenuTopoGeo g;
+  if (!topo() || !padrao()) return 0.0f;
+  menu_topo_geo(&g);
+  return g.n > 0 ? g.trilha[0] + g.trilha[2] : 0.0f;
+}
+
 // Uma capsula (A27): a de selecao e so um preenchimento #F3F2EF a 18 %, sem
 // aro, blur nem sombra; a de foco, #F3F2EF opaco, a excecao ao material.
 static void topoCapsula(const TopoCapsula *c, float x0, float y, int foco, float a) {

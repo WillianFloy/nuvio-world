@@ -57,7 +57,12 @@ echo "[2/5] arte e fontes -> $EST/assets"
 rm -rf "$EST/assets"; mkdir -p "$EST/assets"
 NUVIO_ARTE_ESTAGIO="build/android/assets/art" bash tools/tizen-art.sh >/dev/null
 mkdir -p "$EST/assets/fonts"
-cp deploy/app/fonts/* "$EST/assets/fonts/"
+# O APK usa a Inter de TEXTO (text.c, NV_ANDROID); da InterDisplay so a Regular
+# (fallback do ASS). InterDisplay-Medium/Bold ficam so para as outras plataformas.
+for f in deploy/app/fonts/*; do
+  case "$f" in */InterDisplay-Medium.ttf|*/InterDisplay-Bold.ttf) continue;; esac
+  cp "$f" "$EST/assets/fonts/"
+done
 mkdir -p "$EST/assets/licencas"
 cp deploy/app/licencas/* "$EST/assets/licencas/"   # avisos do motor P2P (libtorrent, Boost, OpenSSL, nuvio-engine)
 

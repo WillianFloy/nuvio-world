@@ -9,6 +9,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "textvar_i.h"   // T006 2c: familia por tela (so Android)
 
 // QR como TEXTURA, como celbotao/login: quatro guardadas (poucos QR por tela).
 #define QRB_TEX 4
@@ -136,7 +137,7 @@ float qrbloco_desenhar(const QrBloco *b, float x, float y, float lado, float a) 
     if (t) { gfx_tex_aspect_atual = 0; gfx_rect((GfxRect){ x + pad, y + pad, lado - 2 * pad, lado - 2 * pad }, t, GFX_SNAP, 0, 0, 0, 0, 0, 0, 0, a); }
   }
   y += lado + (b->compacto || b->validade < 0.0f ? 14.0f : 22.0f);
-  le = txt_linha_corta(TXT_MONO18, end, 232, 236, 244, 255, b->largura > 0.0f ? b->largura : lado + 200.0f);
+  le = txt_linha_corta(TXT_QR_END, end, 232, 236, 244, 255, b->largura > 0.0f ? b->largura : lado + 200.0f);
   if (x > -9000.0f) txt_desenhar_alpha(le, x, y, a);
   y += (float)le.h + 14.0f;
   ac = a;

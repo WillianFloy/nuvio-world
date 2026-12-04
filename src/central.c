@@ -37,6 +37,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "textvar_i.h"   // T006 2c: familia por tela (so Android)
 
 #ifndef NV_VERSAO
 #define NV_VERSAO "dev"
@@ -924,6 +925,8 @@ void central_teste_cor(int f) { central_abrir(); editando = 0; escolhendoCor = 1
 
 #include "central_k.inc"
 
+#include "textvar_off.h"
+#include "textvar_m.h"   // T006 2c: Central C1 (pendentes "Central C1 refinada", Montserrat)
 // --- C1 · O ANDAR SOBRE OS BOTOES (ver central.h) ------------------------------
 float central_c1_k(void) {
   float t = c1Lin;
@@ -945,12 +948,12 @@ static void c1Tocando(float x, float y, float w, float a) {
     { char a1[300]; size_t n1 = (size_t)(ini - linha);
       TxtLinha l1, l2;
       memcpy(a1, linha, n1); a1[n1] = 0;
-      l1 = txt_linha_corta(TXT_CAPTION2, a1, 243, 242, 239, 168, w * 0.8f);
+      l1 = txt_linha_corta(TXT_M_CAPTION2_M, a1, 243, 242, 239, 168, w * 0.8f);
       txt_desenhar_alpha(l1, xx, y, a); xx += (float)l1.w;
-      l2 = txt_linha(TXT_CAPTION2, ini, 255, 255, 255, 255);
+      l2 = txt_linha(TXT_M_CAPTION2_M, ini, 255, 255, 255, 255);
       txt_desenhar_alpha(l2, xx, y, a); }
   } else {
-    TxtLinha l = txt_linha_corta(TXT_CAPTION2, linha, 243, 242, 239, 168, w);
+    TxtLinha l = txt_linha_corta(TXT_M_CAPTION2_M, linha, 243, 242, 239, 168, w);
     txt_desenhar_alpha(l, xx, y, a);
   }
 }
@@ -972,7 +975,7 @@ void central_c1_desenhar(float x, float yRow, float yToc, float w, float d, floa
     if (i == n) { snprintf(ed, sizeof ed, "%d / %d", n - temEstat(), ofertas((int[64]){0})); rot = "Editar atalhos"; val = ed; }
     else if (op[i] == CC_OP_ESTAT) { rot = "Estatísticas"; val = ""; }
     else { rot = central_catalogo(item[i])->curto; val = ajustes_rapido_valor(op[i]); }
-    lr = txt_linha(TXT_G21B, rot, 0, 0, 0, 255);
+    lr = txt_linha(TXT_M_G21B_B, rot, 0, 0, 0, 255);
     lv = val && val[0] ? txt_linha(TXT_G22M, val, 0, 0, 0, 255) : (TxtLinha){ 0 };
     wCheio = 22.0f + 30.0f + 12.0f + (float)lr.w + (lv.w ? 10.0f + (float)lv.w : 0.0f) + 28.0f;
     ws[i] = d + (wCheio - d) * animFoco[i];
@@ -1027,7 +1030,7 @@ void central_c1_desenhar(float x, float yRow, float yToc, float w, float d, floa
       gfx_cor((GfxRect){ r.x + d - 17.0f, r.y + 7.0f, 10.0f, 10.0f }, 0.5f, cr, cg, cb, a * (1.0f - f));
     }
     if (f > 0.05f) {
-      TxtLinha l = txt_linha(TXT_G21B, rot, tinta, tinta, tinta, 255);
+      TxtLinha l = txt_linha(TXT_M_G21B_B, rot, tinta, tinta, tinta, 255);
       float tx = r.x + 22.0f + 30.0f + 12.0f;
       gfx_recorte_empilhar();
       gfx_recorte_cruzar(r.x, r.y, r.w, r.h);

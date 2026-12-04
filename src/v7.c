@@ -575,7 +575,7 @@ float v7g_relogio(const V7Gaveta *g, Uint32 t, float X, float hx, float hy, int 
   (void)X;
   localtime_r(&now, &tm);
   hora_tela(hh, sizeof hh, &tm);
-  th = txt_linha(TXT_PG_RELOGIO, hh, 244, 245, 248, 255);
+  th = txt_linha(TXT_RELOGIO_G3, hh, 244, 245, 248, 255);
   wr = (float)th.w * e;
   if (!desenhar || !g->capsula || !v7g_visivel(g, t)) return wr;
   { GfxRect P = (g->fechou && g->dOk) ? g->D : g->P;

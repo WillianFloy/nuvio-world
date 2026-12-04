@@ -29,6 +29,7 @@
 #include "movimento.h"
 #define NV_ESCALA_TELA   // o arquivo inteiro mede pela tela virtual (escala.h)
 #include "escala.h"
+#include "textvar_m.h"   // T006 2c: familia por tela (so Android)
 
 // OS EPISODIOS NO PLAYER NASCEM DA ILHA DO RELOGIO (pedido do dono, 03/10),
 // como Audio e Legendas (faixas.c, plrilha.h): a pilula da hora cresce ate a

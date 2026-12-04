@@ -55,6 +55,7 @@
 #include "ctxlista.h"
 #include <string.h>
 #include <stdio.h>
+#include "textvar_i.h"   // T006 2c: familia por tela (so Android)
 
 // --- GLASS UI "ILHA" (mockup aprovado, secao 10 de design/glass-ilha) ---------
 // Campo e teclado sao DUAS ILHAS na coluna da esquerda (520 de largura); a

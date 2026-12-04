@@ -29,6 +29,7 @@
 
 
 #include "anim.h"
+#include "textvar_m.h"   // T006 2c: familia por tela (so Android)
 
 // Match the clock's top and screen inset. Fixed sizes keep live samples from
 // moving the panel; reserve an internal footer at every size.
@@ -996,7 +997,7 @@ static void atualizarVis(void) {
 // dados que o painel ja tem (os mesmos da coluna).
 static void reguaNumero(const char *rot, const char *n, const char *un, float *x, float yc, float a) {
   TxtLinha r = txt_linha(TXT_ILHA_HORA, rot, 180, 180, 182, 255);
-  TxtLinha v = txt_linha(TXT_R8_34B, n, EVU_TX);
+  TxtLinha v = txt_linha(TXT_RM_34B, n, EVU_TX);
   txt_desenhar_alpha(r, *x, yc - (float)r.h * 0.5f, a); *x += (float)r.w + 12.0f;
   txt_desenhar_alpha(v, *x, yc - (float)v.h * 0.5f, a); *x += (float)v.w;
   if (un && un[0]) {

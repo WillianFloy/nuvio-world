@@ -8,6 +8,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include "textvar_m.h"   // T006 2c: familia por tela (so Android)
 
 static float raioDe(GfxRect r, float px) {
   float m = r.h > 1.0f ? r.h : 1.0f, f = px / m;

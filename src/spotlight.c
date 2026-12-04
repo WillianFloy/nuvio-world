@@ -74,6 +74,7 @@
 #include <stdlib.h>
 #include <ctype.h>
 #include <string.h>
+#include "textvar_i.h"   // T006 2c: familia por tela (so Android)
 
 // --- Geometria (1920x1080) ----------------------------------------------------
 // AS MEDIDAS SAO AS DO MOCKUP "ilha" tela 6 (dono, 02/10: "o mockup ta bem

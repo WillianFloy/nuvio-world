@@ -27,6 +27,7 @@
 #include <ctype.h>
 #include "bidi.h"
 #include "layout.h"
+#include "textvar_m.h"   // T006 2c: familia por tela (so Android)
 
 // --- identity -------------------------------------------------------------------
 // FNV-1a 64 over the fields that identify a candidate within one media session.
@@ -992,7 +993,7 @@ static void desenharLinha(const LuiLinha *l, int idx, int sel, float x, float y,
     // linha de baixo; addonlogo_desenhar devolve 0 com o ajuste desligado.
     const char *org = (l->tipo == LR_CAND || l->tipo == LR_PAR) && l->cand >= 0 && l->cand < nCand ? cand[l->cand].origem : "";
     if (org[0] && sub[0]) lgw = addonlogo_desenhar(-9999.0f, 0, 22.0f, org, aL);
-    TxtLinha ln = txt_linha_corta(TXT_ILHA_FORTE, nome, c, c, c - 2, 255, tw);
+    TxtLinha ln = txt_linha_corta(TXT_M_ILHA_FORTE_M, nome, c, c, c - 2, 255, tw);
     TxtLinha ls = txt_linha_corta(TXT_ILHA_GENERO, sub, cs, cs, cs - 2, 255, tw - (lgw > 0 ? lgw + 8.0f : 0.0f));
     float th = (float)ln.h + (sub[0] ? 5.0f + (float)ls.h : 0.0f), ty = y + (LU_LN_H - th) * 0.5f;
     txt_desenhar_alpha(ln, tx, ty, aL);

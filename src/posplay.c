@@ -35,6 +35,7 @@
 #include <math.h>
 #include <string.h>
 #include <time.h>
+#include "textvar_m.h"   // T006 2c: familia por tela (so Android)
 
 // Contagem configuravel, 5 s de fabrica, desligada por padrao (#256).
 // O web abre o painel de filme aos 90%; aqui, desde a 2.0.3, sem marcador e um

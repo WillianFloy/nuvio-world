@@ -5010,6 +5010,7 @@ static int seekrStatusLinhas(int est, const SeekrUso *uso, int temChave,
   return n;
 }
 
+#include "textvar_i.h"   // T006 2c
 static void seekrStatus(float bx, float bw, float frac, float yBarra, float a, int est) {
   char linhas[3][192];
   SeekrUso uso;
@@ -5110,6 +5111,7 @@ static void seekrMiniatura(float bx, float bw, float frac, float yBarra, float a
       } }
   }
 }
+#include "textvar_off.h"
 
 // --- icones -----------------------------------------------------------------
 // ARQUIVOS DE VERDADE, de art/icones (os .svg do app web rasterizados a 128px).
@@ -5580,6 +5582,7 @@ static void desenharAcoesEpisodio(void){
   desenharAcoesEpisodioCorpo();
   ESCALA_FIM();
 }
+#include "textvar_i.h"   // T006 2c
 static void desenharAcoesEpisodioCorpo(void){
   const CatEp *prox=player_proximo_episodio();double fim;int tipo=0;
   if (!skipDisponivel()) { skipFoco = 0; return; }
@@ -5619,6 +5622,7 @@ static void desenharAcoesEpisodioCorpo(void){
     txt_desenhar_alpha(t,p.x+22.0f+26.0f+12.0f,p.y+(h-(float)t.h)*0.5f,entrada);
   }
 }
+#include "textvar_off.h"
 
 // --- O CORPO DA ILHA AO ABRIR A FONTE E NO ERRO ------------------------------
 // A ARTE DO TITULO NO TOPO DO CARTAO (dono, 04/10: "o opening source podia
@@ -5626,6 +5630,7 @@ static void desenharAcoesEpisodioCorpo(void){
 // caixa reservada e centrada; sem logo, o nome em texto na MESMA caixa.
 #define CAR_LOGO_H 92.0f
 #define CAR_LOGO_W 440.0f
+#include "textvar_m.h"   // T006 2c
 static void arteCarregando(float x, float y, float w, float a) {
   const CatItem *ci = (!ehCanal()) ? item() : NULL;
   const char *u = ci ? logotitulo_url(ci, CAR_LOGO_W) : NULL;
@@ -5640,6 +5645,7 @@ static void arteCarregando(float x, float y, float w, float a) {
     txt_desenhar_alpha(l, x + (w - (float)l.w) * 0.5f, y + (CAR_LOGO_H - (float)l.h) * 0.5f, a);
   }
 }
+#include "textvar_off.h"
 // AS LINHAS DE DETALHE do cartao expandido: so o que o app SABE neste instante.
 // Nome da fonte, addon e tamanho vem da propria fonte; "Rede" e a medida real do
 // host dela (streamfit), que so existe onde a rede e conhecida (Android) e ja
@@ -5705,6 +5711,7 @@ static void abrindoAtualizar(Uint32 agora) {
   if (ajustes_animacoes_reduzidas()) abrindoT = abrindoExp ? 1.0f : 0.0f;
   else abrindoT = anim_mola(abrindoT, abrindoExp ? 1.0f : 0.0f, dt, 12.0f);
 }
+#include "textvar_m.h"   // T006 2c
 static void motivoDesenhar(GfxRect r, float a) {
   float x = r.x + 18.0f, w = r.w - 36.0f, yc = r.y + r.h - 22.0f - ABR_MOTIVO_H * 0.5f + 6.0f;
   const char *k[1] = { "OK" }, *rt[1] = { "Ajustes" };
@@ -5932,6 +5939,7 @@ static void corpoDurFonte(GfxRect r, float a, void *u) {
   if (a > .9f && durFonteAcaoAte && durFonteAcaoAte == toastAte)
     ponteiro_alvo(x, y, w, 60, NULL, durFonteTentar, 0, 0);
 }
+#include "textvar_off.h"
 
 static void desenharOsd(Uint32 agora, float a, float ac, const CatItem *c);
 // O QUE FICA FORA DO FURO. Video em tela cheia com barras (Original, 2.39:1,
@@ -5971,6 +5979,7 @@ void player_morph_de(GfxRect logo, GfxRect play) {
 // uma passada; a nitida so enquanto recua (~1 s). O preto so com o furo aberto
 // (sem furo o preto opaco de baixo ja esta la). Logo, anel e linha sao
 // retangulos pequenos.
+#include "textvar_m.h"   // T006 2c
 static void desenharCinema(Uint32 agora, const CatItem *c, int furou) {
   GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
   float v = cine.veu, f = cine.foco, t = (float)(agora - cine.desde) / 1000.0f;
@@ -6093,7 +6102,7 @@ static void desenharCinema(Uint32 agora, const CatItem *c, int furou) {
   // No centro: "Abrindo", que vira "So mais um instante..." quando demora.
   if (!canto) {
     int dem = abrecine_demorando(&cine, agora);
-    TxtLinha l = txt_linha(TXT_R8_22M, dem ? i18n("Só mais um instante…") : i18n("Abrindo"), 255, 255, 255, 255);
+    TxtLinha l = txt_linha(TXT_RM_22M, dem ? i18n("Só mais um instante…") : i18n("Abrindo"), 255, 255, 255, 255);
     txt_desenhar_alpha(l, cx - l.w * 0.5f, y, 0.78f * v * entra);
     y += 40.0f;
   }
@@ -6133,6 +6142,7 @@ static void desenharCinema(Uint32 agora, const CatItem *c, int furou) {
   dvtela_abertura_zona_linha(y, NV_TELA_W);
 #endif
 }
+#include "textvar_off.h"
 
 #ifdef NV_TPK
 int video_tpk_capa(void);   // video_tpk.c
@@ -6453,7 +6463,7 @@ void player_desenhar(Uint32 agora) {
     ajustes_acento(&r, &g, &b);
     gfx_anel(ra, 0.5f, 3.0f, 1, 1, 1, 0.16f * k);
     gfx_arco(ra, 3.0f, ajustes_animacoes_reduzidas() ? 0.0f : fmodf((float)agora / 1200.0f, 1.0f), 0.25f, r, g, b, 0.9f * k);
-    { TxtLinha l = txt_linha(TXT_R8_22M, i18n("Carregando"), 255, 255, 255, 255);
+    { TxtLinha l = txt_linha(TXT_RM_22M, i18n("Carregando"), 255, 255, 255, 255);
       txt_desenhar_alpha(l, cx - l.w * 0.5f, ra.y + ra.h + 18.0f, 0.78f * k); }
   }
   if (erroFonte && ehCanal()) {
@@ -6786,6 +6796,7 @@ static void fmtPecaDesenhar(const FmtPeca *p, float x, float yy, float H, float 
   else if (p->tipo == 2) stream_selos_medidos(txtPac, x, yy + (H - hPac) * 0.5f, wPac + 1.0f, hPac, 0.953f, a, 0);
   else marca_formato(p->f, x, yy + (H - mh) * 0.5f, mh, 0.953f, 0.949f, 0.937f, a);
 }
+#include "textvar_i.h"   // T006 2c
 static float fileiraFormato(Uint32 agora, float x, float y, float ac, int medir) {
   const float mh = 34.0f;
   const int estilo = ajustes_plr_formato(), pil = estilo == PLR_FMT_PILULA;
@@ -7230,6 +7241,7 @@ static void desenharOsdCorpo(Uint32 agora, float a, float ac, const CatItem *c) 
   // acompanha `anim` (sobe acima dos controles), era so a chamada que faltava.
   desenharAcoesEpisodio();
 }
+#include "textvar_off.h"
 
 #ifdef NV_SHOT_HOOKS
 // CAPTURAS (tests/player_glass_shot.c): poe o player num estado de tela sem

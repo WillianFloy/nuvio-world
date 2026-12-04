@@ -5,6 +5,11 @@
 #define NV_TEXT_H
 #include <stddef.h>
 #include "gl_compat.h"
+// T006 passo 2c: familia por tela (variantes TXT_VI_* / TXT_VM_*) so no Android. O harness Linux
+// (tools/world) liga o mesmo codigo com -DNV_TXT_TELAS_TESTE, porque NV_ANDROID nao compila no Linux.
+#if defined(NV_ANDROID) || defined(NV_TXT_TELAS_TESTE)
+#define NV_TXT_TELAS 1
+#endif
 
 // Escala do tvOS. Cada estilo carrega tamanho E peso: no aparelho a diferenca
 // entre um titulo e um subtitulo vem tanto do peso quanto do corpo, e usar um
@@ -66,7 +71,9 @@ typedef enum {
   TXT_ILHA_HORA,     // quando          15 / 400  ("há 15 min")
   TXT_ILHA_INICIAL,  // .av             20 / 700  (inicial no disco de 52)
   // Spotlight e menu do cartaz (mockup telas 6 e 7): o nome numa linha de
-  // resultado (22/600, em Bold: a Inter embarcada nao tem 600), a meta do
+  // resultado (22/600; em Bold nos estilos de familia da interface, que nao
+  // tem 600 na InterDisplay: no Android ha Inter 600 real via fam forcada, ver
+  // ESTILOS em text.c), a meta do
   // melhor resultado (19/400), o genero (17/400) e o apoio das linhas (16/400).
   TXT_ILHA_ITEM, TXT_ILHA_META, TXT_ILHA_GENERO, TXT_ILHA_APOIO,
   // A CONFIRMACAO da ilha (mockup tela 7): a pergunta em 36/700 e o texto
@@ -257,8 +264,55 @@ typedef enum {
   TXT_R8_24R,      // 24 / 400
   TXT_R8_22R,      // 22 / 400 (descricoes da versao 7)
   TXT_R8_76X,      // 76 / 800 ("Entrar na sua conta", Etapa 11)
+  // T006, passo 2b (append-only). VARIANTES para o MESMO corpo/peso de um estilo
+  // R8 quando a tela do protocolo e de OUTRA familia: no Android os estilos TXT_R8_*
+  // sao Inter (texto) e estes TXT_RM_* sao Montserrat (G3-G5: gavdestr, cartcentral,
+  // ilha, plrguia, abertura do player). Fora do Android sao identicos ao R8 de mesmo
+  // nome (a familia segue a escolha de Ajustes).
+  TXT_RM_19M,      // = TXT_R8_19M em Montserrat
+  TXT_RM_22M,      // = TXT_R8_22M
+  TXT_RM_23S,      // = TXT_R8_23S
+  TXT_RM_26B,      // = TXT_R8_26B
+  TXT_RM_34B,      // = TXT_R8_34B
+  TXT_RM_40X,      // = TXT_R8_40X
+  // Relogio da ilha/capsula (redesign-v3 `.ln .h`): Montserrat 700 26, tabular.
+  // Fora do Android igual ao TXT_PG_RELOGIO (26/500, familia da interface).
+  TXT_RELOGIO_G3,
+  // QR (qrp): endereco `.end` JetBrains Mono 500 e codigo `#vc` JetBrains Mono 700.
+  // Fora do Android iguais a TXT_MONO18 e TXT_MONO18B.
+  TXT_QR_END, TXT_QR_COD,
+  // T006 passo 2c (so Android; text.c ESTILOS, textvar_i.h / textvar_m.h): variantes dos estilos
+  // legados por tela. TXT_VI_* = Inter texto, TXT_VM_* = Montserrat; mesmo corpo (menos o "+8%"
+  // da InterDisplay nos TXT_AJ_*/TXT_V2_*) e o peso do CSS do prototipo.
+  TXT_RM_19S,      // = TXT_R8_19S em Montserrat (menus de acao); em todas as plataformas
+#ifdef NV_TXT_TELAS
+  TXT_VI_ILHA_SUB, TXT_VI_ILHA_HORA, TXT_VI_ILHA_ITEM, TXT_VI_G16B, TXT_VI_AJ_KBD,
+  TXT_VI_ILHA_GENERO, TXT_VI_CAPTION2, TXT_VI_G21B, TXT_VI_G22M, TXT_VI_ILHA_APOIO,
+  TXT_VI_MINI, TXT_VI_CALLOUT, TXT_VI_ILHA_META, TXT_VI_CAPTION, TXT_VI_TITULO3,
+  TXT_VI_PAINEL_ITEM, TXT_VI_AJ_INSP, TXT_VI_AJ_ESTADO, TXT_VI_AJ_16B, TXT_VI_PG_ROTULO,
+  TXT_VI_ROW_TITULO, TXT_VI_ILHA_SECAO, TXT_VI_ILHA_CORPO, TXT_VI_HEADLINE, TXT_VI_G26B,
+  TXT_VI_AJ_SEG, TXT_VI_ILHA_TITULO, TXT_VI_ILHA_NOME, TXT_VI_TITULO2, TXT_VI_ILHA_SEG,
+  TXT_VI_AJ_SUB, TXT_VI_AJ_TIT28, TXT_VI_G18R, TXT_VI_G18M, TXT_VI_G20B, TXT_VI_G23B,
+  TXT_VI_G30B, TXT_VI_G30M, TXT_VM_ILHA_FORTE, TXT_VM_BODY, TXT_VM_TITULO3, TXT_VM_CALLOUT,
+  TXT_VM_MINI, TXT_VM_AJ_CAPS13, TXT_VM_G28B, TXT_VM_AJ_TEXTO, TXT_VM_CAPTION2, TXT_VM_G26B,
+  TXT_VM_ILHA_CORPO, TXT_VM_CAPTION, TXT_VM_G21B, TXT_VM_ILHA_NOME, TXT_VM_LOG_T34,
+  TXT_VM_DET_META2, TXT_VM_HERO_SIN, TXT_VM_HERO_META, TXT_VM_ILHA_SUB, TXT_VM_ILHA_HORA,
+  TXT_VM_HEADLINE, TXT_VM_G19M, TXT_VM_G23B, TXT_VM_G16B, TXT_VM_PLR_CORPO, TXT_VM_TITULO2,
+  TXT_VM_G30B, TXT_VM_G20B, TXT_VM_ILHA_TITULO, TXT_VM_G18R, TXT_VM_ILHA_SECAO,
+  TXT_VM_ILHA_APOIO, TXT_VM_ILHA_GENERO, TXT_VM_ILHA_PERGUNTA, TXT_VM_ILHA_TEXTO,
+  TXT_VM_PG_ROTULO, TXT_VM_ILHA_SEG, TXT_VM_ILHA_NUM, TXT_VM_V2_KICK, TXT_VM_G14B, TXT_VM_G20M,
+  TXT_VM_V2_LN_B, TXT_VM_AJ_NUM58, TXT_VM_V2_LN, TXT_VM_ILHA_HORA_L, TXT_VM_G18M, TXT_VM_G22M,
+  TXT_VM_V2_KBD18, TXT_VM_DET_BOTAO, TXT_VM_ILHA_META, TXT_VM_PG_FIM, TXT_VM_PAINEL_ITEM,
+  TXT_VM_CW_TITULO,
+  TXT_VI_ILHA_INICIAL, TXT_VI_ILHA_NUM,   // salvospainel.c (Inter)
+  TXT_VM_G23B_B, TXT_VM_G21B_B, TXT_VM_CAPTION2_M, TXT_VM_ILHA_FORTE_M,   // 2d: pesos do CSS por elemento (Montserrat)
+  TXT_VM_CARTAO_T,   // T013: titulo do cartao da sessao (redesign-v3 :281), Montserrat 600 22
+#endif
   TXT_NFONTES
 } TxtEstilo;
+// Estilo SEM familia forcada para as amostras de familia do seletor de fonte da legenda (faixas.c),
+// que desenham cada familia na propria fonte: nao e remapeado por textvar_*.h.
+enum { TXT_G30B_AMOSTRA = TXT_G30B };
 
 // Faixa do tamanho de legenda em % (a mesma que TXT_LEG_50..TXT_LEG_300
 // codifica de 10 em 10). Unica fonte dos limites: quem grava, quem cicla,
