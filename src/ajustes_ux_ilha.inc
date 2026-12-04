@@ -813,14 +813,16 @@ static void desenhaVinculo(const char *servico, const char *codigo,
     txt_desenhar_alpha(l, x, y + 30, 0.6f);
     return;
   }
-  qrVinTex(endereco);
-  { GfxRect tile = { m.x + 56, m.y + (m.h - 356) * 0.5f, 356, 356 };
+  // World 03/12 (Grupo 7 · Vincular servicos): o BLOCO COMUM do QR (ladrilho
+  // claro, o endereco em fonte fixa embaixo); os passos e o estado na coluna
+  // ao lado, com o codigo curto em destaque.
+  { GfxRect tile = { m.x + 56, m.y + (m.h - 356 - 60) * 0.5f, 356, 356 };
+    QrBloco qb;
     if (ajRetrato()) { tile.x = m.x + (m.w - 356.0f) * 0.5f; tile.y = m.y + 40.0f; }
-    gfx_cor(tile, 28.0f / 356, 1, 1, 1, 1);
-    if (texQrVin) {
-      gfx_tex_aspect_atual = 0.0f;
-      gfx_rect((GfxRect){ tile.x + 14, tile.y + 14, 328, 328 }, texQrVin, GFX_SNAP, 0, 0, 0, 0, 0, 0, 0, 1);
-    } }
+    memset(&qb, 0, sizeof qb);
+    qb.texto = endereco; qb.semPassos = 1; qb.validade = -1.0f; qb.largura = 356;
+    if (!strcmp(servico, "Simkl") && simklauth_restante_s() >= 0) qb.validade = (float)simklauth_restante_s() / 900.0f;
+    qrbloco_desenhar(&qb, tile.x, tile.y, 356, 1.0f); }
   y += 30;
   { TxtLinha l = ajTxt(TXT_AJ_TEXTO, "Aponte a câmera do celular, ou abra:"); txt_desenhar_alpha(l, x, y, 0.6f); y += l.h + 6; }
   { char e[200]; const char *p = endereco ? strstr(endereco, "://") : NULL;
@@ -832,13 +834,9 @@ static void desenhaVinculo(const char *servico, const char *codigo,
     AjDica d[1] = { { "Voltar", "Fechar" } };
     float dw = ajDicasLargura(d, 1);
     if (esperando) {
-      float ar, ag, ab, p = ajustes_animacoes_reduzidas() ? 1.0f
-                          : 0.55f + 0.45f * sinf((float)SDL_GetTicks() * (2.0f * 3.14159265f / 1200.0f));
+      // A linha de estado do bloco comum (ponto branco pulsando = esperando).
       TxtLinha l = ajTxt(TXT_AJ_ESTADO, "Aguardando a autorização…");
-      ajustes_acento(&ar, &ag, &ab);
-      gfx_cor((GfxRect){ x - 6, by + 15 - 11, 22, 22 }, 0.5f, ar, ag, ab, 0.22f * p);
-      gfx_cor((GfxRect){ x, by + 10, 10, 10 }, 0.5f, ar, ag, ab, p);
-      txt_desenhar_alpha(l, x + 20, by + (30 - l.h) * 0.5f, 0.62f);
+      qrbloco_estado(QRB_ESPERANDO, i18n("Aguardando a autorização…"), x, by + 1, (float)l.w + 40.0f, 1.0f);
       if (!strcmp(servico, "Simkl")) {
         int rest = simklauth_restante_s();
         if (rest >= 0) {

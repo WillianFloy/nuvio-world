@@ -51,6 +51,10 @@ int  celular_disponivel(void);
 int  celular_abrir(const char *titulo);
 void celular_fechar(void);
 int  celular_estado(void);
+// World 03/12 (Grupo 7, bloco do QR): 1 depois que o celular abriu a pagina
+// (passo 2, "celular conectado"); segundos ate o endereco expirar (0 fora do ar).
+int  celular_conectado(void);
+int  celular_restante_s(void);
 // http://<ip>:<porta>/<token>, ou "" fora do ar.
 const char *celular_url(void);
 // 1 UMA VEZ, quando o texto chegou (ja sem espacos nas pontas). `dst` recebe

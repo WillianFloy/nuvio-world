@@ -152,6 +152,7 @@
 // numeral. "A definir" escrito onde deveria haver um dia e metadado inventado.
 #include "menu.h"
 #include "agendaui.h"
+#include "qrbloco.h"
 #include "agenda.h"
 #include "gfx.h"
 #include "text.h"
@@ -2506,6 +2507,14 @@ static GLuint qrTextura(const char *texto) {
   return texQrNot;
 }
 
+// World 03/12 (Grupo 7 · QR so de leitura): o QR da noticia no ladrilho do
+// bloco comum (qrbloco.h); o endereco e a frase ficam ao lado, como antes.
+static void qrNot(const char *qrUrl, GfxRect r, float a) {
+  QrBloco qb;
+  memset(&qb, 0, sizeof qb);
+  qb.texto = qrUrl; qb.endereco = ""; qb.compacto = 1; qb.validade = -1.0f;
+  qrbloco_desenhar(&qb, r.x, r.y, r.w, a);
+}
 static void desenhaNoticia(const AgItem *it, float a) {
   const Noticia *nt = noticias_item(it->imdb, notFoco);
   float ar, ag, ab, xL, xR, wR, y, yTopo, yFim;
@@ -2591,7 +2600,7 @@ static void desenhaNoticia(const AgItem *it, float a) {
     if (q && yq > y + 24.0f) {
       GfxRect rq = { xL, yq, lado, lado };
       TxtLinha t;
-      gfx_rect(rq, q, GFX_SNAP, 0, 0.0f, 0.0f, 0.0f, 0, 0, 0, a);
+      qrNot(qrUrl, rq, a);   // World 03/12: o ladrilho do bloco comum do QR
       t = txt_linha_corta(TXT_CALLOUT, i18n("Abrir no celular"), 238, 240, 244, 255, AGL_IMG_W - lado - 28.0f);
       txt_desenhar_alpha(t, xL + lado + 28.0f, yq + lado * 0.5f - (float)t.h, a);
       if (host[0]) {
@@ -2640,7 +2649,7 @@ static void desenhaNoticia(const AgItem *it, float a) {
       if (empilhado) {
         GLuint q = qrUrl[0] ? qrTextura(qrUrl) : 0;
         if (q) {
-          gfx_rect((GfxRect){xR, yy, AGL_QR, AGL_QR}, q, GFX_SNAP, 0, 0, 0, 0, 0, 0, 0, a);
+          qrNot(qrUrl, (GfxRect){xR, yy, AGL_QR, AGL_QR}, a);   // World 03/12: bloco comum do QR
           TxtLinha l = txt_linha_corta(TXT_CALLOUT, i18n("Abrir no celular"), 238, 240, 244, 255, wR - AGL_QR - 28);
           txt_desenhar_alpha(l, xR + AGL_QR + 28, yy + 24, a);
           if (host[0]) {
@@ -2682,7 +2691,7 @@ static void desenhaNoticia(const AgItem *it, float a) {
         float blocoH = lado;
         GfxRect rq = { xR, yy, lado, lado };
         TxtLinha t;
-        gfx_rect(rq, q, GFX_SNAP, 0, 0.0f, 0.0f, 0.0f, 0, 0, 0, a);
+        qrNot(qrUrl, rq, a);   // World 03/12: o ladrilho do bloco comum do QR
         t = txt_linha_corta(TXT_HEADLINE, i18n("Abrir no celular"), 238, 240, 244, 255, wq);
         txt_desenhar_alpha(t, xq, yy + 20.0f, a);
         { float hb = txt_bloco_corta(TXT_CAPTION, i18n("Aponte a câmera do celular para ler a matéria completa."),

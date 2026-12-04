@@ -49,6 +49,10 @@ static char token[CEL_TOKEN_N + 1], url[96], hostLan[64], hostLocal[64], origem[
 static char recebido[CEL_CORPO_MAX + 1];
 static int  temRecebido;
 static time_t expira;
+// World 03/12 (Grupo 7): a pagina ja foi aberta no celular (o passo 2 acende).
+static volatile int conectado;
+int celular_conectado(void) { return estado == CEL_ESPERANDO && conectado; }
+int celular_restante_s(void) { long r = (long)(expira - time(NULL)); return estado == CEL_ESPERANDO ? (r < 0 ? 0 : (int)r) : 0; }
 // Montadas na abertura (thread do app, por causa do i18n); o fio so le.
 static char pagina[12288], pagEnviado[8192], pagUsado[8192];
 
@@ -398,7 +402,7 @@ static int atender(int c, int *erros) {
   if (!strcmp(metodo, "GET") || !strcmp(metodo, "HEAD")) {
     // Sem IP de quem pediu: so que a pagina chegou ao celular. E esta linha
     // que diz, no log de uma LG/Samsung, se a rede da TV deixa entrar.
-    if (metodo[0] == 'G') puts("[celular] pagina aberta");
+    if (metodo[0] == 'G') { puts("[celular] pagina aberta"); conectado = 1; }
     responder(c, 200, metodo[0] == 'G' ? pagina : NULL);
     return 0;
   }
@@ -511,6 +515,7 @@ int celular_abrir(const char *titulo) {
   snprintf(url, sizeof url, "http://%s/%s", hostLan, token);
   montarPaginas(titulo);
   expira = time(NULL) + CEL_VALIDADE_S;
+  conectado = 0;
   estado = CEL_ESPERANDO;
   if (pthread_create(&fio, NULL, servir, NULL)) { celular_fechar(); return 0; }
   fioVivo = 1;

@@ -1,5 +1,6 @@
 // Ver celbotao.h para o porque.
 #include "celbotao.h"
+#include "qrbloco.h"
 #include "celular.h"
 #include "text.h"
 #include "anim.h"
@@ -210,7 +211,7 @@ void celb_desenhar_qr_em(int d, GfxRect r, float alpha) {
   gfx_tex_aspect_atual = 0;
   gfx_rect(r, texQr, GFX_SNAP, 0, 0, 0, 0, 0, 0, 0, alpha);
 }
-static const char *FRASE_QR = "Aponte a câmera do celular. Mesma rede Wi-Fi, vale por 5 minutos.";
+static const char *const FRASE_QR __attribute__((unused)) = "Aponte a câmera do celular. Mesma rede Wi-Fi, vale por 5 minutos.";
 static const char *msgSemQr(int est) {
   return est == CEL_FALHOU ? "Endereço bloqueado por tentativas erradas. Aperte OK para gerar outro."
        : est == CEL_EXPIROU ? "O endereço expirou. Aperte OK para gerar outro."
@@ -220,10 +221,21 @@ static const char *msgSemQr(int est) {
 // Altura do miolo, pela mesma conta que o desenho usa.
 #define CB_TITULO_H   40.0f
 #define CB_LINHA_H    26.0f
+// World 03/12 (Grupo 7): o QR e o BLOCO COMUM (qrbloco.h): ladrilho claro, anel
+// de validade, endereco, os tres passos e a linha de estado.
+static void blocoCel(QrBloco *b, const char *u, float w) {
+  int est, passo;
+  memset(b, 0, sizeof *b);
+  qrbloco_de_celular(celular_estado(), celular_conectado(), &est, &passo);
+  b->texto = u; b->estado = est; b->passo = passo; b->largura = w;
+  b->validade = (float)celular_restante_s() / (float)CEL_VALIDADE_S;
+  b->frase = i18n(celular_conectado() ? "Celular conectado. Digite e envie." : "Esperando o celular. Mesma rede Wi-Fi, vale por 5 minutos.");
+}
+#define CB_B_LADO (CB_W - 2 * CB_PAD)
 static float alturaCartao(int temQr) {
   if (!temQr) return CB_PAD + CB_TITULO_H + 16.0f + 3 * CB_LINHA_H + CB_PAD;
-  return CB_PAD + CB_TITULO_H + 18.0f + CB_QR + 2 * CB_MOLDURA + 18.0f + 30.0f + 10.0f +
-         3 * CB_LINHA_H + CB_PAD - 6.0f;
+  { QrBloco b; blocoCel(&b, celular_url(), CB_B_LADO);
+    return CB_PAD + CB_TITULO_H + 26.0f + qrbloco_desenhar(&b, -9999.0f, 0, CB_B_LADO, 0.0f) + CB_PAD; }
 }
 
 static void celb_desenharCorpo_(void);
@@ -286,16 +298,9 @@ static void celb_desenharCorpo_(void) {
     txt_bloco(TXT_BODY, i18n(msgSemQr(est)), 200, 204, 212, x + CB_PAD, y + 16.0f, w - 2 * CB_PAD, CB_LINHA_H + 6.0f, a, 3);
     return;
   }
-  y += 18.0f;
-  qrDesenhar(u, x + (w - CB_QR) * 0.5f - CB_MOLDURA, y, a);
-  y += CB_QR + 2 * CB_MOLDURA + 18.0f;
-  // ENDERECO CURTO, para quem nao tem camera: sem "http://" (o navegador do
-  // celular completa sozinho), centrado.
-  curta = !strncmp(u, "http://", 7) ? u + 7 : u;
-  { TxtLinha t = txt_linha_corta(TXT_CAPTION, curta, 232, 236, 244, 255, w - 2 * CB_PAD);
-    txt_desenhar_alpha(t, x + (w - t.w) * 0.5f, y, a); }
-  y += 30.0f + 10.0f;
-  txt_bloco(TXT_CAPTION2, i18n(FRASE_QR), 170, 174, 184, x + CB_PAD, y, w - 2 * CB_PAD, CB_LINHA_H, a * 0.9f, 3);
+  y += 26.0f;
+  (void)curta;
+  { QrBloco b; blocoCel(&b, u, CB_B_LADO); qrbloco_desenhar(&b, x + CB_PAD, y, CB_B_LADO, a); }
 }
 
 // --- hospedado: o mesmo QR, dentro da superficie do dono ----------------------
@@ -313,16 +318,25 @@ static void celb_desenharCorpo_(void) {
 enum { CB_E_MSG = 0, CB_E_LADO, CB_E_PILHA, CB_E_CURTO };
 static int embArranjo(float w, float hMax, float *h) {
   int est = celular_estado();
-  float frase;
+  QrBloco b;
   if (!(est == CEL_ESPERANDO && celular_url()[0])) {
     *h = txt_bloco(TXT_BODY, i18n(msgSemQr(est)), 0, 0, 0, 0, 0, w, CB_LINHA_H + 6.0f, 0.0f, 3);
     return CB_E_MSG;
   }
-  if (w >= CB_E_QR + CB_E_VAO + CB_E_LADO_MIN) { *h = CB_E_QR + CB_E_URL_H; return CB_E_LADO; }
-  frase = txt_bloco(TXT_CAPTION2, i18n(FRASE_QR), 0, 0, 0, 0, 0, w, CB_LINHA_H, 0.0f, 3);
-  *h = CB_E_QR + CB_E_URL_H + 8.0f + frase;
+  blocoCel(&b, celular_url(), w);
+  if (w >= CB_E_QR + CB_E_VAO + CB_E_LADO_MIN) {
+    // LADO: o ladrilho com o anel e o endereco a esquerda; passos e estado a direita.
+    float tw = w - CB_E_QR - CB_E_VAO, hq, ht;
+    b.semPassos = 1; b.frase = NULL; b.largura = CB_E_QR;
+    hq = qrbloco_desenhar(&b, -9999.0f, 0, CB_E_QR, 0.0f);
+    ht = qrbloco_passos(0, -9999.0f, 0, tw, 0.0f) + 16.0f + 56.0f;
+    *h = hq > ht ? hq : ht;
+    return CB_E_LADO;
+  }
+  *h = qrbloco_desenhar(&b, -9999.0f, 0, CB_E_QR, 0.0f);
   if (*h <= hMax) return CB_E_PILHA;
-  *h = CB_E_QR + CB_E_URL_H;
+  b.semPassos = 1; b.frase = NULL;
+  *h = qrbloco_desenhar(&b, -9999.0f, 0, CB_E_QR, 0.0f);
   return CB_E_CURTO;
 }
 float celb_embutido_altura(int d, float w, float hMax) {
@@ -332,9 +346,9 @@ float celb_embutido_altura(int d, float w, float hMax) {
   return h;
 }
 void celb_desenhar_em(int d, GfxRect r, float alpha) {
-  float a, h, y = r.y;
+  float a, h;
   int arr;
-  const char *u, *curta;
+  QrBloco b;
   if (!celb_embutido(d)) return;
   a = anim_suave(animCartao) * alpha;
   arr = embArranjo(r.w, r.h, &h);
@@ -342,21 +356,20 @@ void celb_desenhar_em(int d, GfxRect r, float alpha) {
   if (arr == CB_E_MSG) {
     // Vencido, bloqueado ou sem rede: o clique na frase gera outro, como o OK.
     if (ponteiro_ativo()) ponteiro_alvo(r.x, r.y, r.w, h, NULL, regerarPonteiro, 0, 0);
-    txt_bloco(TXT_BODY, i18n(msgSemQr(celular_estado())), 200, 204, 212, r.x, y, r.w, CB_LINHA_H + 6.0f, a, 3);
+    txt_bloco(TXT_BODY, i18n(msgSemQr(celular_estado())), 200, 204, 212, r.x, r.y, r.w, CB_LINHA_H + 6.0f, a, 3);
     return;
   }
-  u = celular_url();
-  qrDesenhar(u, r.x, y, a);
+  blocoCel(&b, celular_url(), r.w);
   if (arr == CB_E_LADO) {
-    float tx = r.x + CB_E_QR + CB_E_VAO, tw = r.w - CB_E_QR - CB_E_VAO;
-    float fh = txt_bloco(TXT_CAPTION2, i18n(FRASE_QR), 0, 0, 0, 0, 0, tw, CB_LINHA_H, 0.0f, 5);
-    txt_bloco(TXT_CAPTION2, i18n(FRASE_QR), 170, 174, 184, tx, y + (CB_E_QR - fh) * 0.5f, tw, CB_LINHA_H, a * 0.9f, 5);
+    float tx = r.x + CB_E_QR + CB_E_VAO, tw = r.w - CB_E_QR - CB_E_VAO, ty = r.y + 8.0f;
+    const char *fr = b.frase;
+    int est = b.estado, passo = b.passo;
+    b.semPassos = 1; b.frase = NULL; b.largura = CB_E_QR;
+    qrbloco_desenhar(&b, r.x, r.y, CB_E_QR, a);
+    ty += qrbloco_passos(passo, tx, ty, tw, a) + 16.0f;
+    qrbloco_estado(est, fr, tx, ty, tw, a);
+    return;
   }
-  y += CB_E_QR + 14.0f;
-  curta = !strncmp(u, "http://", 7) ? u + 7 : u;
-  { TxtLinha t = txt_linha_corta(TXT_CAPTION, curta, 232, 236, 244, 255, r.w);
-    txt_desenhar_alpha(t, r.x, y, a); }
-  y += 30.0f + 8.0f;
-  if (arr == CB_E_PILHA)
-    txt_bloco(TXT_CAPTION2, i18n(FRASE_QR), 170, 174, 184, r.x, y, r.w, CB_LINHA_H, a * 0.9f, 3);
+  if (arr == CB_E_CURTO) { b.semPassos = 1; b.frase = NULL; }
+  qrbloco_desenhar(&b, r.x, r.y, CB_E_QR, a);
 }

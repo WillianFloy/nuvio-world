@@ -7,6 +7,7 @@
 #include "gavdestr.h"
 #include "ajustes.h"
 #include "addonlogo.h"
+#include "qrbloco.h"
 // World: sem vidro no Android (ver ajustes_vidro). As capturas do vidro
 // (NV_VIDRO_TESTE) continuam podendo liga-lo.
 #if defined(NV_ANDROID) && !defined(NV_VIDRO_TESTE) && !defined(NV_SEM_VIDRO)

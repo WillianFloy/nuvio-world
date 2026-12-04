@@ -21,6 +21,7 @@
 //
 // A MARCA E "novidades-172-ui.txt" (N172_ARQ).
 #include "novidades172.h"
+#include "qrbloco.h"
 #include "ajustes.h"
 #include "anim.h"
 #include "dados.h"
@@ -199,11 +200,11 @@ static void miniLogin(float x, float y, float a) {
   gerarQr();
   { float q = 230.0f;
     GfxRect m = { cx - q * 0.5f - 14.0f, y + 282.0f, q + 28.0f, q + 28.0f };
-    gfx_cor(m, rr(18.0f, m), 1, 1, 1, a);
-    if (texQr) {
-      gfx_tex_aspect_atual = 0.0f;
-      gfx_rect((GfxRect){ m.x + 14.0f, m.y + 14.0f, q, q }, texQr, GFX_SNAP, 0, 0, 0, 0.0f, 0, 0, 0, a);
-    } }
+    // World 03/12 (Grupo 7 · QR so de leitura): o ladrilho do bloco comum.
+    QrBloco qb;
+    memset(&qb, 0, sizeof qb);
+    qb.texto = "https://nuvio.tv/tv-login"; qb.endereco = ""; qb.compacto = 1; qb.validade = -1.0f;
+    qrbloco_desenhar(&qb, m.x, m.y, m.w, a); }
   { const char *rot = i18n("Entrar com e-mail e senha");
     float w = (float)txt_largura(TXT_CAPTION, rot) + 56.0f;
     GfxRect p = { cx - w * 0.5f, y + 600.0f, w, 52.0f };

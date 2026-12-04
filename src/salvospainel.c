@@ -3332,7 +3332,17 @@ static void desenhaLinha(int i, float dx, float y, float a) {
     return;
   }
   { GfxRect r = linhaIlhaRet(dx, y, SP_LINHA_SALVO);
-    superficieItem(r, SP_LINHA_RAIO / r.h, f, a); }
+    superficieItem(r, SP_LINHA_RAIO / r.h, f, a);
+    // World 03/12 (Grupo 7 · segurar OK nos Salvos): segurando OK, um fio enche
+    // na base da linha; no limiar o menu abre preso a ela (ctx_inline).
+    if (okDesde && i == foco) {
+      Uint32 d = SDL_GetTicks() - okDesde;
+      if (segurar_barra_visivel(d)) {
+        float p = anim_clamp((float)(d - NV_HOLD_TOQUE_MS) / (float)(NV_HOLD_MS - NV_HOLD_TOQUE_MS), 0.0f, 1.0f), ar, ag, ab;
+        ajustes_acento(&ar, &ag, &ab);
+        gfx_cor((GfxRect){ r.x + 18.0f, r.y + r.h - 6.0f, (r.w - 36.0f) * p, 3.0f }, 0.5f, ar, ag, ab, a);
+      }
+    } }
 
   // PELA LARGURA DE DESENHO, e nao tex_obter: este decodificava cada cartaz a
   // 640 de largura (~2,4 MB) para desenha-lo pequeno: 121 salvos rolados

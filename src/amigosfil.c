@@ -343,6 +343,9 @@ static void desenhaConvite(float x0, float y, float alt, int focada, Uint32 agor
               "mais", 0.85f, 0.84f, 0.88f, 1.0f); }
   tx = r.x + 34.0f + 2.0f * 58.0f + 96.0f + 40.0f;
   tw = r.x + r.w - tx - (cel ? bd + 64.0f : 40.0f);
+  // Com o seu codigo na metade da direita, o texto para antes dela.
+  { float hx = r.x + r.w - 48.0f - bd - 40.0f - 300.0f;
+    if (cel && cod[0] && hx > tx + 240.0f) tw = hx - 30.0f - 24.0f - tx; }
   { TxtLinha t1 = txt_linha_corta(TXT_TITULO3, "Adicione amigos", 246, 246, 250, 255, tw);
     float yy = r.y + 30.0f;
     txt_desenhar(t1, tx, yy);
@@ -355,12 +358,29 @@ static void desenhaConvite(float x0, float y, float alt, int focada, Uint32 agor
       else snprintf(linha, sizeof linha, "%s", i18n("OK · adicionar um amigo"));
       { TxtLinha t = txt_linha_corta(TXT_CAPTION, linha, 247, 192, 138, 255, tw);
         txt_desenhar(t, tx, yOk); } }
-    if (cod[0]) {
+    if (cod[0] && !cel) {
       char c2[64];
       snprintf(c2, sizeof c2, i18n("Seu código: %s"), cod);
       { TxtLinha t = txt_linha_corta(TXT_CAPTION, c2, 168, 166, 178, 255, tw);
         if (yy + (float)t.h < yOk - 4.0f) txt_desenhar(t, tx, yy); }
     } } }
+  // World 03/12 (Grupo 7 · Amigos, aprovado): duas metades — o SEU CODIGO,
+  // grande, para passar a alguem; e o celular para digitar o codigo de um
+  // amigo (o botao abre o bloco do QR, qrbloco.h).
+  if (cel && cod[0]) {
+    float hx = r.x + r.w - 48.0f - bd - 40.0f - 300.0f, hy = r.y + 30.0f;
+    TxtLinha k = txt_linha(TXT_G16B, i18n("SEU CÓDIGO"), 168, 166, 178, 255);
+    TxtLinha c = txt_linha(TXT_MONO18B, cod, 246, 246, 250, 255);
+    if (hx > tx + 240.0f) {
+      gfx_cor((GfxRect){ hx - 30.0f, r.y + 24.0f, 1.0f, r.h - 48.0f }, 0, 1, 1, 1, 0.10f);
+      txt_desenhar(k, hx, hy);
+      { GfxRect ch = { hx, hy + (float)k.h + 12.0f, (float)c.w + 40.0f, 56.0f };
+        gfx_cor(ch, 14.0f / 56.0f, 1, 1, 1, 0.08f);
+        txt_desenhar(c, ch.x + 20.0f, ch.y + (56.0f - (float)c.h) * 0.5f);
+        { TxtLinha p = txt_linha_corta(TXT_CAPTION2, i18n("Passe para um amigo adicionar você"), 168, 166, 178, 255, 300.0f);
+          txt_desenhar(p, hx, ch.y + 56.0f + 12.0f); } }
+    }
+  }
   if (cel)
     celb_botao(CELB_AMIGO, (GfxRect){ r.x + r.w - 48.0f - bd, r.y + (r.h - bd) * 0.5f, bd, bd },
                focada, NULL, 0, 0, 1.0f);

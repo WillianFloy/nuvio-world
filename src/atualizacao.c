@@ -20,6 +20,7 @@
 #include "app_id.h"
 #include "atualizacao.h"
 #include "cartcentral.h"
+#include "qrbloco.h"
 #include "ilha.h"
 #include "dados.h"
 #include "rede.h"
@@ -1797,9 +1798,11 @@ void atualizacao_desenhar(Uint32 agora) {
       // SEM INSTALADOR NESTA PLATAFORMA: o endereco da pagina e o QR dele.
       GLuint q = qrPagina();
       float yc = y + 81.0f, tx = x;
-      if (q) {
-        gfx_cor((GfxRect){ x, y, 162.0f, 162.0f }, 16.0f / 162.0f, 1, 1, 1, ca);
-        gfx_rect((GfxRect){ x + 6.0f, y + 6.0f, 150.0f, 150.0f }, q, GFX_SNAP, 0, 0.0f, 0.0f, 0.0f, 0, 0, 0, ca);
+      if (q) {   // World 03/12: o ladrilho do bloco comum (o endereco ja esta ao lado)
+        QrBloco qb;
+        memset(&qb, 0, sizeof qb);
+        qb.texto = AT_PAGINA; qb.endereco = ""; qb.compacto = 1; qb.validade = -1.0f;
+        qrbloco_desenhar(&qb, x, y, 162.0f, ca);
         tx = x + 162.0f + 26.0f;
       }
       { TxtLinha l = txt_linha(TXT_DET_SIN, i18n("Baixe a versão nova no celular ou no computador:"), AT_TX, 255);

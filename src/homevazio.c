@@ -9,6 +9,8 @@
 #include "idioma.h"
 #include "layout.h"
 #include "qrtex.h"
+#include "qrbloco.h"
+#include <string.h>
 #include "descoberta.h"
 #include "ponteiro.h"
 
@@ -54,12 +56,13 @@ void homevazio_desenhar(float alfa) {
   gfx_vidro_pilula_cheia(b, 0.5f, 1.0f, alfa);   // sempre focado: e o unico alvo
   txt_desenhar_alpha(l, b.x + (b.w - l.w) * 0.5f, b.y + (b.h - l.h) * 0.5f, alfa);
   ponteiro_alvo(b.x, b.y, b.w, b.h, NULL, ok, 0, 0);
-  gfx_cor((GfxRect){ qr.x - 14.0f, qr.y - 14.0f, qr.w + 28.0f, qr.h + 28.0f }, 0.05f, 1, 1, 1, alfa);
-  t = qrTextura();
-  if (t) {
-    gfx_tex_aspect_atual = 0.0f;
-    gfx_rect(qr, t, GFX_SNAP, 0, 0, 0, 0, 0, 0, 0, alfa);
-  }
+  // World 03/12 (Grupo 7 · QR so de leitura): a versao compacta do bloco
+  // comum (ladrilho claro e o endereco em fonte fixa; sem anel: nao expira).
+  (void)t; (void)qrTextura;
+  { QrBloco qb;
+    memset(&qb, 0, sizeof qb);
+    qb.texto = HOMEVAZIO_URL; qb.compacto = 1; qb.validade = -1.0f; qb.largura = HV_QR;
+    qrbloco_desenhar(&qb, qr.x, qr.y - 20.0f, HV_QR, alfa); }
 }
 
 int homevazio_evento(const SDL_Event *e) {
