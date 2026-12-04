@@ -652,13 +652,13 @@ static void endereco(const char *url, float x, float y, float w, float a) {
   char linha[128];
   int cw, por, n = 0;
   if (!strncmp(s, "https://", 8)) s += 8; else if (!strncmp(s, "http://", 7)) s += 7;
-  cw = txt_largura(TXT_MONO19, "0");
+  cw = txt_largura(TXT_LOGIN_END, "0");
   por = cw > 0 ? (int)(w / (float)cw) : 40;
   if (por < 8) por = 8;
   if (por > (int)sizeof linha - 1) por = (int)sizeof linha - 1;
   while (*s && n < 3) {
     snprintf(linha, (size_t)por + 1, "%s", s);
-    { TxtLinha l = txt_linha(TXT_MONO19, linha, 154, 154, 163, 255);
+    { TxtLinha l = txt_linha(TXT_LOGIN_END, linha, 154, 154, 163, 255);
       txt_desenhar_alpha(l, x, y + (float)n * 28.0f, a); }
     s += strlen(linha); n++;
   }

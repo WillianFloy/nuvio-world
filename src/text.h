@@ -281,6 +281,9 @@ typedef enum {
   // QR (qrp): endereco `.end` JetBrains Mono 500 e codigo `#vc` JetBrains Mono 700.
   // Fora do Android iguais a TXT_MONO18 e TXT_MONO18B.
   TXT_QR_END, TXT_QR_COD,
+  // T006 2e: endereco do QR do login (login/app.css `.end`): JetBrains Mono 500 19 no Android;
+  // fora dele igual a TXT_MONO19 (400).
+  TXT_LOGIN_END,
   // T006 passo 2c (so Android; text.c ESTILOS, textvar_i.h / textvar_m.h): variantes dos estilos
   // legados por tela. TXT_VI_* = Inter texto, TXT_VM_* = Montserrat; mesmo corpo (menos o "+8%"
   // da InterDisplay nos TXT_AJ_*/TXT_V2_*) e o peso do CSS do prototipo.

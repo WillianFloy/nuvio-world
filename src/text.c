@@ -548,7 +548,7 @@ static const struct { int corpo, peso, fam; } ESTILOS[TXT_NFONTES] = {
   { 24, PESO_REGULAR , A_INTER },   // TXT_R8_24R
   { 22, PESO_REGULAR , A_INTER },   // TXT_R8_22R
   { 76, PESO_EXTRA  , A_INTER },   // TXT_R8_76X
-  // T006 passo 2b (text.h, TXT_RM_*, TXT_RELOGIO_G3, TXT_QR_*), na mesma ordem do enum.
+  // T006 passo 2b (text.h, TXT_RM_*, TXT_RELOGIO_G3, TXT_QR_*, TXT_LOGIN_END), na mesma ordem do enum.
   { 19, PESO_MEDIUM, A_MONT },   // TXT_RM_19M
   { 22, PESO_MEDIUM, A_MONT },   // TXT_RM_22M
   { 23, PESO_SEMI,   A_MONT },   // TXT_RM_23S
@@ -559,10 +559,12 @@ static const struct { int corpo, peso, fam; } ESTILOS[TXT_NFONTES] = {
   { NV_FT_PG_RELOGIO, PESO_BOLD, A_MONT },   // TXT_RELOGIO_G3: Montserrat 700 26 (.ln .h)
   { 18, PESO_MONO_M  },  // TXT_QR_END: JetBrains Mono 500 (.end; o corpo 24 do CSS e da T008)
   { 18, PESO_MONO_BD },  // TXT_QR_COD: JetBrains Mono 700 (#vc; corpo do CSS e da T008)
+  { 19, PESO_MONO_M  },  // TXT_LOGIN_END: JetBrains Mono 500 19 (login/app.css .end)
 #else
   { NV_FT_PG_RELOGIO, PESO_MEDIUM },         // TXT_RELOGIO_G3 (= TXT_PG_RELOGIO)
   { 18, PESO_MONO_R },   // TXT_QR_END (= TXT_MONO18)
   { 18, PESO_MONO_B },   // TXT_QR_COD (= TXT_MONO18B)
+  { 19, PESO_MONO_R },   // TXT_LOGIN_END (= TXT_MONO19)
 #endif
   { 19, PESO_SEMI,   A_MONT },   // TXT_RM_19S
 #ifdef NV_TXT_TELAS
