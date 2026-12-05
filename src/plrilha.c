@@ -201,7 +201,14 @@ static float montar(const PlrIlhaPedido *p, Linha *L) {
   L->temIcone = p && p->icone;
   L->temTxt = p && p->texto;
   L->temFim = (!p || !p->semFim) && fim[0];
+#ifdef NV_ANDROID
+  // T007 (rodada 4): a hora do player e a da ilha padrao da Home -- o mesmo estilo
+  // tabular (TXT_RELOGIO_G3, Montserrat 700 26, text.c), entao "11:11" e "10:08"
+  // medem igual e o centro vertical sai da mesma altura de linha.
+  L->hora = txt_linha(TXT_RELOGIO_G3, h, 243, 242, 239, 255);
+#else
   L->hora = txt_linha(TXT_ILHA_NOME, h, 243, 242, 239, 255);
+#endif
   // ALERTA (World 03/12): duas linhas -- o que aconteceu e, em cinza, o que
   // fazer. Sem a hora: a linha e so o alerta.
   if (p && p->sub && p->texto) {
@@ -515,6 +522,11 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
 #endif
   pad = pilH > PIL_H + 0.5f ? 28.0f : 24.0f;
   conteudoW = montar(p, &L);
+#ifdef NV_ANDROID
+  // T007 (rodada 4): a pilula que COMECA na hora (sem icone, texto nem pontos) usa o
+  // recuo da ilha padrao (ilha.c PAD_E/PAD_D = 22), nao os 24 do aviso.
+  if (!corpo && pilH <= PIL_H + 0.5f && !L.temIcone && !L.temTxt && !(p && p->pontos > 0)) pad = 22.0f;
+#endif
   alvoW = corpo ? ped.w * ESC_PED : conteudoW + pad * 2.0f;
   alvoH = corpo ? CAB_H + ped.h * ESC_PED : pilH;
   { float bw = 0.0f, bh = 0.0f;
