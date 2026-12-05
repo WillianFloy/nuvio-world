@@ -349,8 +349,22 @@ static const char *FS_CABECA =
   "#endif\n"
   "uniform float uRaio;\n"
   "uniform vec4  uCor;\n"
-  "uniform float uAspect;\n"
-  "uniform float uTexAsp;   // w/h da TEXTURA; 0 = nao ajustar\n"
+  // NV_HPA: so no Android o cover() do GFX_CARD (e o uAspect/uTexAsp que ele
+  // usa) vai em highp, o mesmo que o FS_SDF fez: o parametro mediump rebaixava
+  // o vUv highp para fp16 e a arte lenta do login tremia (T019). Fora do
+  // Android a macro e vazia: o shader fica como era. Sem highp no fragmento
+  // (GL_FRAGMENT_PRECISION_HIGH ausente) cai em mediump, como o NV_HP.
+#ifdef NV_ANDROID
+  "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
+  "#define NV_HPA highp\n"
+  "#else\n"
+  "#define NV_HPA mediump\n"
+  "#endif\n"
+#else
+  "#define NV_HPA\n"
+#endif
+  "uniform NV_HPA float uAspect;\n"
+  "uniform NV_HPA float uTexAsp;   // w/h da TEXTURA; 0 = nao ajustar\n"
   "uniform float uForceCover;\n"
   "uniform float uVeuTela;   // GFX_CARD: os veus de borda da tela de perfis, no fragmento (gfx.h)\n"
   "uniform vec4  uJan;\n"
@@ -526,14 +540,14 @@ static const char *FS_SDF =
 
 // "cover": recorta o excedente em vez de deformar a arte.
 static const char *FS_COVER =
-  "vec2 coverAsp(vec2 uv, float asp){\n"
+  "NV_HPA vec2 coverAsp(NV_HPA vec2 uv, NV_HPA float asp){\n"
   "  if (asp <= 0.0) return uv;\n"
-  "  float ra = uAspect / asp;\n"
+  "  NV_HPA float ra = uAspect / asp;\n"
   "  if (ra > 1.0) uv.y = (uv.y - 0.5) / ra + 0.5;\n"
   "  else          uv.x = (uv.x - 0.5) * ra + 0.5;\n"
   "  return uv;\n"
   "}\n"
-  "vec2 cover(vec2 uv){ return coverAsp(uv, uTexAsp); }\n"
+  "NV_HPA vec2 cover(NV_HPA vec2 uv){ return coverAsp(uv, uTexAsp); }\n"
   "";
 
 static const char *FS_CORPO[GFX_NMODOS] = {
@@ -555,9 +569,9 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "#ifdef HERO_CARD\n"
   "  vec3 cor = texture2D(uTex, clamp(cover(vUv), 0.0, 1.0)).rgb;\n"
   "#else\n"
-  "  float ra = uAspect / max(uTexAsp, 0.01);\n"
+  "  NV_HPA float ra = uAspect / max(uTexAsp, 0.01);\n"
   "  float contem = (uForceCover < 0.5 && uTexAsp > 0.05 && (ra < 0.80 || ra > 1.25)) ? 1.0 : 0.0;\n"
-  "  vec2 uv0 = cover(vUv);\n"
+  "  NV_HPA vec2 uv0 = cover(vUv);\n"
   "  if (contem > 0.5) {\n"
   "    uv0 = vUv;\n"
   "    if (ra > 1.0) uv0.x = (uv0.x - 0.5) * ra + 0.5;\n"
@@ -570,7 +584,7 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   // gravam a nota na BASE da imagem: o foco a cortava justo onde ela mora. Quem
   // cresce no foco e o cartao inteiro (moldura + arte, home.c), nunca a arte
   // por dentro. uPar segue so na luz, que nao corta nada.
-  "  vec2 uv = uv0;\n"
+  "  NV_HPA vec2 uv = uv0;\n"
   // VISUAL WORLD (18/11): as faixas do contain deixam de ser o cinza chapado do
   // esqueleto (lia como imagem quebrada, ex.: arte deitada num poster de pe na
   // grade da Collection) e viram a MESMA arte em cover, escurecida a 30% — um

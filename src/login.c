@@ -54,7 +54,11 @@
 #define LG_BOTAO_H    76.0f
 #define LG_SAIDA_MS  1700u     // do "Pronto." ate a escolha de perfil
 #define LG_ARTE_TROCA 7000u
+#ifdef NV_ANDROID
+#define LG_ARTE_FUSAO 1600.0f   // prototipo: transition:opacity 1.6s (app.css:38)
+#else
 #define LG_ARTE_FUSAO 1400.0f
+#endif
 #define LG_ARTE_MAX   6
 
 // O e-mail: minusculas (o servidor compara sem caixa), digitos e o que um
@@ -493,11 +497,34 @@ static void textoEm(TxtEstilo est, const char *s, int r, int g, int b, float x, 
   txt_desenhar_alpha(l, x, y, a);
 }
 
+#ifdef NV_ANDROID
+// Ken Burns do prototipo (app.css:39): cada arte roda a propria animacao de
+// 14 s, linear, que comeca quando ela entra: scale(1.04 -> 1.14) e
+// translate(0 -> -1.5%, -1%) com origem em 60% 40%. tau = idade da animacao
+// em ms. Na fusao a arte que sai continua do mesmo tau (7000 + t da fusao),
+// entao a escala dela e continua: 1.09 ao sair, 1.0914 ao fim da fusao.
+// CSS aplica scale(s) translate(d): ponto -> o + s*(p - o + d), e a esquerda do
+// retangulo vira o*(1-s) + s*d, de largura s*W.
+#define LG_KB_MS 14000.0f
+static GfxRect arteRect(float tau) {
+  float k = tau / LG_KB_MS, s = 1.04f + 0.10f * k;
+  float ox = 0.60f * NV_TELA_W, oy = 0.40f * NV_TELA_H;
+  float dx = -0.015f * NV_TELA_W * k, dy = -0.010f * NV_TELA_H * k;
+  return (GfxRect){ ox * (1.0f - s) + s * dx, oy * (1.0f - s) + s * dy, NV_TELA_W * s, NV_TELA_H * s };
+}
+// O relogio da arte (t de desenharFundo), para a barra do modo parado andar na
+// mesma fase: 0 = a arte em tela acabou de entrar; LG_ARTE_TROCA = vai trocar.
+static Uint32 arteFaseMs;
+#endif
+
 // O FUNDO: arte em alta (fusao de 1,4 s a cada 7 s, zoom lento), o simbolo
 // em grande escala, ou grafite liso. Devolve o indice da arte em tela (-1 sem).
 static int desenharFundo(Uint32 agora, float a) {
   int tipo = ajustes_login_fundo(), n, i1 = -1, i0;
   GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
+#ifdef NV_ANDROID
+  arteFaseMs = 0;
+#endif
   gfx_cor(tela, 0.0f, 0.027f, 0.027f, 0.035f, 1.0f);
   if (tipo == 2) {
     gfx_cor(tela, 0.0f, 0.075f, 0.075f, 0.086f, a);
@@ -524,11 +551,17 @@ static int desenharFundo(Uint32 agora, float a) {
   if (!n) return -1;
   { static Uint32 desde;
     Uint32 t;
-    float f, z1;
+    float f;
+#ifndef NV_ANDROID
+    float z1;
+#endif
     char u0[200], u1[200];
     GLuint t0, t1;
     if (!desde) desde = agora;
     t = agora - desde;
+#ifdef NV_ANDROID
+    arteFaseMs = t;
+#endif
     i1 = (int)(t / LG_ARTE_TROCA) % n;
     i0 = (i1 + n - 1) % n;
     pthread_mutex_lock(&arTrava);
@@ -536,17 +569,28 @@ static int desenharFundo(Uint32 agora, float a) {
     snprintf(u1, sizeof u1, "%s", arFundo[i1]);
     pthread_mutex_unlock(&arTrava);
     f = sat((float)(t % LG_ARTE_TROCA) / LG_ARTE_FUSAO);
+#ifndef NV_ANDROID
     z1 = 1.0f + 0.06f * (float)(t % LG_ARTE_TROCA) / (float)(LG_ARTE_TROCA + (Uint32)LG_ARTE_FUSAO);
+#endif
     t1 = tex_obter_larg(u1, NV_TELA_W);
     t0 = t >= LG_ARTE_TROCA && n > 1 ? tex_obter_larg(u0, NV_TELA_W) : 0;
     if (t0 && f < 1.0f) {
+#ifdef NV_ANDROID
+      GfxRect r = arteRect((float)LG_ARTE_TROCA + (float)(t % LG_ARTE_TROCA));
+#else
       GfxRect r = { (NV_TELA_W - NV_TELA_W * 1.06f) * 0.5f, (NV_TELA_H - NV_TELA_H * 1.06f) * 0.5f, NV_TELA_W * 1.06f, NV_TELA_H * 1.06f };
+#endif
       gfx_tex_aspect_atual = tex_aspecto(u0);
       gfx_rect(r, t0, GFX_CARD, 0, 0, 0, 0, 0, 0, 0, a);
       gfx_tex_aspect_atual = 0;
     }
     if (!t1) return t0 ? i0 : -1;
-    { GfxRect r = { (NV_TELA_W - NV_TELA_W * z1) * 0.5f, (NV_TELA_H - NV_TELA_H * z1) * 0.5f, NV_TELA_W * z1, NV_TELA_H * z1 };
+    {
+#ifdef NV_ANDROID
+      GfxRect r = arteRect((float)(t % LG_ARTE_TROCA));
+#else
+      GfxRect r = { (NV_TELA_W - NV_TELA_W * z1) * 0.5f, (NV_TELA_H - NV_TELA_H * z1) * 0.5f, NV_TELA_W * z1, NV_TELA_H * z1 };
+#endif
       gfx_tex_aspect_atual = tex_aspecto(u1);
       gfx_rect(r, t1, GFX_CARD, 0, 0, 0, 0, 0, 0, 0, a * (t < LG_ARTE_TROCA || t0 ? f : 1.0f));
       gfx_tex_aspect_atual = 0; }
@@ -814,7 +858,11 @@ static void desenharParado(int i, Uint32 agora, float k) {
   gfx_cor((GfxRect){ 0, NV_TELA_H - h, NV_TELA_W, h }, 0.0f, 0, 0, 0, 1.0f);
   if (e <= 0.0f) return;
   { float yb = NV_TELA_H - 150.0f + 16.0f * (1.0f - e), x = LG_X;
+#ifdef NV_ANDROID
+    float fr = (float)(arteFaseMs % LG_ARTE_TROCA) / (float)LG_ARTE_TROCA;   // a fase da arte
+#else
     float fr = (float)(agora % LG_ARTE_TROCA) / (float)LG_ARTE_TROCA;
+#endif
     gfx_veu_css((GfxRect){ 0, NV_TELA_H * 0.45f, NV_TELA_W, NV_TELA_H * 0.55f }, 0, 0.0f, 1.0f, 0.55f * e);
     gfx_cor((GfxRect){ x, yb - 4.0f, 420.0f, 4.0f }, 0.5f, 1, 1, 1, 0.2f * e);
     gfx_cor((GfxRect){ x, yb - 4.0f, 420.0f * fr, 4.0f }, 0.5f, 0.949f, 0.949f, 0.957f, e);
