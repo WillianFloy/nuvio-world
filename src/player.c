@@ -7196,7 +7196,12 @@ static void desenharOsdCorpo(Uint32 agora, float a, float ac, const CatItem *c) 
     const char *rotAudio = ehCanal() ? "" : textoAudioAtual();
     TxtLinha lAudio = { 0 };
     if (rotAudio[0]) lAudio = txt_linha(TXT_G18M, rotAudio, 243, 242, 239, 255);
-    { const float mh = 34.0f, ySelos = NV_ILHA_Y + (56.0f - mh) * 0.5f;   // 56 = PIL_H da ilha do player
+#ifdef NV_ANDROID
+    // D11: a ilha tem 56 px REAIS, a 46 do topo; os selos (escala da interface) centram nela.
+    { const float mh = 34.0f, ySelos = (NV_ILHA_TOPO_R + NV_ILHA_LINHA_R * 0.5f) / gfx_escala_ui() - mh * 0.5f;
+#else
+    { const float mh = 34.0f, ySelos = NV_ILHA_TOPO_V + (56.0f - mh) * 0.5f;   // 56 = PIL_H da ilha do player
+#endif
       float w[4], tot = 0.0f, x;
       int i, esq = plrilha_direita();
       if (lAudio.w > 0) tot += (nSelos ? 22.0f : 0.0f) + (float)lAudio.w;
@@ -7211,7 +7216,7 @@ static void desenharOsdCorpo(Uint32 agora, float a, float ac, const CatItem *c) 
       float t0 = (float)(agora - selosDesde) / 1000.0f;
       for (i = 0; i < nSelos; i++) { w[i] = marca_formato_largura(selos[i], mh); tot += w[i] + (i ? 22.0f : 0.0f); }
       // Espelho da ilha do relogio (plrilha.c): mesma margem, centro na altura dela.
-      x = esq ? NV_ILHA_MARGEM_D : NV_VTELA_W - NV_ILHA_MARGEM_D - tot;
+      x = esq ? NV_ILHA_DIR_V : NV_VTELA_W - NV_ILHA_DIR_V - tot;
       for (i = 0; i < nSelos; i++) {
         float ts = anim_clamp((t0 - i * 0.09f) / 0.26f, 0.0f, 1.0f);
         float e  = 1.0f - (1.0f - ts) * (1.0f - ts);

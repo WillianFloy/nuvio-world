@@ -30,9 +30,22 @@
 #define MOLA_Z 0.72f
 // Mesma margem e mesmo topo da ilha da Home (dono, 12/10: simetrica com os
 // selos do lado oposto em player.c, que seguem a mesma margem).
+// T007 (Android): a mesma ancora da ilha de fora, 46/56 em px reais (layout.h).
+// D11: a ilha do player desenha em escala 1,0 (px reais); so o corpo (folha) e o
+// cartao do centro ficam na escala da interface.
+#ifdef NV_ANDROID
+#define X_ESQ   NV_ILHA_DIR_R
+#define Y_TOPO  NV_ILHA_TOPO_R
+#define CAB_H   (64.0f * gfx_escala_ui())   // cabecalho do corpo: 64 NA ESCALA DA FOLHA (streams.c FOLHA_ILHA_CAB)
+#define ESC_PED gfx_escala_ui()             // ped.w / ped.h chegam na escala da interface
+#define TELA_ILHA_W NV_LAYOUT_REAL_W
+#else
 #define X_ESQ   NV_ILHA_MARGEM_D
 #define Y_TOPO  NV_ILHA_Y
 #define CAB_H   64.0f      // cabecalho do corpo = a pilula aberta
+#define ESC_PED 1.0f
+#define TELA_ILHA_W NV_TELA_W
+#endif
 #define PIL_H   56.0f
 #define RAIO_CORPO 20.0f   // World 03/12: 14 na linha, 20 no corpo (Grupo 3/4)
 // A frase do aviso no player: mais larga que a da ilha de fora (760), porque
@@ -148,7 +161,16 @@ int plrilha_direita(void) {
   return 1;   // sempre a direita (dono, 03/10)
 }
 
-int plrilha_rect(GfxRect *r) { if (ultOk && r) *r = ultRect; return ultOk; }
+int plrilha_rect(GfxRect *r) {
+  if (!ultOk || !r) return ultOk;
+  *r = ultRect;
+#ifdef NV_ANDROID
+  // D11: ultRect e em px reais (escala 1,0); quem consome mede na escala da interface.
+  { float e = gfx_escala_ui() > 0.0f ? gfx_escala_ui() : 1.0f;
+    r->x /= e; r->y /= e; r->w /= e; r->h /= e; }
+#endif
+  return ultOk;
+}
 float plrilha_corpo_alfa(void) { return temUlt ? corpoA : 0.0f; }
 
 // --- a linha da pilula ------------------------------------------------------------
@@ -303,7 +325,7 @@ static void desenharLinha(const PlrIlhaPedido *p, const Linha *L, float x, float
 // O MATERIAL WORLD (03/12, Grupos 3 e 4): a superficie do tom com fio de 1 px
 // e sombra caida, igual a ilha de fora (acabou o vidro/cinza do player nos
 // paineis que nascem daqui).
-static void materialWorld(GfxRect r, float raioPx, float a, int semSombra) {
+static void materialWorld(GfxRect r, float raioPx, float a, int semSombra, float fora) {
   float sf[3], sl[3], raio;
   if (r.w <= 0.0f || r.h <= 0.0f || a <= 0.002f) return;
   raio = raioPx / (r.h > 1.0f ? r.h : 1.0f);
@@ -312,8 +334,18 @@ static void materialWorld(GfxRect r, float raioPx, float a, int semSombra) {
   v7_sup(V7_SFL, &sl[0], &sl[1], &sl[2]);
   if (!semSombra) gfx_sombra_sob((GfxRect){ r.x - 16.0f, r.y + 2.0f, r.w + 32.0f, r.h + 30.0f }, 1.0f, 0, 0.5f,
                                  0, 0, 0, 0.45f * a, r, raio * r.h, a);
+#ifdef NV_ANDROID
+  // T007: como a ilha de fora (ilha.c): a linha em repouso tem fundo opaco e o fio
+  // de 1 px POR FORA (box-shadow 0 0 0 1px do prototipo); `fora` (1 -> 0) leva o
+  // fio para dentro conforme a forma vira corpo.
+  gfx_cor(r, raio, sf[0], sf[1], sf[2], (0.96f + 0.04f * fora) * a);
+  gfx_anel((GfxRect){ r.x - fora, r.y - fora, r.w + 2.0f * fora, r.h + 2.0f * fora },
+           (raio * r.h + fora) / (r.h + 2.0f * fora), 1.0f, sl[0], sl[1], sl[2], a);
+#else
+  (void)fora;
   gfx_cor(r, raio, sf[0], sf[1], sf[2], 0.96f * a);
   gfx_anel(r, raio, 1.0f, sl[0], sl[1], sl[2], a);
+#endif
 }
 
 static void plrilha_desenharCorpo_(Uint32 agora);
@@ -419,7 +451,7 @@ static void cartaoCentro(Uint32 agora) {
     float raio = h > 70.0f ? RAIO_CORPO : 14.0f;
     if (raio > h * 0.5f) raio = h * 0.5f;
     if (raio > w * 0.5f) raio = w * 0.5f;
-    materialWorld(R, raio, cenA, c->semSombra);
+    materialWorld(R, raio, cenA, c->semSombra, 0.0f);
     gfx_recorte(R.x, R.y, R.w, R.h);
     // O corpo fica no tamanho final e o recorte da forma o corta (centrado, ou
     // preso ao topo da forma com `ancoraTopo`).
@@ -431,7 +463,14 @@ void plrilha_desenhar(Uint32 agora) {
   ESCALA_INI();
   gavetaDesenhar(agora);
   if (gavAberta) escondida = 1;   // a hora foi para o cabecalho da gaveta
+#ifdef NV_ANDROID
+  { float ant = gfx_escala();   // D11: a ilha do player em escala 1,0
+    gfx_escala_sair(1.0f);
+    plrilha_desenharCorpo_(agora);
+    gfx_escala_sair(ant); }
+#else
   plrilha_desenharCorpo_(agora);
+#endif
   cartaoCentro(agora);
   ESCALA_FIM();
 }
@@ -467,11 +506,17 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
   // O medidor entra so na hora sozinha: aviso, lista ou carregamento na ilha
   // o tiram (e ele volta quando ela fica so com a hora).
   dsP = p == &vazio && quer ? desempenho_forma() : DS_DESLIGADO;
+#ifdef NV_ANDROID
+  // T007: o aviso (pilula "aberta") tem a linha de 56 do prototipo; o cabecalho do
+  // corpo segue CAB_H (64: streams.c, FOLHA_ILHA_CAB, mede a folha por ele).
+  pilH = p->sub && p->texto && !corpo ? 88.0f : corpo ? CAB_H : p->aberta ? NV_ILHA_H_ABERTA : PIL_H;
+#else
   pilH = p->sub && p->texto && !corpo ? 88.0f : p->aberta || corpo ? CAB_H : PIL_H;
+#endif
   pad = pilH > PIL_H + 0.5f ? 28.0f : 24.0f;
   conteudoW = montar(p, &L);
-  alvoW = corpo ? ped.w : conteudoW + pad * 2.0f;
-  alvoH = corpo ? CAB_H + ped.h : pilH;
+  alvoW = corpo ? ped.w * ESC_PED : conteudoW + pad * 2.0f;
+  alvoH = corpo ? CAB_H + ped.h * ESC_PED : pilH;
   { float bw = 0.0f, bh = 0.0f;
     desempenho_corpo_tam(dsP, &bw, &bh);
     if (bh > 0.0f) { if (bw > alvoW) alvoW = bw; alvoH = CAB_H + bh; }
@@ -517,7 +562,7 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
   temPed = 0; relA = 0.0f; escondida = 0;
   if (A < 0.01f) { ultOk = 0; W = H = 0.0f; vW = vH = 0.0f; return; }
 
-  x = dir ? NV_TELA_W - X_ESQ : X_ESQ;
+  x = dir ? TELA_ILHA_W - X_ESQ : X_ESQ;
   if (slDx > 0.0f) x += (dir ? 1.0f : -1.0f) * slDx * (W + X_ESQ + 40.0f);
   { float w = (W < H && H <= CAB_H) ? H : W, h = H < 8.0f ? 8.0f : H;
     GfxRect R = { dir ? x - w : x, Y_TOPO, w, h };
@@ -532,7 +577,7 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
     // ele mesmo, na camada da folha, quando a ilha o chama abaixo.
     if (p->ponteiroOk && !corpo && A > 0.99f && fabsf(W - alvoW) < 1.0f && fabsf(H - alvoH) < 1.0f)
       ponteiro_alvo(R.x, R.y, R.w, R.h, p->ponteiroOk, NULL, 0, 0);
-    materialWorld(R, raioPx, A, temUlt ? ult.semSombra : 0);
+    materialWorld(R, raioPx, A, temUlt ? ult.semSombra : 0, 1.0f - cresce);
     central_segurar_desenhar(R, raioPx / (R.h > 1.0f ? R.h : 1.0f), A, agora);
     gfx_recorte(R.x, R.y, R.w, R.h);
     { float cabH = p->sub && p->texto && !corpo ? h : h < CAB_H ? h : CAB_H;
@@ -567,7 +612,15 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
         gfx_cor((GfxRect){ R.x, R.y + CAB_H, R.w, 1.0f }, 0.0f, 1, 1, 1, 0.07f * A * cresce); }
     if (temUlt && corpoA > 0.01f && ult.corpo && h > CAB_H + 4.0f) {
       GfxRect c = { R.x, R.y + CAB_H, R.w, h - CAB_H };
+#ifdef NV_ANDROID
+      // D11: o corpo (folha) e da escala da interface.
+      { float e = gfx_escala_ui(), ant = gfx_escala_entrar();
+        GfxRect ce = { c.x / e, c.y / e, c.w / e, c.h / e };
+        ult.corpo(ce, A * corpoA, ult.u);
+        gfx_escala_sair(ant); }
+#else
       ult.corpo(c, A * corpoA, ult.u);
+#endif
     }
     if (dsP != DS_DESLIGADO && dsA > 0.01f && h > CAB_H + 4.0f)
       desempenho_corpo(dsP, (GfxRect){ R.x, R.y + CAB_H, R.w, h - CAB_H }, A * dsA);

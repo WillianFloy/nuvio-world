@@ -33,8 +33,8 @@
 
 // Match the clock's top and screen inset. Fixed sizes keep live samples from
 // moving the panel; reserve an internal footer at every size.
-#define EVU_MARG       NV_ILHA_MARGEM_D
-#define EVU_TOPO       NV_ILHA_Y
+#define EVU_MARG       NV_ILHA_DIR_V     // T007/D11: ancora da ilha (56 reais)
+#define EVU_TOPO       NV_ILHA_TOPO_V    // 46 reais
 #define EVU_RAIO       36.0f     // RAIO_CORPO de plrilha.c
 #define EVU_PAD        32.0f
 #define EVU_TILE_PAD   32.0f
@@ -1218,7 +1218,11 @@ static void desenharVirtual(Uint32 agora) {
   estatvivo_retangulo_atual(alvoRet);
   // Reuse the player clock's origin and the shared rectangle spring.
   if (quer && inicial) {
+#ifdef NV_ANDROID
+    GfxRect clock = { NV_LAYOUT_REAL_W / gfx_escala_ui() - EVU_MARG - NV_ILHA_REP_W, EVU_TOPO, NV_ILHA_REP_W, NV_ILHA_LINHA_V };
+#else
     GfxRect clock = { NV_LAYOUT_REAL_W / gfx_escala_ui() - EVU_MARG - NV_ILHA_REP_W, EVU_TOPO, NV_ILHA_REP_W, EVU_PH };
+#endif
     float k = gfx_escala_ui() / escP;   // the clock lays out at the Interface size
     plrilha_rect(&clock);
     ret[0] = clock.x * k; ret[1] = clock.y * k; ret[2] = clock.w * k; ret[3] = clock.h * k;

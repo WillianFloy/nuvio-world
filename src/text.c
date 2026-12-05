@@ -1917,6 +1917,11 @@ static SDL_Surface *rasterLinha(TxtEstilo estilo, const char *s, SDL_Color cor,
                                 TxtFamilia familia, int enfase);
 static SDL_Surface *rasterTracking(TxtEstilo estilo, const char *s, SDL_Color cor,
                                    TxtFamilia familia, float trk, float *larg);
+#ifdef NV_ANDROID
+static int tabAtivo(TxtEstilo estilo, const char *s, int enfase);
+static int tabLargura(TxtEstilo estilo, const char *s, TxtFamilia familia);
+static SDL_Surface *rasterTabular(TxtEstilo estilo, const char *s, SDL_Color cor, TxtFamilia familia);
+#endif
 // `trk` != NULL: a linha de txt_tracking, letra a letra com *trk entre elas,
 // numa textura so (a largura volta em *larg).
 static TxtLinha linhaCache(TxtEstilo estilo, const char *s, int r, int g, int b,
@@ -2017,8 +2022,14 @@ static TxtLinha linhaCache(TxtEstilo estilo, const char *s, int r, int g, int b,
   Uint64 t0 = SDL_GetPerformanceCounter();
   SDL_Color cor = { (Uint8)r, (Uint8)g, (Uint8)b, (Uint8)a };
   float w = 0.0f;
+#ifdef NV_ANDROID
+  SDL_Surface *cv = trk ? rasterTracking(estilo, s, cor, familia, *trk, &w)
+                        : tabAtivo(estilo, s, enfase) ? rasterTabular(estilo, s, cor, familia)
+                        : rasterLinha(estilo, s, cor, familia, enfase);
+#else
   SDL_Surface *cv = trk ? rasterTracking(estilo, s, cor, familia, *trk, &w)
                         : rasterLinha(estilo, s, cor, familia, enfase);
+#endif
   // O slot ja perdeu a textura: sem linha nova ele sai da tabela.
   if (!cv) { cache[slot].ocupado = 0; return vazia; }
 
@@ -2140,6 +2151,87 @@ static SDL_Surface *rasterTracking(TxtEstilo estilo, const char *s, SDL_Color co
   return out;
 }
 
+#ifdef NV_ANDROID
+// ALGARISMOS TABULARES DO RELOGIO (T007, redesign-v3 `.ln .h`: Montserrat 700 26,
+// font-variant-numeric: tabular-nums, letter-spacing .3px). A Montserrat embutida
+// TEM a feature `tnum` (GSUB, glifos .tf de 700/1000 em), mas o SDL_ttf nao aplica
+// features OpenType, entao a hora saia proporcional ("11:11" bem mais estreito que
+// "10:08") e a pilula respirava a cada minuto. Aqui cada algarismo ocupa uma
+// celula do tamanho do algarismo MAIS LARGO da fonte, e o glifo fica centrado nela;
+// o ':' e o resto andam pela largura natural. Medida (tabLargura) e raster
+// (rasterTabular) saem do mesmo plano, entao a largura da linha e a da textura.
+#define TAB_ESPACO 0.3f   // letter-spacing do CSS, em unidades de layout
+#define TAB_MAX 24
+static int tabAtivo(TxtEstilo estilo, const char *s, int enfase) {
+  const unsigned char *p = (const unsigned char *)s;
+  if (estilo != TXT_RELOGIO_G3 || enfase || !p || !*p) return 0;
+  for (; *p; p++) if (*p >= 0x80 || *p < 0x20) return 0;
+  return strlen(s) <= TAB_MAX;
+}
+// Plano da linha: x (px do buffer) de cada caractere e a largura total (px
+// inteiros). Devolve o numero de caracteres, ou -1 se a fonte falta.
+static int tabPlano(TxtEstilo estilo, const char *s, TxtFamilia familia, float *x, int *total) {
+  TTF_Font *f = fonteDe(familia, estilo, s);
+  int cel = 0, d, n = 0;
+  float pen = 0.0f, esp = TAB_ESPACO * ESC_T;
+  if (!f) return -1;
+  for (d = '0'; d <= '9'; d++) {
+    int adv = 0;
+    if (TTF_GlyphMetrics(f, (Uint16)d, NULL, NULL, NULL, NULL, &adv) == 0 && adv > cel) cel = adv;
+  }
+  for (; s[n]; n++) {
+    char c[2] = { s[n], 0 };
+    int adv = 0, w = 0, h = 0;
+    if (c[0] >= '0' && c[0] <= '9') {
+      if (TTF_GlyphMetrics(f, (Uint16)c[0], NULL, NULL, NULL, NULL, &adv) != 0) adv = cel;
+      x[n] = pen + (float)(cel - adv) * 0.5f;
+      pen += (float)cel + esp;
+    } else {
+      if (TTF_SizeUTF8(f, c, &w, &h) != 0) w = 0;
+      x[n] = pen;
+      pen += (float)w + esp;
+    }
+  }
+  *total = (int)(pen + 0.5f);
+  return n;
+}
+static int tabLargura(TxtEstilo estilo, const char *s, TxtFamilia familia) {
+  float x[TAB_MAX + 1];
+  int total = 0;
+  if (tabPlano(estilo, s, familia, x, &total) < 0) return -1;
+  return (int)((float)total / ESC_T + 0.5f);
+}
+static SDL_Surface *rasterTabular(TxtEstilo estilo, const char *s, SDL_Color cor, TxtFamilia familia) {
+  float x[TAB_MAX + 1];
+  SDL_Surface *sf[TAB_MAX + 1], *out;
+  int n, i, total = 0, h = 0;
+  n = tabPlano(estilo, s, familia, x, &total);
+  if (n < 0) return rasterLinha(estilo, s, cor, familia, 0);
+  for (i = 0; i < n; i++) {
+    char c[2] = { s[i], 0 };
+    sf[i] = c[0] == ' ' ? NULL : rasterLinha(estilo, c, cor, familia, 0);
+    if (sf[i] && sf[i]->h > h) h = sf[i]->h;
+  }
+  out = total > 0 && h > 0 ? nv_superficie(0, total, h, 32, SDL_PIXELFORMAT_ABGR8888) : NULL;
+  if (out) SDL_FillRect(out, NULL, (Uint32)cor.r | (Uint32)cor.g << 8 | (Uint32)cor.b << 16);
+  for (i = 0; i < n; i++) {
+    int px = (int)(x[i] + 0.5f), xx, yy;
+    if (!sf[i]) continue;
+    for (yy = 0; out && yy < sf[i]->h && yy < out->h; yy++) {
+      Uint32 *d = (Uint32 *)((Uint8 *)out->pixels + yy * out->pitch) + px;
+      const Uint32 *o = (const Uint32 *)((const Uint8 *)sf[i]->pixels + yy * sf[i]->pitch);
+      for (xx = 0; xx < sf[i]->w && px + xx < out->w; xx++) {
+        Uint32 sa = o[xx] >> 24, da = d[xx] >> 24;
+        if (px + xx < 0 || !sa) continue;
+        d[xx] = (o[xx] & 0xFFFFFFu) | (sa + da * (255 - sa) / 255) << 24;
+      }
+    }
+    SDL_FreeSurface(sf[i]);
+  }
+  return out;
+}
+#endif
+
 // LARGURA SEM RASTERIZAR. A quebra de linha (txt_bloco) e o corte com
 // reticencias (txt_linha_corta) mediam cada tentativa com txt_linha, e txt_linha
 // RASTERIZA E GUARDA a linha: uma sinopse de 60 palavras rasterizava ~60
@@ -2200,6 +2292,9 @@ static int larguraLinha(TxtEstilo estilo, const char *s, TxtFamilia familia,
 static int larguraLinhaMedir(TxtEstilo estilo, const char *s, TxtFamilia familia,
                              int enfase) {
   char limpo[1024], vis[1600];
+#ifdef NV_ANDROID
+  if (tabAtivo(estilo, s, enfase)) { int tw = tabLargura(estilo, s, familia); if (tw >= 0) return tw; }
+#endif
   TTF_Font *fl = fonteDe(familia, estilo, s), *a1, *a2;
   if (!fl) return 0;
   {

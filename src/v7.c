@@ -529,8 +529,13 @@ void v7g_superficie(const V7Gaveta *g, Uint32 t, float X, GfxRect *r, float *rai
   { float e = v7gEq(p), f = v7gEq(v7gFr(p, 0.04f, 1.0f)), a0, a1;
     r->x = v7gLerp(P.x, F.x, e); r->y = v7gLerp(P.y, F.y, e);
     r->w = v7gLerp(P.w, F.w, e); r->h = v7gLerp(P.h, F.h, f);
+#ifdef NV_ANDROID
+    // T007: a linha da ilha tem raio 14 fixo (redesign-v3 geo: r=14 ate 70 de altura).
+    *raio = v7gLerp(14.0f, 0.0f, v7gEio(v7gFr(p, 0.35f, 1.0f)));
+#else
     // A linha da ilha tem raio 14 em 60 de altura (World 03/12, Grupo 3).
     *raio = v7gLerp(P.h * (14.0f / 60.0f), 0.0f, v7gEio(v7gFr(p, 0.35f, 1.0f)));
+#endif
     a0 = P.w * P.h; a1 = r->w * r->h;
     *cap = 1.0f - v7gFr(a1, a0, a0 * 5.0f); }
 }
@@ -570,12 +575,23 @@ float v7g_relogio(const V7Gaveta *g, Uint32 t, float X, float hx, float hy, int 
   char hh[16];
   struct tm tm;
   time_t now = time(NULL);
+#ifdef NV_ANDROID
+  float e = 1.0f, wr, p, k, x0, y0, x, y;   // D11: o relogio e sempre 1,0 (a ilha tambem)
+#else
   float e = gfx_escala_ui(), wr, p, k, x0, y0, x, y;
+#endif
   TxtLinha th;
   (void)X;
   localtime_r(&now, &tm);
   hora_tela(hh, sizeof hh, &tm);
+#ifdef NV_ANDROID
+  { float ant = gfx_escala();   // a linha nasce na escala 1,0, como a da ilha (mesma textura/camada)
+    gfx_escala_sair(1.0f);
+    th = txt_linha(TXT_RELOGIO_G3, hh, 244, 245, 248, 255);
+    gfx_escala_sair(ant); }
+#else
   th = txt_linha(TXT_RELOGIO_G3, hh, 244, 245, 248, 255);
+#endif
   wr = (float)th.w * e;
   if (!desenhar || !g->capsula || !v7g_visivel(g, t)) return wr;
   { GfxRect P = (g->fechou && g->dOk) ? g->D : g->P;
@@ -585,8 +601,15 @@ float v7g_relogio(const V7Gaveta *g, Uint32 t, float X, float hx, float hy, int 
     x0 = P.x + (P.w - wr) * 0.5f; y0 = P.y + P.h * 0.5f;
     x = v7gLerp(x0, hx, k); y = v7gLerp(y0, hy, k); }
   // Na escala da ilha (Tamanho da interface/texto): o mesmo texto, o mesmo tamanho.
+#ifdef NV_ANDROID
+  { float ant = gfx_escala();
+    gfx_escala_sair(1.0f);
+    txt_desenhar_alpha(th, x, y - (float)th.h * 0.5f, 1.0f);
+    gfx_escala_sair(ant); }
+#else
   { float ant = gfx_escala_entrar();
     txt_desenhar_alpha(th, x / e, y / e - (float)th.h * 0.5f, 1.0f);
     gfx_escala_sair(ant); }
+#endif
   return wr;
 }

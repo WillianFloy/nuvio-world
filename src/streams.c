@@ -86,7 +86,11 @@ static int filtroVisto = -2, trocaDir;
 static Uint32 trocaDesde;
 static float pillX, pillW = -1.0f, pillDeX, pillDeW;   // x relative to the list column
 static int folhaRelogio; // Latched at opening, retained through closing.
+#ifdef NV_ANDROID
+#define FOLHA_ILHA_Y     NV_ILHA_TOPO_V   // T007: o corpo parte de onde a ilha parte (plrilha.c Y_TOPO = 46 reais, aqui na escala da folha)
+#else
 #define FOLHA_ILHA_Y     48.0f   // plrilha.c: Y_TOPO
+#endif
 #define FOLHA_ILHA_CAB   64.0f   // plrilha.c: CAB_H (a linha da hora)
 #define FOLHA_ILHA_BASE  48.0f   // margem de baixo = a de cima
 #define FOLHA_ILHA_PAD   22.0f   // do cabecalho ao kicker, como os Episodios
@@ -4264,7 +4268,7 @@ static float folhaIlhaH(void) { return NV_TELA_H - FOLHA_ILHA_Y - FOLHA_ILHA_CAB
 static void folhaGeometria(void) {
   if (folhaRelogio) {
     // Island body (ilha_corpo): its top strip is the clock, the list starts below.
-    folhaOY = NV_ILHA_Y + NV_ILHA_H + FOLHA_ILHA_PAD - 74.0f;
+    folhaOY = NV_ILHA_TOPO_V + NV_ILHA_LINHA_V + FOLHA_ILHA_PAD - 74.0f;   // T007/D11: ancora 46 e linha 56 reais
     folhaBase = NV_TELA_H - FOLHA_ILHA_BASE - 16.0f;
   } else if (folhaIlha()) {
     folhaOY = FOLHA_ILHA_Y + FOLHA_ILHA_CAB + FOLHA_ILHA_PAD - 74.0f;
@@ -5469,7 +5473,7 @@ static void stream_folha_desenharCorpo_(Uint32 agora) {
     return;
   }
   if (folhaRelogio) {
-    if (aberta) { ilha_corpo(FOLHA_W, folhaBase + 16.0f - NV_ILHA_Y, corpoIlhaFolha, NULL); ilha_corpo_sem_sombra(); }
+    if (aberta) { ilha_corpo(FOLHA_W, folhaBase + 16.0f - NV_ILHA_TOPO_V, corpoIlhaFolha, NULL); ilha_corpo_sem_sombra(); }
     return; // ilha_desenhar owns the surface, dim and closing.
   }
   float x=NV_TELA_W-FOLHA_W-FOLHA_MARGEM+(1-anim)*(FOLHA_W+FOLHA_MARGEM);
@@ -5506,7 +5510,7 @@ static void corpoFolha(float x, float w, float anim, Uint32 agora, int ilha) {
   GfxRect ilhaR={x,0,w,NV_TELA_H};
   ajustes_acento(&ar,&ag,&ab);
   ai=(int)(ar*255.0f+.5f);
-  if (folhaRelogio) ilhaR = (GfxRect){x, NV_ILHA_Y, w, folhaBase + 16.0f - NV_ILHA_Y};
+  if (folhaRelogio) ilhaR = (GfxRect){x, NV_ILHA_TOPO_V, w, folhaBase + 16.0f - NV_ILHA_TOPO_V};
   else if (ilha) plrilha_rect(&ilhaR);
   int ptr = aberta && anim > .5f && ponteiro_ativo();
 #ifdef NV_TOUCH_UI

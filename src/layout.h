@@ -716,7 +716,29 @@ int layout_modo_mobile(void);
 #define NV_CHROME_INSET     6.0f
 #define NV_ILHA_Y          NV_CHROME_TOP
 #define NV_ILHA_H          NV_CHROME_H
+// T007 (so Android): a ilha segue o prototipo (redesign-v3, ilhaRender: caixa a
+// 46 do topo e 56 da direita, em px REAIS de 1920; linha de 56 em repouso e nos
+// avisos). NV_ILHA_TOPO_V / NV_ILHA_DIR_V dao a ancora na tela virtual de quem
+// mede por gfx_escala_ui (ilha.c, plrilha.c, aovivoui.c, player.c); fora do
+// Android ficam NV_ILHA_Y / NV_ILHA_MARGEM_D como sempre.
+// D11 (decisoes 2.28, Android): a ilha e o relogio ficam em escala 1,0 contra o
+// canvas de 1920 (nada de Tamanho da interface x texto). NV_ILHA_*_R sao px
+// REAIS (o que a ilha usa por dentro); NV_ILHA_*_V sao os mesmos px na tela
+// virtual de quem desenha na escala da interface (gfx_escala_ui).
+#ifdef NV_ANDROID
+#define NV_ILHA_H_ABERTA   56.0f
+#define NV_ILHA_TOPO_R     46.0f
+#define NV_ILHA_DIR_R      56.0f
+#define NV_ILHA_LINHA_R    56.0f
+#define NV_ILHA_TOPO_V     (NV_ILHA_TOPO_R / gfx_escala_ui())
+#define NV_ILHA_DIR_V      (NV_ILHA_DIR_R / gfx_escala_ui())
+#define NV_ILHA_LINHA_V    (NV_ILHA_LINHA_R / gfx_escala_ui())
+#else
 #define NV_ILHA_H_ABERTA   64.0f
+#define NV_ILHA_TOPO_V     NV_ILHA_Y
+#define NV_ILHA_DIR_V      NV_ILHA_MARGEM_D
+#define NV_ILHA_LINHA_V    NV_ILHA_H
+#endif
 #define NV_ILHA_MARGEM_D   NV_CHROME_EDGE   // da borda direita, quando ancorada a direita
 #define NV_ILHA_REP_W     190.0f   // pilula em repouso (12 h AM/PM e a mais larga) + respiro
 #define NV_ILHA_TEXTO_MAX 760.0f   // frase do aviso: mais que isto, reticencias

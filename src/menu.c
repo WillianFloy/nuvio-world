@@ -1731,7 +1731,13 @@ static TxtEstilo topoEstiloTxt(float aperto) {
   return EST[3];
 }
 #define TOPO_TXT       topoEstiloTxt(1.0f)
+#ifdef NV_ANDROID
+// T007: a ilha da TV fica a 56 px REAIS da borda direita (redesign-v3, ilhaRender
+// M = 56), sem a escala da interface; a reserva da barra acompanha (ilha.c, ilhaMargemD).
+#define TOPO_RELOGIO   ((56.0f + ilha_relogio_largura() + 16.0f) / NV_MENU_ESCALA)
+#else
 #define TOPO_RELOGIO   ((NV_ILHA_MARGEM_D * gfx_escala_ui_base() + ilha_relogio_largura() + 16.0f) / NV_MENU_ESCALA)
+#endif
 
 // AS CAPSULAS VIAJAM entre as pilulas (Capsule::step deles): mola criticamente
 // amortecida na borda esquerda E na largura (uma pilula larga vira estreita

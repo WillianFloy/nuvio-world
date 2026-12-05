@@ -34,6 +34,14 @@
 #include "idiomacod.h"
 #define NV_ESCALA_TELA   // o arquivo inteiro mede pela tela virtual (escala.h)
 #include "escala.h"
+#ifdef NV_ANDROID
+// D11 (decisoes 2.28): a ilha desenha em escala 1,0 contra o canvas de 1920; a
+// "tela" dela e a real, nao a virtual da escala da interface.
+#undef NV_TELA_W
+#undef NV_TELA_H
+#define NV_TELA_W NV_LAYOUT_REAL_W
+#define NV_TELA_H NV_LAYOUT_REAL_H
+#endif
 #include "v7.h"
 #include "telefoneui.h"
 #include "rolagemtoque.h"
@@ -385,6 +393,9 @@ void ilha_acao(const char *icone, const char *texto, int tipo, const char *poste
   if (poster && poster[0] && !anim_politica_reduzida && !ajustes_animacoes_reduzidas()) {
     snprintf(svooPoster, sizeof svooPoster, "%s", poster);
     svooDe = de ? *de : (GfxRect){ NV_TELA_W * 0.5f - 75.0f, 520.0f, 150.0f, 225.0f };
+#ifdef NV_ANDROID
+    if (de) { float e = gfx_escala_ui(); svooDe.x *= e; svooDe.y *= e; svooDe.w *= e; svooDe.h *= e; }   // D11: `de` vem na escala da interface
+#endif
     svooQuer = 1;
   }
 }
@@ -478,7 +489,14 @@ void ilha_coberta(int c) { coberta = c; }
 
 int ilha_rect(float *x, float *y, float *w, float *h) {
   if (!ultRectOk) return 0;
+#ifdef NV_ANDROID
+  // D11: ultRect e em px reais (escala 1,0); quem consome (spainel, app.c,
+  // atualizacao.c) le na tela virtual da escala da interface e multiplica por ela.
+  { float e = gfx_escala_ui() > 0.0f ? gfx_escala_ui() : 1.0f;
+    *x = ultRect.x / e; *y = ultRect.y / e; *w = ultRect.w / e; *h = ultRect.h / e; }
+#else
   *x = ultRect.x; *y = ultRect.y; *w = ultRect.w; *h = ultRect.h;
+#endif
   return 1;
 }
 
@@ -723,12 +741,29 @@ void ilha_ancorar(float x, float y, int daDireita) {
   ancDef = 1; ancX = x; ancY = y; ancDir = daDireita;
 }
 
+// T007 (so Android): a ilha na posicao e na linha do prototipo aprovado
+// (redesign-v3, ilhaRender: M = 56 da borda direita, Y = 46 do topo; a linha
+// do relogio mede 56 de altura, raio 14, fio de 1 px por FORA). Em px REAIS da
+// tela de 1920 (a ancora fica no lugar certo seja qual for o Tamanho da
+// interface): antes a margem era NV_ILHA_MARGEM_D (64) / escala do texto, e a
+// escala da interface (1,15 no automatico da TCL) a multiplicava de novo -> 74
+// de margem e 37 de topo, em vez de 56 e 46. Fora do Android nada muda.
+#ifdef NV_ANDROID
+#define ILHA_LINHA_H   NV_ILHA_LINHA_R
+static float ilhaMargemD(void) { return NV_ILHA_DIR_R; }   // D11: escala 1,0, px reais
+static float ilhaTopo(void)    { return NV_ILHA_TOPO_R; }
+#else
+#define ILHA_LINHA_H   NV_ILHA_H
+static float ilhaMargemD(void) { return NV_ILHA_MARGEM_D / gfx_escala_txt(); }
+static float ilhaTopo(void)    { return NV_ILHA_Y / gfx_escala_txt(); }
+#endif
+
 // O relogio fica SEMPRE no canto de cima a DIREITA, em toda tela e estado (dono,
 // 03/10: ele mudava de lado conforme o que acontecia, e a opcao de lado saiu de
 // Ajustes). `guia` ficou so por compatibilidade com quem chama.
 void ilha_posicionar(int guia) {
   (void)guia;
-  ilha_ancorar(NV_TELA_W - NV_ILHA_MARGEM_D / gfx_escala_txt(), NV_ILHA_Y / gfx_escala_txt(), 1);
+  ilha_ancorar(NV_TELA_W - ilhaMargemD(), ilhaTopo(), 1);
 }
 
 // COM SINAL: quem renova a atividade chama SDL_GetTicks DEPOIS de o quadro ter
@@ -842,7 +877,11 @@ float ilha_relogio_largura(void) {
       (pontoEnquete ? 12.0f + PONTO_ENQ : 0.0f) + desempenho_linha_w(ds);
   desempenho_corpo_tam(ds, &bw, &bh);
   if (bw > w) w = bw;
+#ifdef NV_ANDROID
+  return w;   // D11: a ilha mede em px reais (escala 1,0)
+#else
   return w * gfx_escala_ui();
+#endif
 }
 
 // --- a frase com enfase --------------------------------------------------------
@@ -1140,7 +1179,7 @@ static void desenharConteudo(int m, GfxRect r, float a, Uint32 agora) {
     // linha sobe para o topo da ilha crescida e o corpo vai embaixo.
     float dw = desempenho_linha_w(dsMostra), bw, bh;
     desempenho_corpo_tam(dsMostra, &bw, &bh);
-    if (bh > 0.0f) yc = r.y + NV_ILHA_H * 0.5f;
+    if (bh > 0.0f) yc = r.y + ILHA_LINHA_H * 0.5f;
     x = dsMostra == DS_GRANDE ? r.x + 28.0f : r.x + (r.w - cw - dw) * 0.5f;
     txt_desenhar_alpha(t1, x, yc - (float)t1.h * 0.5f, a);
     if (pontoEnquete) {
@@ -1149,7 +1188,7 @@ static void desenharConteudo(int m, GfxRect r, float a, Uint32 agora) {
       gfx_cor((GfxRect){ x + (float)t1.w + 12.0f, yc - PONTO_ENQ * 0.5f, PONTO_ENQ, PONTO_ENQ }, 0.5f, cr, cg, cb, a);
     }
     desempenho_linha(dsMostra, x + (float)t1.w + (pontoEnquete ? 12.0f + PONTO_ENQ : 0.0f), yc, a);
-    if (bh > 0.0f) desempenho_corpo(dsMostra, (GfxRect){ r.x, r.y + NV_ILHA_H, r.w, r.h - NV_ILHA_H }, a);
+    if (bh > 0.0f) desempenho_corpo(dsMostra, (GfxRect){ r.x, r.y + ILHA_LINHA_H, r.w, r.h - ILHA_LINHA_H }, a);
     return;
   }
   if (atvV2) {
@@ -1218,7 +1257,7 @@ typedef struct { TxtLinha hora, tit, meta; float ds; } LinhasCartao;
 // sem limite. Guarda: sem ela, titulo longo + "N min restantes" invadem a barra.
 static float cartaoLivreW(void) {
   float b = menu_topo_borda_direita(), esc = gfx_escala();
-  float dir = ancDef ? ancX : NV_TELA_W - NV_ILHA_MARGEM_D / gfx_escala_txt();
+  float dir = ancDef ? ancX : NV_TELA_W - ilhaMargemD();
   if (b <= 0.0f) return 0.0f;
   if (esc <= 0.0f) esc = 1.0f;
   return dir - b / esc - 16.0f / esc;
@@ -1280,7 +1319,8 @@ static float larguraCartao(const IlhaCartao *c, int qual, LinhasCartao *L) {
     // Aperto demais para titulo + sufixo: o sufixo cai e o titulo ocupa o que sobra.
     if (te[0] && max - sufW < 40.0f) { memset(&L->suf, 0, sizeof L->suf); te[0] = 0; sufW = 0.0f; }
     L->tit = txt_linha_corta(TXT_VM_CARTAO_T, c->titulo, 240, 242, 246, 255, max - sufW);
-    L->meta = txt_linha_corta(TXT_VM_G18M, cm, 176, 180, 190, 255, max);
+    // T007: meta = Montserrat 500 18, #a9a9b1 (redesign-v3 :281 .m); era (176,180,190).
+    L->meta = txt_linha_corta(TXT_VM_G18M, cm, 169, 169, 177, 255, max);
     { float col = (float)L->tit.w + (te[0] ? sufW : 0.0f);
       if ((float)L->meta.w > col) col = (float)L->meta.w;
       return (L->modo == 1 ? fixoS : fixoC) + col; }
@@ -1424,7 +1464,11 @@ static float modalSinopseExtra(void) {
 // Fontes) nasceriam POR CIMA dela. Eles continuam brotando da pilula, mas o
 // destino fica abaixo da barra. Sem barra no topo, 0.
 static float topoOff(float y) {
+#ifdef NV_ANDROID
+  float r = menu_topo_reserva();   // D11: px reais, a ilha desenha em escala 1,0
+#else
   float r = menu_topo_reserva() / gfx_escala_txt();
+#endif
   return r > y ? r - y : 0.0f;
 }
 
@@ -2249,6 +2293,9 @@ static void salvarVoo(Uint32 agora, float x, float y, int dir) {
 static void ilha_desenharCorpo_(Uint32 agora);
 // Camada ampliada (escala.h): o corpo desenha na tela virtual.
 void ilha_corpo(float w, float h, IlhaCorpo corpo, void *u) {
+#ifdef NV_ANDROID
+  { float e = gfx_escala_ui(); w *= e; h *= e; }   // D11: o pedido vem na escala da interface; a ilha mede em px reais
+#endif
   corpoPed = 1; corpoW = w; corpoH = h; corpoFn = corpo; corpoU = u; corpoSemSombra = 0;
   if (modalAberto) ilha_modal_fechar(1);
 }
@@ -2260,15 +2307,21 @@ void ilha_corpo_sem_sombra(void) { corpoSemSombra = 1; }
 static void horaNoLugar(float x, int dir, float y, float a) {
   TxtLinha t1, t2;
   float w = PAD_E + PAD_D + larguraConteudo(M_RELOGIO, &t1, &t2);
-  GfxRect r = { dir ? x - w : x, y, w, NV_ILHA_H };
+  GfxRect r = { dir ? x - w : x, y, w, ILHA_LINHA_H };
   if (a < 0.01f) return;
   txt_desenhar_alpha(t1, r.x + (r.w - (w - PAD_E - PAD_D)) * 0.5f, r.y + (r.h - (float)t1.h) * 0.5f, a);
 }
 
 void ilha_desenhar(Uint32 agora) {
+#ifdef NV_ANDROID
+  ESCALA_REAL_INI();   // D11: escala 1,0 (hora 26, pilula 125x56, linha 56, cartao 72)
+  ilha_desenharCorpo_(agora);
+  ESCALA_REAL_FIM();
+#else
   ESCALA_INI();
   ilha_desenharCorpo_(agora);
   ESCALA_FIM();
+#endif
 }
 // A forma (W, H) na curva de 420 ms; a entrada e a saida pela direita sem
 // relogio (slDx: fracao da largura + margem + 40 px); o fundo da S2.
@@ -2371,7 +2424,7 @@ static void ilha_desenharCorpo_(Uint32 agora) {
     else if (alvo == M_AVISO) mostraA = cur;                       // texto trocado no lugar
   }
 
-  alvoH = alvo == M_RELOGIO ? NV_ILHA_H : NV_ILHA_H_ABERTA;
+  alvoH = alvo == M_RELOGIO ? ILHA_LINHA_H : NV_ILHA_H_ABERTA;
   if (alvo == M_AVISO && avisoV2(&cur)) alvoH = V2_AV_H;
   if (alvo == M_ATIVIDADE && atvV2) alvoH = V2_ATV_H;
   if (alvo == M_CARTAO) { LinhasCartao L; alvoW = PAD_E + PAD_D + larguraCartao(&cartoes[cartaoVez], cartaoVez, &L);
@@ -2387,7 +2440,7 @@ static void ilha_desenharCorpo_(Uint32 agora) {
     alvoW += desempenho_linha_w(dsVez);
     if (dsVez == DS_GRANDE) alvoW = 28.0f * 2.0f + (float)t1.w + desempenho_linha_w(dsVez);
     if (bw > alvoW) alvoW = bw;
-    if (bh > 0.0f) alvoH = NV_ILHA_H + bh;
+    if (bh > 0.0f) alvoH = ILHA_LINHA_H + bh;
   }
   // WORLD 03/12 (Grupo 3 aprovado): a forma anda numa curva unica de 420 ms,
   // (.4,0,.2,1), sem repique (acabaram a mola e a gota). Com o relogio, o
@@ -2446,9 +2499,9 @@ static void ilha_desenharCorpo_(Uint32 agora) {
   modalOutroA = anim_mola(modalOutroA, modalAberto && modalFoco >= nBotoes() && !modalAviso ? 1.0f : 0.0f, dt, NV_MOLA_FOCO);
   // POSICAO, num ponto so (ilha_ancorar ou o padrao, que e a direita).
   if (ancDef) { x = ancX; y = ancY; dir = ancDir; }
-  else { x = NV_TELA_W - NV_ILHA_MARGEM_D / gfx_escala_txt(); y = NV_ILHA_Y / gfx_escala_txt(); dir = 1; }
+  else { x = NV_TELA_W - ilhaMargemD(); y = ilhaTopo(); dir = 1; }
   // Sem relogio: entrando ou saindo pela direita.
-  if (slDx > 0.0f && dir) x += slDx * (W + NV_ILHA_MARGEM_D / gfx_escala_txt() + 40.0f);
+  if (slDx > 0.0f && dir) x += slDx * (W + ilhaMargemD() + 40.0f);
   // Quem ancora em outro x (testes) desliza em vez de saltar; troca de lado ou
   // ilha apagada assenta seco.
   { static float xSuave; static int xDir = -1;
@@ -2569,8 +2622,19 @@ static void ilha_desenharCorpo_(Uint32 agora) {
                             R.w + 32.0f + 48.0f * k, R.h + 30.0f + 50.0f * k }, 0, GFX_SOMBRA,
                  1.0f, 0, 0, 0.5f, 0, 0, 0, (0.40f + 0.12f * k) * A * fa);
       if (fa > 0.01f) {
+#ifdef NV_ANDROID
+        // T007: `.ilha` do prototipo = fundo OPACO (var(--sf)) e fio de 1 px POR
+        // FORA (box-shadow 0 0 0 1px), entao a silhueta mede 45 do topo e 55 da direita (a caixa, 46/56). O fio
+        // entra para dentro conforme a forma vira modal/painel (k): la ele e o de
+        // sempre, o mesmo da gaveta do CH+ (v7.c), que o desenha por dentro.
+        { float gf = 1.0f - k;
+          gfx_cor(R, raio, sf[0], sf[1], sf[2], A * fa);
+          gfx_anel((GfxRect){ R.x - gf, R.y - gf, R.w + 2.0f * gf, R.h + 2.0f * gf },
+                   (raio * R.h + gf) / (R.h + 2.0f * gf), 1.0f, sl[0], sl[1], sl[2], A * fa); }
+#else
         gfx_cor(R, raio, sf[0], sf[1], sf[2], (0.96f + 0.04f * k) * A * fa);
         gfx_anel(R, raio, 1.0f, sl[0], sl[1], sl[2], A * fa);
+#endif
       }
       // Hora livre: a sombra do texto (text-shadow 0 2 10 rgba(0,0,0,.6)).
       if (livreA > 0.01f)
@@ -2617,7 +2681,18 @@ static void ilha_desenharCorpo_(Uint32 agora) {
       { float off = topoOff(y), hh = corpoHa;
         if (off > 0.0f && y + off + hh > NV_TELA_H - NV_FOLHA_MARGEM) hh = NV_TELA_H - NV_FOLHA_MARGEM - (y + off);
         horaNoLugar(x, dir, y + off, A * aHora);
-        if (aMod > 0.0f) corpoFn((GfxRect){ dir ? x - corpoWa : x, y + off, corpoWa, hh }, A * aMod, corpoU); }
+#ifdef NV_ANDROID
+        // D11: o corpo (Central, Fontes...) e da escala da interface: entra nela com o
+        // retangulo convertido, e a ilha volta a 1,0 depois.
+        if (aMod > 0.0f) {
+          float e = gfx_escala_ui(), ant = gfx_escala_entrar();
+          corpoFn((GfxRect){ (dir ? x - corpoWa : x) / e, (y + off) / e, corpoWa / e, hh / e }, A * aMod, corpoU);
+          gfx_escala_sair(ant);
+        }
+#else
+        if (aMod > 0.0f) corpoFn((GfxRect){ dir ? x - corpoWa : x, y + off, corpoWa, hh }, A * aMod, corpoU);
+#endif
+      }
     }
     gfx_sem_recorte();
     // Magic Remote: o clique na pilula com um cartao abre o modal.

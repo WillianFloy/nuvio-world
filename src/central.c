@@ -53,7 +53,11 @@
 #define CC_BOTAO_H 104.0f
 #define CC_BOTAO_R  22.0f
 #define CC_ICONE    26.0f
+#ifdef NV_ANDROID
+#define CC_INFO_H   NV_ILHA_LINHA_V   // T007/D11: a linha da ilha (56 reais): a faixa de cima, a linha de informacao e a hora
+#else
 #define CC_INFO_H   NV_ILHA_H   // a faixa de cima: a linha de informacao e a hora
+#endif
 #define CC_TOC_H    62.0f       // "Tocando agora", uma linha
 #define CC_LINHA_H  50.0f       // linha da lista de edicao
 #define CC_LINHA_GAP 4.0f
@@ -63,7 +67,11 @@
 #define CC_COR_COLS  9
 #define CC_COR_LIN_GAP 14.0f
 #define CC_COR_NOME_H 26.0f
+#ifdef NV_ANDROID
+#define CC_TETO     (NV_TELA_H - NV_ILHA_TOPO_V - 36.0f)   // T007: a partir da ancora 46
+#else
 #define CC_TETO     (NV_TELA_H - NV_ILHA_Y - 36.0f)
+#endif
 
 static int aberta, editando;
 static int escolhendoCor, focoCor;   // o seletor da cor de destaque (so os 18 fixos)

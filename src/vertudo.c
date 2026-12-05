@@ -243,7 +243,14 @@ static float vtInicio(void) {
 // menu do topo, e sem o menu fixo (ele so aparece ao ganhar o foco) o nome ficava baixo demais, longe do
 // topo, sem motivo. Agora o menu e o cabecalho TROCAM de lugar: o nome da colecao apaga enquanto a barra abre
 // por cima dele, e volta quando ela recolhe (vtCabMenu).
+#ifdef NV_ANDROID
+// T007/D11: a linha do relogio mora a 46 do topo e mede 56 (px reais); aqui na escala do layout.
+static float vtIlhaY(void) { return NV_ILHA_TOPO_R / vtEscala(); }
+static float vtIlhaH(void) { return NV_ILHA_LINHA_R / vtEscala(); }
+#else
 static float vtIlhaY(void) { return NV_ILHA_Y; }
+static float vtIlhaH(void) { return NV_ILHA_H; }
+#endif
 static float vtCabMenu(void) { return vtTelefone() ? 1.0f : 1.0f - menu_topo_abertura(); }
 static float vtFim(void) { return vtTelefone() ? NV_TELA_W - 48.0f : VT_PAN_X - VT_PAN_VAO; }
 static float vtCabecalhoLargura(float x, float original) {
@@ -2469,7 +2476,7 @@ static float vitRailZero(void) {
 }
 // Topo da primeira fileira: o do layout da Home (home_vitrine_topo).
 // O teto do bloco do destaque (o pe do cabecalho da colecao): o mesmo de vitDesenhar.
-static float vitTetoBloco(void) { return vtIlhaY() + NV_ILHA_H + 14.0f + NV_CTRL_H * 0.5f + 34.0f + VIT_CAB_FOLGA; }
+static float vitTetoBloco(void) { return vtIlhaY() + vtIlhaH() + 14.0f + NV_CTRL_H * 0.5f + 34.0f + VIT_CAB_FOLGA; }
 static float vitTopo(void) {
   float t = home_vitrine_topo(vitPasso());
   // World 22/11: o bloco do destaque (logo, meta, 3 linhas de sinopse) cabe inteiro entre o
@@ -3644,7 +3651,7 @@ static void themeHeader(float a,float x0) {
   TxtLinha eyebrow=vtTelefone()
     ?txt_linha_corta(TXT_HERO_META,rotuloGrupo(),197,202,211,255,vtCabecalhoLargura(x0,960))
     :txt_linha(TXT_HERO_META,rotuloGrupo(),197,202,211,255);
-  float ey=vtIlhaY()+(NV_ILHA_H-eyebrow.h)*.5f,fim;
+  float ey=vtIlhaY()+(vtIlhaH()-eyebrow.h)*.5f,fim;
   const float aOri=a;   // o resto do cabecalho (legenda, botoes) nao some com o menu
   a*=vtCabMenu();
   if(!grupo("Streaming"))txt_desenhar_alpha(eyebrow,x0,ey,a);
@@ -4411,7 +4418,7 @@ static void vitDesenhar(float a, float x0) {
   if (vooTem) { vooDesenhar(); vooDesenhado = 1; }
   // O bloco do destaque comeca abaixo do cabecalho (anel e legenda descem ate
   // ~34 px do centro da linha), com folga: logo largo, alto ou nome em texto.
-  cabCy = vtIlhaY() + NV_ILHA_H + 14.0f + NV_CTRL_H * 0.5f;
+  cabCy = vtIlhaY() + vtIlhaH() + 14.0f + NV_CTRL_H * 0.5f;
   // O TEXTO DO DESTAQUE TROCA JUNTO COM A ARTE, SEM SALTO: o antigo sai subindo
   // um pouco e apagando na primeira metade; o novo entra de baixo para o lugar,
   // acendendo. So posicao e opacidade (o barato para a TV).
@@ -4615,7 +4622,7 @@ static void vitDesenhar(float a, float x0) {
     if (logoMove && !tm) { tm = tex_obter_logo_larg(vooLogoTex, NV_COLLECTION_HERO_LOGO_MAX_W + 40.0f); apm = tm ? tex_aspecto(vooLogoTex) : 0.0f; }
     if (logoMove && tm && apm > 0.0f) {
       float wl = 420.0f, hl = wl / apm, k = tr_saida(vitTr.p / 0.60f);
-      if (hl > NV_ILHA_H) { hl = NV_ILHA_H; wl = hl * apm; }
+      if (hl > vtIlhaH()) { hl = vtIlhaH(); wl = hl * apm; }
       GfxRect de = vooLogoDe, rr = { de.x + (x0 - de.x) * k, de.y + (vtIlhaY() - de.y) * k,
                                      de.w + (wl - de.w) * k, de.h + (hl - de.h) * k };
       gfx_rect(rr, tm, tex_marca_escura(tm == tl ? wm : vooLogoTex) ? GFX_MARCA : GFX_TEXTO,
@@ -4625,7 +4632,7 @@ static void vitDesenhar(float a, float x0) {
       // como substituto, a mesma regra da 2.0.44 para a logo da pasta na Home).
     } else if (tl && ap > 0.0f) {   // o wordmark cabe na linha da ilha
       float wl = 420.0f, hl = wl / ap;
-      if (hl > NV_ILHA_H) { hl = NV_ILHA_H; wl = hl * ap; }
+      if (hl > vtIlhaH()) { hl = vtIlhaH(); wl = hl * ap; }
       gfx_rect((GfxRect){ x0, vtIlhaY(), wl, hl }, tl, tex_marca_escura(wm) ? GFX_MARCA : GFX_TEXTO,
                0, 0, 0, 0, .96f, .97f, .98f, aIlha);
     } else {
@@ -4634,7 +4641,7 @@ static void vitDesenhar(float a, float x0) {
       float ex = grupo("Streaming") ? x0 : x0 + eb.w + 20.0f;
       TxtLinha tt = txt_linha_corta(TXT_TITULO3, titulo, 246, 247, 250, 255,
                                     NV_TELA_W - NV_ILHA_MARGEM_D - NV_ILHA_REP_W - 40.0f - ex);
-      float ty = vtIlhaY() + (NV_ILHA_H - tt.h) * 0.5f, base = ty + tt.h * 0.8f;
+      float ty = vtIlhaY() + (vtIlhaH() - tt.h) * 0.5f, base = ty + tt.h * 0.8f;
       if (!grupo("Streaming")) txt_desenhar_alpha(eb, x0, base - eb.h * 0.8f, aIlha * 0.85f);
       if (vooNomeVoa() && vooTem && !vooSaindo && vooNomeDe.h > 1.0f && tt.h > 0) {
         // O NOME VIAJA: sai do retangulo em que a Home o escreveu (TITULO1) e assenta no do cabecalho
