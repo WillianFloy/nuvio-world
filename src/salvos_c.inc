@@ -148,8 +148,15 @@ static void scCapaDesenhar(float X, float cx, Uint32 t) {
 static void scCabecalhoTexto(char *nome, size_t nn, char *conta, size_t nc) {
   snprintf(nome, nn, "%s", i18n(editando ? "Editar abas" : rotuloAba(aba)));
   conta[0] = 0;
-  if (!editando && aba == SP_ABA_SALVOS)
-    snprintf(conta, nc, "%d %s", nLinhas, i18n(nLinhas == 1 ? "título" : "títulos"));
+  if (!editando && aba == SP_ABA_SALVOS) {
+#ifdef NV_ANDROID
+    // Conta so os salvos (como a Biblioteca); as de Continuar ficam na lista.
+    int n = nSalvosLin;
+#else
+    int n = nLinhas;
+#endif
+    snprintf(conta, nc, "%d %s", n, i18n(n == 1 ? "título" : "títulos"));
+  }
 }
 
 static void scTexto(TxtEstilo e, const char *s, float x, float y, float lh, int r, int g, int b, float a) {

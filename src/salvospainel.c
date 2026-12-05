@@ -242,6 +242,12 @@ enum { SPT_FILME = 0, SPT_SERIE, SPT_COLECAO, SPT_CANAL, SPT_N };
 
 static SPLinha *linhas;
 static int nLinhas, capLinhas;
+#ifdef NV_ANDROID
+// So os SALVOS (salvos_uniao), sem as linhas que vistosAgora() acrescenta de
+// Continuar. E o N do cabecalho "Salvos · N titulos" (T017): tem de bater com
+// Biblioteca > Salvos; nLinhas mistura as duas coisas.
+static int nSalvosLin;
+#endif
 
 // Vaga para `n` linhas. Cresce dobrando ate SP_MAX; 0 quando nao ha memoria, e
 // quem chama para de acrescentar (a lista fica curta, mas nao corrompe).
@@ -769,6 +775,9 @@ static void reconstruir(void) {
     l->ano = anoDe(l->meta);
     l->cat = sorg_categoria_de(l->id);
   }
+#ifdef NV_ANDROID
+  nSalvosLin = nLinhas;
+#endif
   vistosAgora();
   for (i = 0; i < nLinhas; i++) { legendasDaBarra(&linhas[i]); linhas[i].orig = i; }
   // A ORDEM DE SEMPRE era: a uniao na ordem acima e, por cima, quem tem
@@ -1922,7 +1931,12 @@ void spainel_abrir(void) {
   animSw = -1.0f;
   reconstruir();
   // AUDITORIA (tools/auditoria-release.sh): o smoke do Mac le esta linha.
+#ifdef NV_ANDROID
+  printf("[spainel] aberto: %d salvos + %d de Continuar (lista local %d)\n",
+         nSalvosLin, nLinhas - nSalvosLin, salvos_n());
+#else
   printf("[spainel] aberto: %d salvos (lista local %d)\n", nLinhas, salvos_n());
+#endif
   fflush(stdout);
   reconstruirSocial();
   reconstruirAgenda();
@@ -3517,7 +3531,12 @@ static const char *iconeAba(int i) {
 static int contaDaAba(int i, int *novo) {
   int n;
   *novo = 0;
+#ifdef NV_ANDROID
+  // So os salvos, como o cabecalho e a Biblioteca (T017/D10).
+  if (i == SP_ABA_SALVOS) return nSalvosLin;
+#else
   if (i == SP_ABA_SALVOS) return nLinhas;
+#endif
   if (i == SP_ABA_SOCIAL) {
     // PEDIDO DE AMIZADE CONTA COMO NOVIDADE da aba (06/10): o numero aceso no
     // acento e o primeiro sinal, antes de abrir, de que alguem te adicionou.
