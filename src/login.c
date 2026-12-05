@@ -252,6 +252,13 @@ static void gerarTexQr(const char *texto) {
 static pthread_mutex_t arTrava = PTHREAD_MUTEX_INITIALIZER;
 static char arFundo[LG_ARTE_MAX][200], arLogo[LG_ARTE_MAX][200], arNome[LG_ARTE_MAX][120];
 static int  arN, arPedido;
+#ifdef NV_ANDROID
+// T003: login_iniciar roda em app_iniciar, ANTES de desc_tmdb ler a chave. O
+// primeiro pedido sai sem chave e, com arPedido=1, nunca mais era refeito: a TV
+// ficava nas listras. Aqui o pedido sem chave NAO sobe fio; guarda a falta e
+// login_atualizar refaz UMA vez, quando a chave existir.
+static int  arSemChave;
+#endif
 
 static void *arFio(void *arg) {
   const char *chave = desc_chave_tmdb_reserva();
@@ -331,8 +338,29 @@ static void arPedir(void) {
     }
     return; }
 #endif
+#ifdef NV_ANDROID
+  if (!desc_chave_tmdb_reserva()[0]) {
+    arSemChave = 1;
+    puts("[login] arte: sem chave do TMDB ainda, tenta de novo quando chegar");
+    return;
+  }
+#endif
   if (pthread_create(&t, NULL, arFio, NULL) == 0) pthread_detach(t);
 }
+#ifdef NV_ANDROID
+// Uma nova tentativa, so se o pedido anterior parou por falta de chave e ela
+// ja chegou. arSemChave volta a 0 antes do pedido: no maximo uma vez por falta
+// (se a chave sumir de novo, arPedir nem sobe fio). Falha de rede com chave
+// NAO volta por aqui: continua a reserva em listras, como antes.
+static void arRepetirSeChegouChave(void) {
+  pthread_t t;
+  if (!arSemChave || !desc_chave_tmdb_reserva()[0]) return;
+  arSemChave = 0;
+  puts("[login] arte: chave do TMDB chegou, novo pedido");
+  if (pthread_create(&t, NULL, arFio, NULL) == 0) pthread_detach(t);
+  else puts("[login] arte: novo pedido nao subiu");
+}
+#endif
 
 // --- ciclo ----------------------------------------------------------------------
 void login_iniciar(void) {
@@ -394,6 +422,9 @@ void login_evento(const SDL_Event *e) {
 
 void login_atualizar(float dt, Uint32 agora) {
   int i, r;
+#ifdef NV_ANDROID
+  arRepetirSeChegouChave();
+#endif
   lgPasso((unsigned)agora);
   pulso += dt;
   teclado_atualizar(dt, agora);
