@@ -66,6 +66,32 @@ static void memoria(char *s, size_t n) {
   else snprintf(s, n, "%.0f MB", uRss);
 }
 typedef struct { TxtLinha fps, pior, ram; } Linha;
+#ifdef NV_ANDROID
+// T020 (D13, redesign-v3 `.ln`, `.ln .m`, `.fio`, `.dot`): "60 fps" em Montserrat 600 23
+// (#f2f2f4; ambar #f5b942 abaixo de 45), meta "21 ms · 152 MB" em Montserrat 500 21
+// (#a9a9b1), tudo numa linha flex com gap 14: hora | fio 1x24 #34343b | ponto 10 | fps | meta.
+// A meta e UMA linha de texto so (o "·" e parte dela); sem "UI" e sem "livre".
+#define DSV3_GAP   14.0f
+#define DSV3_FIO_W 1.0f
+#define DSV3_FIO_H 24.0f
+#define DSV3_PONTO 10.0f
+static float montar(int forma, Linha *L) {
+  char a[24], b[24], c[96], d[24];
+  float w;
+  num(a, sizeof a, uFps, 0);
+  snprintf(b, sizeof b, "%s fps", a);
+  L->fps = lento() ? txt_linha(TXT_RM_23S, b, 245, 185, 66, 255) : txt_linha(TXT_RM_23S, b, 242, 242, 244, 255);
+  w = DSV3_GAP + DSV3_FIO_W + DSV3_GAP + DSV3_PONTO + DSV3_GAP + (float)L->fps.w;
+  L->pior.w = L->ram.w = 0;
+  if (forma == DS_MINIMO) {
+    num(d, sizeof d, uPior, 0);
+    snprintf(c, sizeof c, "%s ms · %.0f MB", d, uRss);
+    L->pior = txt_linha(TXT_R8_21M, c, 169, 169, 177, 255);
+    w += DSV3_GAP + (float)L->pior.w;
+  }
+  return w;
+}
+#else
 static float montar(int forma, Linha *L) {
   char a[24], b[24], c[96];
   float w;
@@ -84,6 +110,7 @@ static float montar(int forma, Linha *L) {
   }
   return w;
 }
+#endif
 
 float desempenho_linha_w(int forma) {
   Linha L;
@@ -91,6 +118,27 @@ float desempenho_linha_w(int forma) {
   return montar(forma, &L);
 }
 
+#ifdef NV_ANDROID
+void desempenho_linha(int forma, float x, float yc, float a) {
+  Linha L;
+  if (forma <= DS_DESLIGADO || !temAmostra || a < 0.01f) return;
+  montar(forma, &L);
+  x += DSV3_GAP;
+  // .fio: 1x24, var(--sfl) = #34343b
+  gfx_cor((GfxRect){ x, yc - DSV3_FIO_H * 0.5f, DSV3_FIO_W, DSV3_FIO_H }, 0.0f, 0.204f, 0.204f, 0.231f, a);
+  x += DSV3_FIO_W + DSV3_GAP;
+  // .dot: 10x10 redondo, #6fdc9b (ambar #f5b942 abaixo de 45 fps)
+  if (lento()) gfx_cor((GfxRect){ x, yc - DSV3_PONTO * 0.5f, DSV3_PONTO, DSV3_PONTO }, 0.5f, 0.961f, 0.725f, 0.259f, a);
+  else gfx_cor((GfxRect){ x, yc - DSV3_PONTO * 0.5f, DSV3_PONTO, DSV3_PONTO }, 0.5f, 0.435f, 0.863f, 0.608f, a);
+  x += DSV3_PONTO + DSV3_GAP;
+  txt_desenhar_alpha(L.fps, x, yc - (float)L.fps.h * 0.5f, a);
+  x += (float)L.fps.w;
+  if (forma == DS_MINIMO) {
+    x += DSV3_GAP;
+    txt_desenhar_alpha(L.pior, x, yc - (float)L.pior.h * 0.5f, a);
+  }
+}
+#else
 void desempenho_linha(int forma, float x, float yc, float a) {
   Linha L;
   if (forma <= DS_DESLIGADO || !temAmostra || a < 0.01f) return;
@@ -111,8 +159,28 @@ void desempenho_linha(int forma, float x, float yc, float a) {
     txt_desenhar_alpha(L.ram, x, yc - (float)L.ram.h * 0.5f, a * 0.7f);
   }
 }
+#endif
 
 // --- Menor: a segunda linha --------------------------------------------------------
+#ifdef NV_ANDROID
+// T020 (D13, redesign-v3 :260): ilha de largura FIXA (w 470; 380 com o relogio desligado) e 100 de
+// altura. A 2a linha e `.L` em top:56, left/right:0 (sem padding), centrada, `font:500 19px Montserrat`
+// inline (zera o line-height para `normal`: Montserrat Medium 19 = 23 px medidos no Chromium com o
+// Montserrat-Medium.ttf do app, ascent 18 + descent 5), #a9a9b1, "pior 21 ms · 0 janks · 152 MB"
+// (sem texturas, sem "livre"). O corpo (abaixo da linha de 56) fica com 100 - 56 = 44, e o centro da
+// linha em 23 / 2 = 11,5 do topo dele.
+#define MN_W_REL  470.0f
+#define MN_W_SEMREL 380.0f
+#define MN_H   44.0f
+#define MN_YC  11.5f
+static TxtLinha linhaMenor(void) {
+  char p[16], s[256], q[48];
+  num(p, sizeof p, uPior, 0);
+  snprintf(q, sizeof q, i18n("pior %s ms"), p);
+  snprintf(s, sizeof s, "%s · %d %s · %.0f MB", q, uJanks, i18n("janks"), uRss);
+  return txt_linha(TXT_RM_19M, s, 169, 169, 177, 255);
+}
+#else
 #define MN_PAD 24.0f
 #define MN_H   38.0f
 static TxtLinha linhaMenor(void) {
@@ -124,6 +192,7 @@ static TxtLinha linhaMenor(void) {
   snprintf(s, sizeof s, "%s · %d %s · %s · %s", q, uJanks, i18n("janks"), m, t);
   return dsT(TXT_MONO16, s);
 }
+#endif
 
 // --- Grande: o painel ---------------------------------------------------------------
 #define GR_W   520.0f
@@ -218,7 +287,11 @@ static void painel(GfxRect r, float a) {
 
 void desempenho_corpo_tam(int forma, float *w, float *h) {
   float cw = 0.0f, ch = 0.0f;
+#ifdef NV_ANDROID
+  if (temAmostra && forma == DS_MENOR) { cw = ajustes_relogio_ligado() ? MN_W_REL : MN_W_SEMREL; ch = MN_H; }
+#else
   if (temAmostra && forma == DS_MENOR) { TxtLinha l = linhaMenor(); cw = (float)l.w + 2 * MN_PAD; ch = MN_H; }
+#endif
   else if (temAmostra && forma == DS_GRANDE) { cw = GR_W; ch = GR_H; }
   if (w) *w = cw;
   if (h) *h = ch;
@@ -229,7 +302,11 @@ void desempenho_corpo(int forma, GfxRect r, float a) {
   if (forma == DS_MENOR) {
     TxtLinha l = linhaMenor();
     // A segunda linha fica sob a primeira, centrada na ilha, mais apagada.
+#ifdef NV_ANDROID
+    txt_desenhar_alpha(l, r.x + (r.w - (float)l.w) * 0.5f, r.y + MN_YC - (float)l.h * 0.5f, a);
+#else
     txt_desenhar_alpha(l, r.x + (r.w - (float)l.w) * 0.5f, r.y + 12.0f - (float)l.h * 0.5f, 0.7f * a);
+#endif
   } else if (forma == DS_GRANDE) painel(r, a);
 }
 

@@ -44,21 +44,39 @@ float gfx_escala_ui(void) { return escalaUi; }
 static int medidor = 0;
 int ajustes_medidor_desempenho(void) { return medidor; }
 int ajustes_relogio_12h(void) { return 0; }
+static int relogioLigado = 1;
+int ajustes_relogio_ligado(void) { return relogioLigado; }
 int ajustes_idioma(void) { return 0; }
 int cacheboost_suportado(void) { return 0; }
 int txt_largura(TxtEstilo e, const char *s) { (void)e; return (int)strlen(s) * 10; }
+#ifdef NV_ANDROID
+static char fpsTxt[48], metaTxt[48], menorTxt[96];
+static int menorEst = -1, menorCor[3];
+
+static int fpsEst = -1, fpsCor[3], metaEst2 = -1, metaCor2[3];
+#endif
+static float menorX, menorY;   // ultimo txt_desenhar_alpha (o Menor)
 static int metaEstilo = -1, metaCor[3];   // T007: o que o cartao pediu para a meta ("N min restantes")
 TxtLinha txt_linha(TxtEstilo e, const char *s, int r, int g, int b, int a) {
   TxtLinha l;
   (void)a;
   if (e == TXT_VM_G18M) { metaEstilo = (int)e; metaCor[0] = r; metaCor[1] = g; metaCor[2] = b; }
   // Idle UI frames must not be mistaken for the hardware video's frame rate.
+#ifdef NV_ANDROID
+  // T020 (D13): "60 fps" em Montserrat 600 23 (#f2f2f4; ambar #f5b942 abaixo de 45) e meta
+  // "21 ms · 152 MB" em Montserrat 500 21 #a9a9b1. Guarda o ultimo pedido para o main conferir.
+  if (strstr(s, "fps")) { snprintf(fpsTxt, sizeof fpsTxt, "%s", s); fpsEst = (int)e; fpsCor[0] = r; fpsCor[1] = g; fpsCor[2] = b; }
+  if (strstr(s, "janks")) { snprintf(menorTxt, sizeof menorTxt, "%s", s); menorEst = (int)e; menorCor[0] = r; menorCor[1] = g; menorCor[2] = b; }
+  if (strstr(s, " ms · ") && !strstr(s, "janks")) { snprintf(metaTxt, sizeof metaTxt, "%s", s); metaEst2 = (int)e; metaCor2[0] = r; metaCor2[1] = g; metaCor2[2] = b; }
+#else
   if (strstr(s, "fps")) assert(strcmp(s, "5 UI fps") == 0);
+#endif
   memset(&l, 0, sizeof l);
   l.w = (int)strlen(s) * 10; l.h = 18;
   return l;
 }
 
+void txt_desenhar_alpha(TxtLinha l, float x, float y, float alpha) { (void)l; (void)alpha; menorX = x; menorY = y; }
 TxtLinha txt_linha_corta(TxtEstilo e, const char *s, int r, int g, int b, int a, float max) {
   TxtLinha l = txt_linha(e, s, r, g, b, a);
   if ((float)l.w > max) l.w = (int)max;
@@ -236,6 +254,19 @@ int main(void) {
   assert(desempenho_forma() == DS_MINIMO);
   dw = desempenho_linha_w(DS_MINIMO);
   assert(dw > 100.0f);
+#ifdef NV_ANDROID
+  // T020: gap 14 | fio 1 | gap 14 | ponto 10 | gap 14 | "5 fps" | gap 14 | "3 ms · 220 MB" (10 px por BYTE no stub: o "·" tem 2)
+  assert(fabsf(dw - (14.0f + 1.0f + 14.0f + 10.0f + 14.0f + 50.0f + 14.0f + 140.0f)) < 0.01f);
+  assert(strcmp(fpsTxt, "5 fps") == 0 && fpsEst == TXT_RM_23S);   // 5 fps < 45: ambar #f5b942
+  assert(fpsCor[0] == 245 && fpsCor[1] == 185 && fpsCor[2] == 66);
+  assert(strcmp(metaTxt, "3 ms · 220 MB") == 0 && metaEst2 == TXT_R8_21M);
+  assert(metaCor2[0] == 169 && metaCor2[1] == 169 && metaCor2[2] == 177);
+  desempenho_amostra(60.0f, 21.0f, 0, 120, 64.0f, 4, 0, 0, 152.0f);   // o do prototipo
+  assert(desempenho_linha_w(DS_MINIMO) > 0.0f);
+  assert(strcmp(fpsTxt, "60 fps") == 0 && fpsCor[0] == 242 && fpsCor[1] == 242 && fpsCor[2] == 244);
+  assert(strcmp(metaTxt, "21 ms · 152 MB") == 0);
+  desempenho_amostra(5.0f, 3.2f, 0, 120, 64.0f, 4, 0, 0, 220.0f);
+#endif
   comMedidor = ilha_relogio_largura();
   assert(fabsf(comMedidor - (base + dw)) < 0.01f);
   // A escala de interface amplia a reserva junto.
@@ -247,6 +278,25 @@ int main(void) {
   assert(fabsf(ilha_relogio_largura() - (base + dw) * 1.5f) < 0.01f);
 #endif
   escalaUi = 1.0f;
+#ifdef NV_ANDROID
+  // T020: Menor = 2a linha do v3 (Montserrat 500 19 #a9a9b1, sem texturas nem "livre"); corpo 100 - 56 = 44.
+  medidor = DS_MENOR;
+  { float bw, bh; GfxRect r = { 100.0f, 200.0f, 470.0f, 44.0f };
+    desempenho_corpo_tam(DS_MENOR, &bw, &bh);
+    assert(bh == 44.0f);
+    assert(bw == 470.0f);   // largura FIXA do v3 (nao depende do texto)
+    relogioLigado = 0; desempenho_corpo_tam(DS_MENOR, &bw, &bh);
+    assert(bw == 380.0f && bh == 44.0f);   // relogio desligado: 380
+    relogioLigado = 1;
+    desempenho_corpo(DS_MENOR, r, 1.0f);
+    assert(strcmp(menorTxt, "pior 3 ms · 0 janks · 220 MB") == 0 && menorEst == TXT_RM_19M);
+    assert(menorCor[0] == 169 && menorCor[1] == 169 && menorCor[2] == 177);
+    // o centro da linha fica em MN_YC = 11,5 do topo do corpo (23 px do line-height `normal` do Chromium); o stub tem h = 18
+    assert(fabsf(menorY - (200.0f + 11.5f - 18.0f * 0.5f)) < 0.01f);
+    // centrada, sem recuo: 28 caracteres + 2 bytes extras dos dois "·", x 10 px = 300
+    assert(fabsf(menorX - (100.0f + (470.0f - 300.0f) * 0.5f)) < 0.01f); }
+  medidor = DS_MINIMO;
+#endif
   // Grande: a ilha vale a largura do painel (GR_W), a reserva nao pode ser menor.
   medidor = DS_GRANDE;
   assert(desempenho_forma() == DS_GRANDE);
