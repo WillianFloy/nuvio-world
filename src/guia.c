@@ -6079,6 +6079,11 @@ static void desenharGrupos(float a) {
 // enquanto abertas), e so com a animacao assentada.
 static int buscaEstado;   // declarada de novo com a busca, mais abaixo
 static int guiaCamadaAberta(void) { return catAberto || buscaEstado || painel || limparConfirm || opcoesAberto; }
+#ifdef NV_ANDROID
+// 1 com um painel interno do Guia na frente (categorias, busca, addons/filtros,
+// opcoes, "Limpar lista"). app.c esconde a ilha do relogio enquanto isso.
+int guia_camada_aberta(void) { return guiaCamadaAberta(); }
+#endif
 #ifdef NV_TOUCH_UI
 static int guiaVazioTelefone(void) {
   return telefoneui_ativo() && aberta && !overlay && !nCanais &&
@@ -6288,6 +6293,16 @@ static float desenharTopo(float a) {
   ajustes_acento(&ar, &ag, &ab);
 
   // Relogio na margem direita, na altura dos chips.
+#ifdef NV_ANDROID
+  // TV (D14, 05/12): a hora e a da ilha padrao, desenhada por app.c (relogioCabe)
+  // em 46/56 reais, Montserrat 700 26, escala 1,0, como na Home e no player.
+  // Aqui so se reserva o lugar dela para os chips nao entrarem; celular fica
+  // com o relogio proprio.
+  // (No landscape o corte de gTopoAjustar em G_INFO_X+G_INFO_W ja fica bem antes
+  // da ilha; esta reserva so vale se o preview mudar de lugar.)
+  if (!layout_modo_mobile()) x = G_AREA_DIR - NV_ILHA_REP_W - 36.0f;
+  else
+#endif
   { time_t tt = time(NULL); struct tm lt; char hora[12];
     TxtLinha t;
     localtime_r(&tt, &lt); hora_tela(hora, sizeof hora, &lt);

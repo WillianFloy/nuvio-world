@@ -7251,6 +7251,13 @@ static int relogioCabe(void) {
   // relogio (dono, 04/10). Ele volta, pela animacao da ilha, quando o cartao
   // estica para a pagina.
   if (detail_aberto() && detail_relogio_oculto()) return 0;
+  // D14 (05/12): na TV o Guia TV usa a ilha padrao (antes tinha um relogio
+  // proprio, sem pilula, em outra fonte). Celular segue como estava.
+#ifdef NV_ANDROID
+  // Painel interno do Guia aberto (categorias, busca, addons, limpar): sem ilha.
+  if (tela == TELA_GUIA && !layout_modo_mobile()) { if (guia_camada_aberta()) return 0; }
+  else
+#endif
   if (tela == TELA_HOME) { if (!homePronta) return 0; }
   else if (tela != TELA_EXPLORAR && tela != TELA_BUSCA &&
            tela != TELA_BIBLIOTECA && tela != TELA_PERFIL && tela != TELA_SOCIAL &&

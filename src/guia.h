@@ -29,6 +29,9 @@ void guia_abrir(void);           // tela cheia
 void guia_overlay_abrir(void);   // por cima do player (video continua atras)
 int  guia_aberta(void);          // tela cheia em pe
 int  guia_overlay_aberta(void);  // overlay em pe
+#ifdef NV_ANDROID
+int  guia_camada_aberta(void);    // painel interno do Guia aberto (categorias, busca, addons, limpar)
+#endif
 int  guia_visivel(void);         // qualquer um dos dois
 
 // Foca o canal deste id se ele existir na lista. Usado pela home ("ver tudo"
