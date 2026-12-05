@@ -264,6 +264,15 @@ static int borW = 0, borH = 0;
 
 static const char *VS =
   NV_GLSL_PREFIXO
+  // VERTEX EM HIGHP NA TV (T019). O prefixo diz mediump, e na Mali isso e fp16 ate
+  // nas contas do vertice: x + w e p/uTela*2-1 de um rect de ~2000 px caem numa
+  // grade de 1 a 2 px do canvas, e a arte lenta do login (um quad so, maior que a
+  // tela) andava aos saltos de +-1 px, a imagem inteira junta. Highp no vertice e
+  // obrigatorio no GLES2; a ultima declaracao de precisao vale. Nenhum uniform
+  // destes (uRect, uTela, uMargem, uSub, uGiro) e declarado no fragmento.
+#ifdef NV_ANDROID
+  "precision highp float;\n"
+#endif
   "attribute vec2 aPos;\n"
   "uniform vec4 uRect;\n"
   "uniform vec2 uTela;\n"

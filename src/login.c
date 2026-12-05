@@ -506,6 +506,7 @@ static void textoEm(TxtEstilo est, const char *s, int r, int g, int b, float x, 
 // CSS aplica scale(s) translate(d): ponto -> o + s*(p - o + d), e a esquerda do
 // retangulo vira o*(1-s) + s*d, de largura s*W.
 #define LG_KB_MS 14000.0f
+#define LG_ARTE_ESPERA 8000u   // sem textura por tanto tempo: pula para a proxima arte
 static GfxRect arteRect(float tau) {
   float k = tau / LG_KB_MS, s = 1.04f + 0.10f * k;
   float ox = 0.60f * NV_TELA_W, oy = 0.40f * NV_TELA_H;
@@ -517,10 +518,72 @@ static GfxRect arteRect(float tau) {
 static Uint32 arteFaseMs;
 #endif
 
+#ifdef NV_ANDROID
+// A ARTE NA TV. Cada arte tem o PROPRIO relogio, que so comeca quando a textura
+// dela existe (T019): a fusao de 1,6 s, o Ken Burns e a barra do modo parado
+// contam daquele quadro. Antes, o relogio era o do ciclo e a textura chegava
+// tarde: a arte nova entrava ja com parte da opacidade, de um quadro para o
+// outro. Enquanto a nova nao chega, a anterior segue em tela, no zoom em que
+// estava. Cada arte fica 7 s a partir do quadro em que entrou.
+static int desenharArteTV(Uint32 agora, float a, int n) {
+  static int iniciado, cur, ant, pronta, fadeBg;
+  static Uint32 ini, iniAnt, ultQuadro, desdeCur;
+  char u0[200], u1[200], un[200];
+  GLuint t0 = 0, t1;
+  float f, kn, ko;
+  // Voltou de outra tela (ou de um engasgo longo): recomeca do 1.o quadro.
+  if (!iniciado || (Sint32)(agora - ultQuadro) > 3000) {
+    iniciado = 1; cur = 0; ant = -1; pronta = 0; fadeBg = 0; ini = iniAnt = 0; desdeCur = agora;
+  }
+  ultQuadro = agora;
+  if (cur >= n) cur = 0;
+  if (ant >= n) ant = -1;
+  if (pronta && n > 1 && (Uint32)(agora - ini) >= LG_ARTE_TROCA) {
+    ant = cur; iniAnt = ini; cur = (cur + 1) % n; pronta = 0; desdeCur = agora;
+  } else if (!pronta && n > 1 && (Uint32)(agora - desdeCur) >= LG_ARTE_ESPERA) {
+    // A textura de `cur` nao veio (404, decode, cache): pula para a proxima e
+    // reinicia a espera. `ant` fica como esta, em tela, no zoom ja no limite.
+    cur = (cur + 1) % n; desdeCur = agora;
+  }
+  pthread_mutex_lock(&arTrava);
+  snprintf(u1, sizeof u1, "%s", arFundo[cur]);
+  snprintf(u0, sizeof u0, "%s", ant >= 0 ? arFundo[ant] : "");
+  snprintf(un, sizeof un, "%s", arFundo[(cur + 1) % n]);
+  pthread_mutex_unlock(&arTrava);
+  t1 = tex_obter_larg(u1, NV_TELA_W);
+  if (t1 && !pronta) { pronta = 1; ini = agora; fadeBg = ant < 0; }
+  arteFaseMs = pronta ? (Uint32)(agora - ini) : 0u;
+  f = pronta ? sat((float)(Uint32)(agora - ini) / LG_ARTE_FUSAO) : 0.0f;
+  // A proxima ja vai sendo pedida: o ponto de troca nao espera o decode.
+  if (n > 1 && pronta && (Uint32)(agora - ini) >= 3000u) (void)tex_obter_larg(un, NV_TELA_W);
+  if (ant >= 0) {
+    t0 = tex_obter_larg(u0, NV_TELA_W);
+    if (pronta && f >= 1.0f) ant = -1;   // a fusao acabou: solta a anterior
+  }
+  if (t0 && ant >= 0) {
+    ko = (float)(Uint32)(agora - iniAnt);
+    if (ko > LG_KB_MS) ko = LG_KB_MS;
+    gfx_tex_aspect_atual = tex_aspecto(u0);
+    gfx_rect(arteRect(ko), t0, GFX_CARD, 0, 0, 0, 0, 0, 0, 0, a);
+    gfx_tex_aspect_atual = 0;
+  }
+  if (!t1) return t0 && ant >= 0 ? ant : -1;
+  kn = (float)(Uint32)(agora - ini);
+  if (kn > LG_KB_MS) kn = LG_KB_MS;
+  gfx_tex_aspect_atual = tex_aspecto(u1);
+  gfx_rect(arteRect(kn), t1, GFX_CARD, 0, 0, 0, 0, 0, 0, 0, a * (fadeBg || t0 ? f : 1.0f));
+  gfx_tex_aspect_atual = 0;
+  return cur;
+}
+#endif
+
 // O FUNDO: arte em alta (fusao de 1,4 s a cada 7 s, zoom lento), o simbolo
 // em grande escala, ou grafite liso. Devolve o indice da arte em tela (-1 sem).
 static int desenharFundo(Uint32 agora, float a) {
-  int tipo = ajustes_login_fundo(), n, i1 = -1, i0;
+  int tipo = ajustes_login_fundo(), n;
+#ifndef NV_ANDROID
+  int i1 = -1, i0;
+#endif
   GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
 #ifdef NV_ANDROID
   arteFaseMs = 0;
@@ -549,19 +612,16 @@ static int desenharFundo(Uint32 agora, float a) {
   n = arN;
   pthread_mutex_unlock(&arTrava);
   if (!n) return -1;
+#ifdef NV_ANDROID
+  return desenharArteTV(agora, a, n);
+#else
   { static Uint32 desde;
     Uint32 t;
-    float f;
-#ifndef NV_ANDROID
-    float z1;
-#endif
+    float f, z1;
     char u0[200], u1[200];
     GLuint t0, t1;
     if (!desde) desde = agora;
     t = agora - desde;
-#ifdef NV_ANDROID
-    arteFaseMs = t;
-#endif
     i1 = (int)(t / LG_ARTE_TROCA) % n;
     i0 = (i1 + n - 1) % n;
     pthread_mutex_lock(&arTrava);
@@ -569,33 +629,24 @@ static int desenharFundo(Uint32 agora, float a) {
     snprintf(u1, sizeof u1, "%s", arFundo[i1]);
     pthread_mutex_unlock(&arTrava);
     f = sat((float)(t % LG_ARTE_TROCA) / LG_ARTE_FUSAO);
-#ifndef NV_ANDROID
     z1 = 1.0f + 0.06f * (float)(t % LG_ARTE_TROCA) / (float)(LG_ARTE_TROCA + (Uint32)LG_ARTE_FUSAO);
-#endif
     t1 = tex_obter_larg(u1, NV_TELA_W);
     t0 = t >= LG_ARTE_TROCA && n > 1 ? tex_obter_larg(u0, NV_TELA_W) : 0;
     if (t0 && f < 1.0f) {
-#ifdef NV_ANDROID
-      GfxRect r = arteRect((float)LG_ARTE_TROCA + (float)(t % LG_ARTE_TROCA));
-#else
       GfxRect r = { (NV_TELA_W - NV_TELA_W * 1.06f) * 0.5f, (NV_TELA_H - NV_TELA_H * 1.06f) * 0.5f, NV_TELA_W * 1.06f, NV_TELA_H * 1.06f };
-#endif
       gfx_tex_aspect_atual = tex_aspecto(u0);
       gfx_rect(r, t0, GFX_CARD, 0, 0, 0, 0, 0, 0, 0, a);
       gfx_tex_aspect_atual = 0;
     }
     if (!t1) return t0 ? i0 : -1;
     {
-#ifdef NV_ANDROID
-      GfxRect r = arteRect((float)(t % LG_ARTE_TROCA));
-#else
       GfxRect r = { (NV_TELA_W - NV_TELA_W * z1) * 0.5f, (NV_TELA_H - NV_TELA_H * z1) * 0.5f, NV_TELA_W * z1, NV_TELA_H * z1 };
-#endif
       gfx_tex_aspect_atual = tex_aspecto(u1);
       gfx_rect(r, t1, GFX_CARD, 0, 0, 0, 0, 0, 0, 0, a * (t < LG_ARTE_TROCA || t0 ? f : 1.0f));
       gfx_tex_aspect_atual = 0; }
   }
   return i1;
+#endif
 }
 
 // O LOGO do titulo em tela (ou o nome escrito), alinhado a direita em xDir.
