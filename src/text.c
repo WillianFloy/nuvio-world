@@ -684,6 +684,31 @@ static float corpoAtual(int style) {
   return pisoCam[camada] ? ui_size_text(ESTILOS[style].corpo, escCam) : ESTILOS[style].corpo;
 }
 
+// Abre o arquivo de um estilo no corpo da camada atual (o mesmo `corpoAtual * ESC_T`, em px).
+#ifdef NV_ANDROID
+// T020 (rodada 2, item 2): a TV renderiza em 1280 (ESC_T 2/3) e o corpo 19 do medidor Menor
+// (TXT_RM_19M, Montserrat 500 19 do redesign-v3) cai em 12,67 px. O corpo inteiro (13 px, +2,6%)
+// e o hinting NORMAL, que arredonda o avanco de cada glifo para px inteiro (o espaco de 3,3 px
+// vira 4), deixavam a linha "pior 27 ms · 0 janks · 214 MB" 5% mais larga (TV 279 contra 265,5
+// no prototipo, que o navegador mede sem arredondar nem hintar o avanco). Esse estilo abre no
+// corpo FRACIONARIO (SDL_ttf: ptsize x dpi / 72, via TTF_OpenFontDPIRW) e com hinting LIGHT, que
+// mantem o avanco em 26.6 (SDL_ttf 2.22, caminho sem HarfBuzz: x += glyph->advance). Medido com a
+// Montserrat-Medium do app: 187 px (13 px, NORMAL) contra 178 px (12,67 px, LIGHT; alvo 177).
+// Com ESC_T 1 (corpo inteiro) o caminho e o de sempre. Os outros estilos nao mudam.
+static TTF_Font *abrirFonteEstilo(SDL_RWops *rw, int i) {
+  float corpo = corpoAtual(i), px = corpo * ESC_T;
+  int inteiro = (int)(px + 0.5f);
+  if (i == TXT_RM_19M && inteiro >= 4 && (px - (float)inteiro > 0.05f || (float)inteiro - px > 0.05f)) {
+    int pt = (int)(corpo + 0.5f);
+    unsigned int dpi = pt > 0 ? (unsigned int)(72.0f * px / (float)pt + 0.5f) : 0u;
+    TTF_Font *f = dpi > 0u ? TTF_OpenFontDPIRW(rw, 0, pt, dpi, dpi) : NULL;
+    if (f) { TTF_SetFontHinting(f, TTF_HINTING_LIGHT); return f; }
+    SDL_RWseek(rw, 0, RW_SEEK_SET);
+  }
+  return TTF_OpenFontRW(rw, 0, inteiro);
+}
+#endif
+
 // RESERVA PARA O QUE A INTER NAO TEM.
 //
 // A Inter cobre latim, e so. Um titulo japones da filmografia de um ator (a
@@ -1395,9 +1420,13 @@ static int carregarFamiliaBytes(TxtFamilia familia, int soBytes) {
     if (ESTILOS[i].fam) continue;   // forcados: abrem sob demanda (abrirEstiloCamada)
     peso = arquivoDoPeso(familia, peso, ESTILOS[i].fam != 0, 1, &buf, &tam);
     rw = SDL_RWFromConstMem(buf, (int)tam);
+#ifdef NV_ANDROID
+    fontes[familia][i] = rw ? abrirFonteEstilo(rw, i) : NULL;
+#else
     fontes[familia][i] = rw
       ? TTF_OpenFontRW(rw, 0, (int)(corpoAtual(i) * ESC_T + 0.5f))
       : NULL;
+#endif
     rwFonte[familia][i] = rw;
     if (!fontes[familia][i]) {
       if (rw) SDL_FreeRW(rw);
@@ -1432,7 +1461,11 @@ static void abrirEstiloCamada(TxtFamilia familia, int i) {
   if (!buf) return;
   rw = SDL_RWFromConstMem(buf, (int)tam);
   if (!rw) return;
+#ifdef NV_ANDROID
+  fontes[familia][i] = abrirFonteEstilo(rw, i);
+#else
   fontes[familia][i] = TTF_OpenFontRW(rw, 0, (int)(corpoAtual(i) * ESC_T + 0.5f));
+#endif
   if (!fontes[familia][i]) { SDL_FreeRW(rw); return; }
   rwFonte[familia][i] = rw;
   if ((familia == TXT_FAMILIA_LG || familia == TXT_FAMILIA_DROID) && peso == PESO_BOLD)

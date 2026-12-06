@@ -488,6 +488,10 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
   Linha L;
   float alvoW, alvoH, pilH, pad, x, conteudoW, cresce;
   int corpo, quer;
+#ifdef NV_ANDROID
+  float cabDs;   // altura da linha de cima quando a ilha leva o corpo do medidor
+  static int menorVivo;   // o medidor Menor esta (ou acabou de estar, ilha ainda visivel) na ilha
+#endif
   ultQuadro = agora;
   if (dt > 0.1f) dt = 0.1f;
   memset(&vazio, 0, sizeof vazio);
@@ -520,6 +524,16 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
 #else
   pilH = p->sub && p->texto && !corpo ? 88.0f : p->aberta || corpo ? CAB_H : PIL_H;
 #endif
+#ifdef NV_ANDROID
+  // T020 (rodada 2, R2): o corpo do medidor Menor do prototipo comeca na linha de 56 (a mesma
+  // da Home), nao no CAB_H de 64 do corpo de folha: ilha de 56 + 44 = 100. O painel Grande
+  // (T022) segue com CAB_H.
+  // B4: na saida da ilha dsP volta a DS_DESLIGADO antes de a forma encolher; o cabecalho fica em 56
+  // ate a ilha sumir (A) ou outro conteudo a assumir, sem saltar para 64 de uma vez.
+  if (dsP == DS_MENOR) menorVivo = 1;
+  else if (dsP != DS_DESLIGADO || p != &vazio || corpo || A <= 0.01f) menorVivo = 0;
+  cabDs = menorVivo ? PIL_H : CAB_H;
+#endif
   pad = pilH > PIL_H + 0.5f ? 28.0f : 24.0f;
   conteudoW = montar(p, &L);
 #ifdef NV_ANDROID
@@ -531,7 +545,11 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
   alvoH = corpo ? CAB_H + ped.h * ESC_PED : pilH;
   { float bw = 0.0f, bh = 0.0f;
     desempenho_corpo_tam(dsP, &bw, &bh);
+#ifdef NV_ANDROID
+    if (bh > 0.0f) { if (bw > alvoW) alvoW = bw; alvoH = cabDs + bh; }
+#else
     if (bh > 0.0f) { if (bw > alvoW) alvoW = bw; alvoH = CAB_H + bh; }
+#endif
     dsA = (anim_politica_reduzida || ajustes_animacoes_reduzidas()) ? (bh > 0.0f ? 1.0f : 0.0f)
         : anim_mola(dsA, bh > 0.0f && fabsf(H - alvoH) < 0.2f * alvoH ? 1.0f : 0.0f, dt, 12.0f); }
   // WORLD 03/12 (Grupos 3 e 4): a forma anda numa curva unica de 420 ms, sem
@@ -592,7 +610,11 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
     materialWorld(R, raioPx, A, temUlt ? ult.semSombra : 0, 1.0f - cresce);
     central_segurar_desenhar(R, raioPx / (R.h > 1.0f ? R.h : 1.0f), A, agora);
     gfx_recorte(R.x, R.y, R.w, R.h);
+#ifdef NV_ANDROID
+    { float cabH = p->sub && p->texto && !corpo ? h : h < cabDs ? h : cabDs;
+#else
     { float cabH = p->sub && p->texto && !corpo ? h : h < CAB_H ? h : CAB_H;
+#endif
       float yc = R.y + cabH * 0.5f;
       // A linha: centrada na pilula; com corpo, encostada a DIREITA do
       // cabecalho — dono, 11/10: o relogio do lado direito nos paineis que
@@ -606,6 +628,11 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
         float ex = R.x + R.w - 28.0f - wAnc;
         ie = p->insetEsq > 0.0f ? p->insetEsq : 28.0f;
         k = anim_clamp((R.w - (wAnc + pad * 2.0f)) / 40.0f, 0.0f, 1.0f);
+#ifdef NV_ANDROID
+        // R1 (redesign-v3 :65 `.ln`, usado no Menor em :260): a linha do medidor Menor e CENTRADA
+        // (justify-content:center, padding 0 22) e nao ha titulo a esquerda: sem ancora a direita.
+        if (menorVivo) k = 0.0f;
+#endif
         lx = lx + (ex - lx) * k;
         desenharLinha(p, &L, lx, yc, A * textoA, ins ? (R.x + ie - lx) * k : 0.0f, ins ? k : 0.0f); }
       if (p->direita && k > 0.0f)
@@ -634,7 +661,12 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
       ult.corpo(c, A * corpoA, ult.u);
 #endif
     }
+#ifdef NV_ANDROID
+    if (dsP != DS_DESLIGADO && dsA > 0.01f && h > cabDs + 4.0f)
+      desempenho_corpo(dsP, (GfxRect){ R.x, R.y + cabDs, R.w, h - cabDs }, A * dsA);
+#else
     if (dsP != DS_DESLIGADO && dsA > 0.01f && h > CAB_H + 4.0f)
       desempenho_corpo(dsP, (GfxRect){ R.x, R.y + CAB_H, R.w, h - CAB_H }, A * dsA);
+#endif
     gfx_sem_recorte(); }
 }

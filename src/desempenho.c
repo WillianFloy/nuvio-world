@@ -124,8 +124,17 @@ void desempenho_linha(int forma, float x, float yc, float a) {
   if (forma <= DS_DESLIGADO || !temAmostra || a < 0.01f) return;
   montar(forma, &L);
   x += DSV3_GAP;
-  // .fio: 1x24, var(--sfl) = #34343b
-  gfx_cor((GfxRect){ x, yc - DSV3_FIO_H * 0.5f, DSV3_FIO_W, DSV3_FIO_H }, 0.0f, 0.204f, 0.204f, 0.231f, a);
+  // .fio: 1x24, var(--sfl) = #34343b. Alinhado a grade de pixels do DISPOSITIVO e com 1 px do
+  // dispositivo no minimo (rodada 2, item 1): a TCL desenha em 1280 (0,67 px por unidade), e a linha
+  // de 1 unidade, com o x fracionario, caia entre dois pixels e sumia em 7 de 10 quadros.
+  { float pu = gfx_px_por_unidade() * gfx_escala(), fx = x, fy = yc - DSV3_FIO_H * 0.5f, fw = DSV3_FIO_W, fh = DSV3_FIO_H;
+    if (pu > 0.01f) {
+      fx = floorf(x * pu + 0.5f) / pu;
+      fy = floorf(fy * pu + 0.5f) / pu;
+      fw = floorf(DSV3_FIO_W * pu + 0.5f); if (fw < 1.0f) fw = 1.0f; fw /= pu;
+      fh = floorf(DSV3_FIO_H * pu + 0.5f); if (fh < 1.0f) fh = 1.0f; fh /= pu;
+    }
+    gfx_cor((GfxRect){ fx, fy, fw, fh }, 0.0f, 0.204f, 0.204f, 0.231f, a); }
   x += DSV3_FIO_W + DSV3_GAP;
   // .dot: 10x10 redondo, #6fdc9b (ambar #f5b942 abaixo de 45 fps)
   if (lento()) gfx_cor((GfxRect){ x, yc - DSV3_PONTO * 0.5f, DSV3_PONTO, DSV3_PONTO }, 0.5f, 0.961f, 0.725f, 0.259f, a);

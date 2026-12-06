@@ -55,6 +55,19 @@ static int menorEst = -1, menorCor[3];
 
 static int fpsEst = -1, fpsCor[3], metaEst2 = -1, metaCor2[3];
 #endif
+#ifdef NV_ANDROID
+// T020 rodada 2 (item 1): o fio do medidor na grade de pixels do dispositivo. pxUn = px do alvo por
+// unidade de layout (2/3 na TCL, que renderiza em 1280); corRect guarda os gfx_cor da ultima linha.
+static float pxUn = 2.0f / 3.0f;
+float gfx_px_por_unidade(void) { return pxUn; }
+static GfxRect corRect[4];
+static int corN;
+void gfx_cor(GfxRect r, float raio, float cr, float cg, float cb, float ca) {
+  (void)raio; (void)cr; (void)cg; (void)cb; (void)ca;
+  if (corN < 4) corRect[corN] = r;
+  corN++;
+}
+#endif
 static float menorX, menorY;   // ultimo txt_desenhar_alpha (o Menor)
 static int metaEstilo = -1, metaCor[3];   // T007: o que o cartao pediu para a meta ("N min restantes")
 TxtLinha txt_linha(TxtEstilo e, const char *s, int r, int g, int b, int a) {
@@ -296,6 +309,23 @@ int main(void) {
     // centrada, sem recuo: 28 caracteres + 2 bytes extras dos dois "·", x 10 px = 300
     assert(fabsf(menorX - (100.0f + (470.0f - 300.0f) * 0.5f)) < 0.01f); }
   medidor = DS_MINIMO;
+  // T020 rodada 2 (item 1): o fio (1 x 24) cai inteiro na grade do dispositivo, com 1 px no minimo,
+  // para qualquer x fracionario, no Minimo e no Menor, a 1280 (2/3), 1080p (1) e 4K (2).
+  { static const float pus[3] = { 2.0f / 3.0f, 1.0f, 2.0f };
+    static const int formas[2] = { DS_MINIMO, DS_MENOR };
+    int ip, f, k;
+    for (ip = 0; ip < 3; ip++) for (f = 0; f < 2; f++) for (k = 0; k < 40; k++) {
+      float x = 1480.0f + 0.37f * (float)k, yc = 28.0f + 0.11f * (float)k, pu, vx, vy, vw, vh;
+      pxUn = pus[ip]; pu = pxUn; corN = 0;
+      desempenho_linha(formas[f], x, yc, 1.0f);
+      assert(corN >= 2);
+      vx = corRect[0].x * pu; vy = corRect[0].y * pu; vw = corRect[0].w * pu; vh = corRect[0].h * pu;
+      assert(fabsf(vx - floorf(vx + 0.5f)) < 0.001f && fabsf(vy - floorf(vy + 0.5f)) < 0.001f);   // na grade
+      assert(fabsf(vw - floorf(pu + 0.5f > 1.0f ? pu + 0.5f : 1.0f)) < 0.001f);                   // >= 1 px do dispositivo
+      assert(fabsf(vh - floorf(24.0f * pu + 0.5f)) < 0.001f);
+      assert(fabsf(corRect[0].x - (x + 14.0f)) <= 0.5f / pu + 0.001f);                              // sem andar mais de meio px
+    }
+    pxUn = 2.0f / 3.0f; }
 #endif
   // Grande: a ilha vale a largura do painel (GR_W), a reserva nao pode ser menor.
   medidor = DS_GRANDE;
