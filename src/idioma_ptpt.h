@@ -3963,6 +3963,7 @@
   T("Onde o + salva?", "Onde guarda o +?"),
   T("Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.", "Onde o motor P2P integrado guarda a cache temporária enquanto reproduz. Interno usa o armazenamento da TV; Pen USB tenta uma pen ligada e, se não houver ou falhar, volta para o interno. Não é download offline."),
   T("Onde o relevo é aplicado. Desligar em alguns lugares alivia o desenho sem perder o efeito onde ele importa.", "Onde o relevo é aplicado. Desligar em alguns sítios alivia o desenho sem perder o efeito onde importa."),
+  T("Onde parou", "Onde ficou"),
   T("Onde reproduzir?", "Onde reproduzir?"),
   T("Onde seus amigos estão", "Onde estão os teus amigos"),
   T("Onde toca", "Onde toca"),

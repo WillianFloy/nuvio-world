@@ -3962,6 +3962,7 @@
   T("Onde o + salva?", "Où enregistre le + ?"),
   T("Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.", "Où le moteur P2P intégré stocke le cache temporaire pendant la lecture. Interne utilise le stockage de la TV ; Clé USB tente une clé branchée et, s’il n’y en a pas ou en cas d’échec, revient sur l’interne. Ce n’est pas un téléchargement hors ligne."),
   T("Onde o relevo é aplicado. Desligar em alguns lugares alivia o desenho sem perder o efeito onde ele importa.", "Où le relief est appliqué. Le désactiver à certains endroits allège le rendu sans perdre l'effet là où il compte."),
+  T("Onde parou", "Où vous en étiez"),
   T("Onde reproduzir?", "Où lire ?"),
   T("Onde seus amigos estão", "Où en sont vos amis"),
   T("Onde toca", "Où elles se lancent"),

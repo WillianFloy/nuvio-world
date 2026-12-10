@@ -3963,6 +3963,7 @@
   T("Onde o + salva?", "+ nereye kaydeder?"),
   T("Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.", "Yerleşik P2P motorunun oynatma sırasında geçici önbelleği nerede tuttuğu. Dahili TV depolamasını kullanır; USB bellek takılı bir USB dener ve yoksa veya başarısız olursa dahiliye döner. Çevrimdışı indirme değildir."),
   T("Onde o relevo é aplicado. Desligar em alguns lugares alivia o desenho sem perder o efeito onde ele importa.", "Kabartmanın uygulandığı yerler. Bazı yerlerde kapatmak, önemli yerlerdeki etkiyi kaybetmeden çizimi hafifletir."),
+  T("Onde parou", "Kaldığın yer"),
   T("Onde reproduzir?", "Nerede oynatılsın?"),
   T("Onde seus amigos estão", "Arkadaşların nerede"),
   T("Onde toca", "Nerede oynar"),

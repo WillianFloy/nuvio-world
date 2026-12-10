@@ -3963,6 +3963,7 @@
   T("Onde o + salva?", "Πού αποθηκεύει το +;"),
   T("Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.", "Πού ο ενσωματωμένος μηχανισμός P2P κρατά την προσωρινή κρυφή μνήμη κατά την αναπαραγωγή. Εσωτερικό χρησιμοποιεί τον αποθηκευτικό χώρο της TV· USB stick δοκιμάζει συνδεδεμένο USB και αν δεν υπάρχει ή αποτύχει, επιστρέφει στο εσωτερικό. Δεν είναι λήψη offline."),
   T("Onde o relevo é aplicado. Desligar em alguns lugares alivia o desenho sem perder o efeito onde ele importa.", "Πού εφαρμόζεται το ανάγλυφο. Απενεργοποιώντας το σε κάποια σημεία ελαφραίνει το σχέδιο χωρίς να χαθεί το εφέ εκεί που μετράει."),
+  T("Onde parou", "Πού σταματήσατε"),
   T("Onde reproduzir?", "Πού να γίνει η αναπαραγωγή;"),
   T("Onde seus amigos estão", "Πού βρίσκονται οι φίλοι σου"),
   T("Onde toca", "Πού παίζουν"),

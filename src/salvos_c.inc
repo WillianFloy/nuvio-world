@@ -260,23 +260,33 @@ static void scOrdenar(float X, float a) {
 // (12, 12), raio 8; o titulo (26/600, ate duas linhas) e a meta (22/500
 // #9a9aa3) a partir de x 158, y 14. Foco: superficie --sff e contorno de 2 px
 // branco a 85 %. Entrada: da direita (30 px) com o fade, em cascata.
+// `raio` e o da superficie e do contorno do foco (12; 14 na linha do menu preso, qrp Q3 `#slin`);
+// `focoFixo` mantem o foco aceso (a linha do menu preso).
+#ifdef NV_ANDROID
+#define SC_LINHA_FOCO (focoFixo || (aberto && i == foco))
+#define SC_LINHA_RAIO raio
+static void scLinha(int i, float X, float y, float a, Uint32 t, float raio, int focoFixo) {
+#else
+#define SC_LINHA_FOCO (aberto && i == foco)
+#define SC_LINHA_RAIO 12.0f
 static void scLinha(int i, float X, float y, float a, Uint32 t) {
+#endif
   const SPLinha *l = &linhas[i];
   GfxRect r = { X + 40.0f, y, 680.0f, SC_LINHA_H };
   float aIn = 1.0f, dx = 0.0f;   // gaveta World: a lista ja vem montada
   float f, sff[3];
   char meta[256];
   if (i < SP_MAX) {
-    v7_trans_ir(&scLinhaF[i], (aberto && i == foco) ? 1.0f : 0.0f, t, 150.0f, v7_ease);
+    v7_trans_ir(&scLinhaF[i], SC_LINHA_FOCO ? 1.0f : 0.0f, t, 150.0f, v7_ease);
     f = v7_trans(&scLinhaF[i], t);
-  } else f = (aberto && i == foco) ? 1.0f : 0.0f;
+  } else f = SC_LINHA_FOCO ? 1.0f : 0.0f;
   a *= aIn;
   if (a <= 0.0f) return;
   r.x += dx;
   v7_sup(V7_SFF, &sff[0], &sff[1], &sff[2]);
   if (f > 0.0f) {
-    v7_cor(r, 12.0f, sff[0], sff[1], sff[2], f * a);
-    v7_anel(r, 12.0f, 2.0f, 1, 1, 1, 0.85f * f * a);
+    v7_cor(r, SC_LINHA_RAIO, sff[0], sff[1], sff[2], f * a);
+    v7_anel(r, SC_LINHA_RAIO, 2.0f, 1, 1, 1, 0.85f * f * a);
   }
   capaArte((GfxRect){ r.x + 12.0f, r.y + 12.0f, 128.0f, 72.0f }, l->fundo[0] ? l->fundo : l->poster, 8.0f, a);
   { float g = gfx_opacidade_grupo, h;

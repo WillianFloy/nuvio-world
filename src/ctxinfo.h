@@ -99,4 +99,12 @@ typedef struct {
   const char *sinopse, *arte;
 } CtxInfoR8;
 void ctxinfo_r8(const CatItem *ci, const CtxInfoEstado *st, CtxInfoR8 *o);
+#ifdef NV_ANDROID
+// T015 (Salvos, segurar OK; prototipo qrp Q3 `sinfo`): o cartao de informacoes que abre a
+// ESQUERDA do painel. 510 de largura: arte 510 x 240, titulo, chips, sinopse, "ONDE PAROU" com
+// barra e amigos, so do que o titulo tem. (x, y) e o canto do cartao; `a` o alfa de tudo; com
+// `a` <= 0 so mede. Devolve a altura. Medidas em px reais (layout 1920 x 1080).
+#define CTXI_SALVO_W 510.0f
+float ctxinfo_salvo(const CatItem *ci, const CtxInfoEstado *st, float x, float y, float a);
+#endif
 #endif

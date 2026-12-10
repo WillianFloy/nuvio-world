@@ -527,3 +527,161 @@ void ctxinfo_sobre_arte(const CatItem *ci, const CtxInfoEstado *st, GfxRect r, f
   logotitulo_desenhar(ci, ci->titulo, TXT_ILHA_NOME, r.x + SOBRE_PAD, y0 + SOBRE_PAD, LOGO_W, SOBRE_LOGO, cw, ca);
   compactoN(ci, st, r.x + SOBRE_PAD, y0 + SOBRE_PAD + SOBRE_LOGO + SOBRE_GAP, cw, ca, 1, SOBRE_GAP, sinN, 1);
 }
+
+#ifdef NV_ANDROID
+// ------------------------------------------------------------- Salvos (T015)
+// O CARTAO `sinfo` do prototipo qrp (Q3), em px reais: superficie #16161a de raio 24 com a
+// sombra `0 24px 60px -16px #000` e o contorno interno de 1 px a 7 %; arte 510 x 240 rente ao
+// topo (so os cantos de cima arredondados); depois, com padding 24 / 28 / 28: titulo Inter 800
+// 34, chips (600 18, fundo #26262c, raio 8, padding 4 x 10, vao 10), sinopse 500 20 / 1,5
+// #b9b9c0, "ONDE PAROU" 600 19 #9a9aa3, "T1E3 · faltam 32 min" 600 22, barra de 4 px e os
+// amigos 500 19 #9a9aa3. Cada bloco so existe quando o titulo tem o dado.
+#include "v7.h"
+#include <stdlib.h>
+#define SV_RAIO     24.0f
+#define SV_ARTE_H  240.0f
+#define SV_PAD_T    24.0f
+#define SV_PAD_X    28.0f
+#define SV_PAD_B    28.0f
+#define SV_SIN_LH   30.0f
+#define SV_SIN_MAX    4
+static float c8(int v) { return (float)v / 255.0f; }
+
+// O ano: da data de estreia ou do primeiro "19xx"/"20xx" solto da meta.
+static int svAno(const CatItem *ci) {
+  const char *p;
+  if (isdigit((unsigned char)ci->dataEstreia[0]) && isdigit((unsigned char)ci->dataEstreia[3])) {
+    int v = atoi(ci->dataEstreia);   // "2011-03-04" -> 2011
+    if (v >= 1900 && v <= 2099) return v;
+  }
+  for (p = ci->meta; *p; p++)
+    if ((p == ci->meta || !isdigit((unsigned char)p[-1])) && (p[0] == '1' || p[0] == '2') &&
+        isdigit((unsigned char)p[1]) && isdigit((unsigned char)p[2]) && isdigit((unsigned char)p[3]) &&
+        !isdigit((unsigned char)p[4])) {
+      int v = atoi(p);
+      if (v >= 1900 && v <= 2099) return v;
+    }
+  return 0;
+}
+
+// Um chip: fundo #26262c, raio 8, texto 600 18 #f2f2f4 com 10 px de cada lado e 4 em cima/embaixo.
+static float svChip(const char *txt, float x, float y, float a, int desenhar) {
+  TxtLinha t = txt_linha(TXT_R8_18S, txt, 0xf2, 0xf2, 0xf4, 255);
+  float w = (float)t.w + 20.0f, h = (float)t.h + 8.0f;
+  if (desenhar) {
+    v7_cor((GfxRect){ x, y, w, h }, 8.0f, c8(0x26), c8(0x26), c8(0x2c), a);
+    txt_desenhar_alpha(t, x + 10.0f, y + 4.0f, a);
+  }
+  return w;
+}
+
+static float svLayout(const CatItem *ci, const CtxInfoEstado *st, float x, float y, float a, int desenhar) {
+  Modelo m;
+  const float cx = x + SV_PAD_X, cw = CTXI_SALVO_W - 2.0f * SV_PAD_X;
+  float y0 = y, g = gfx_opacidade_grupo;
+  int serie = ehSerie(ci), emCurso = ci->progresso > 0 && ci->progresso < 100;
+  TxtLinha t;
+  montar(ci, st, &m);
+  y += SV_ARTE_H + SV_PAD_T;
+
+  // TITULO
+  t = txt_linha_corta(TXT_R8_34X, ci->titulo, 0xf2, 0xf2, 0xf4, 255, cw);
+  if (desenhar) txt_desenhar_alpha(t, cx, y, a);
+  y += (float)t.h;
+
+  // CHIPS: nota IMDb, ano, tipo.
+  { char nota[24], ano[8];
+    const char *tipo = serie ? i18n("Série") : !strcmp(ci->tipo, "movie") ? i18n("Filme") : "";
+    float px = cx;
+    int n = m.cru[EX_IMDB] > 0 && ajustes_nota_titulo(EX_IMDB), a4 = svAno(ci), algum;
+    nota[0] = ano[0] = 0;
+    if (n) snprintf(nota, sizeof nota, idioma_ponto_decimal(ajustes_idioma()) ? "IMDb %d.%d" : "IMDb %d,%d",
+                    m.cru[EX_IMDB] / 10, m.cru[EX_IMDB] % 10);
+    if (a4 > 0) snprintf(ano, sizeof ano, "%d", a4);
+    algum = nota[0] || ano[0] || tipo[0];
+    if (algum) {
+      y += 12.0f;
+      if (nota[0]) px += svChip(nota, px, y, a, desenhar) + 10.0f;
+      if (ano[0]) px += svChip(ano, px, y, a, desenhar) + 10.0f;
+      if (tipo[0]) svChip(tipo, px, y, a, desenhar);
+      y += (float)txt_linha(TXT_R8_18S, "Ag", 255, 255, 255, 255).h + 8.0f;
+    } }
+
+  // SINOPSE: 500 20 / 1,5. Mede com o grupo apagado (txt_bloco_corta devolve a altura).
+  if (m.sinopse && m.sinopse[0]) {
+    float h;
+    y += 16.0f;
+    if (desenhar) h = txt_bloco_corta(TXT_R8_20M, m.sinopse, 0xb9, 0xb9, 0xc0, cx, y, cw, SV_SIN_LH, a, SV_SIN_MAX);
+    else {
+      gfx_opacidade_grupo = 0.0f;
+      h = txt_bloco_corta(TXT_R8_20M, m.sinopse, 0xb9, 0xb9, 0xc0, 0, 0, cw, SV_SIN_LH, 1.0f, SV_SIN_MAX);
+      gfx_opacidade_grupo = g;
+    }
+    y += h;
+  }
+
+  // ONDE PAROU: so com progresso em curso.
+  if (emCurso) {
+    char up[96], ep[48] = "", resto[64], linha[160];
+    if (serie && ci->temporada > 0 && ci->episodio > 0) snprintf(ep, sizeof ep, i18n("T%dE%d"), ci->temporada, ci->episodio);
+    if (ci->restanteMin >= 60) snprintf(resto, sizeof resto, i18n("faltam %dh%02d"), ci->restanteMin / 60, ci->restanteMin % 60);
+    else if (ci->restanteMin > 0) snprintf(resto, sizeof resto, i18n("faltam %d min"), ci->restanteMin);
+    else snprintf(resto, sizeof resto, i18n("%d%% assistido"), ci->progresso);
+    snprintf(linha, sizeof linha, "%s%s%s", ep, ep[0] ? " \xc2\xb7 " : "", resto);
+    idioma_maiusc_em(ajustes_idioma(), up, sizeof up, i18n("Onde parou"));
+    y += 18.0f;
+    t = txt_linha_corta(TXT_R8_19S, up, 0x9a, 0x9a, 0xa3, 255, cw);
+    if (desenhar) txt_desenhar_alpha(t, cx, y, a);
+    y += (float)t.h + 4.0f;
+    t = txt_linha_corta(TXT_R8_22S, linha, 0xf2, 0xf2, 0xf4, 255, cw);
+    if (desenhar) txt_desenhar_alpha(t, cx, y, a);
+    y += (float)t.h + 10.0f;
+    if (desenhar) {
+      float f = (float)ci->progresso / 100.0f;
+      v7_cor((GfxRect){ cx, y, cw, 4.0f }, 2.0f, c8(0x26), c8(0x26), c8(0x2c), a);
+      if (cw * f > 0.5f) v7_cor((GfxRect){ cx, y, cw * f, 4.0f }, 2.0f, c8(0xf2), c8(0xf2), c8(0xf4), a);
+    }
+    y += 4.0f;
+  }
+
+  // AMIGOS: so se ha dado.
+  if (m.amigos[0]) {
+    y += 16.0f;
+    t = txt_linha_corta(TXT_R8_19M, m.amigos, 0x9a, 0x9a, 0xa3, 255, cw);
+    if (desenhar) txt_desenhar_alpha(t, cx, y, a);
+    y += (float)t.h;
+  }
+  y += SV_PAD_B;
+  return y - y0;
+}
+
+float ctxinfo_salvo(const CatItem *ci, const CtxInfoEstado *st, float x, float y, float a) {
+  float h;
+  if (!ci) return 0.0f;
+  h = svLayout(ci, st, x, y, 0.0f, 0);
+  if (a <= 0.0f) return h;
+  { GfxRect r = { x, y, CTXI_SALVO_W, h }, arte = { x, y, CTXI_SALVO_W, SV_ARTE_H };
+    const char *u = arteDe(ci);
+    GLuint tx;
+    if (!u && ci->poster[0]) u = ci->poster;
+    v7_sombra(r, SV_RAIO, 24.0f, 60.0f, -16.0f, a);
+    v7_cor(r, SV_RAIO, c8(0x16), c8(0x16), c8(0x1a), a);
+    // A arte, com so os cantos de cima redondos: desenha mais alta e recorta na altura da arte.
+    gfx_recorte_empilhar();
+    gfx_recorte_cruzar(arte.x, arte.y, arte.w, arte.h);
+    tx = u ? tex_obter_larg(u, arte.w) : 0;
+    { GfxRect ar = { arte.x, arte.y, arte.w, arte.h + SV_RAIO + 8.0f };
+      if (tx) {
+        gfx_tex_aspect_atual = tex_aspecto(u);
+        gfx_card_forcar_cover_atual = 1.0f;
+        gfx_rect(ar, tx, GFX_CARD, 0, 0, 0, SV_RAIO / ar.h, 0, 0, 0, a);
+        gfx_card_forcar_cover_atual = 0.0f;
+        gfx_tex_aspect_atual = 0.0f;
+      } else v7_cor(ar, SV_RAIO, c8(0x26), c8(0x26), c8(0x2c), a); }
+    gfx_recorte_desempilhar();
+    v7_anel(r, SV_RAIO, 1.0f, 1.0f, 1.0f, 1.0f, 0.07f * a);
+    svLayout(ci, st, x, y, a, 1);
+  }
+  return h;
+}
+#endif

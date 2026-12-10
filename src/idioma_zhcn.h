@@ -3963,6 +3963,7 @@
   T("Onde o + salva?", "+ 保存到哪里？"),
   T("Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.", "内置 P2P 引擎播放时存放临时缓存的位置。内部使用电视存储；U 盘会尝试已连接的 USB，没有或失败则回退到内部。不是离线下载。"),
   T("Onde o relevo é aplicado. Desligar em alguns lugares alivia o desenho sem perder o efeito onde ele importa.", "立体效果应用的位置。在部分位置关闭，可以减轻绘制负担，同时在重要的地方保留效果。"),
+  T("Onde parou", "上次看到这里"),
   T("Onde reproduzir?", "在哪里播放？"),
   T("Onde seus amigos estão", "好友进度"),
   T("Onde toca", "播放位置"),

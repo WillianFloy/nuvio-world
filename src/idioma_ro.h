@@ -3962,6 +3962,7 @@
   T("Onde o + salva?", "Unde salvează +?"),
   T("Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.", "Unde motorul P2P integrat ține cache-ul temporar în timpul redării. Intern folosește stocarea TV-ului; Stick USB încearcă un stick conectat și, dacă lipsește sau eșuează, revine la intern. Nu este descărcare offline."),
   T("Onde o relevo é aplicado. Desligar em alguns lugares alivia o desenho sem perder o efeito onde ele importa.", "Unde se aplică reliefului. Dezactivarea în unele locuri ușurează desenarea fără a pierde efectul acolo unde contează."),
+  T("Onde parou", "Unde ai rămas"),
   T("Onde reproduzir?", "Unde redai?"),
   T("Onde seus amigos estão", "Unde sunt prietenii tăi"),
   T("Onde toca", "Unde rulează"),

@@ -3963,6 +3963,7 @@
   T("Onde o + salva?", "أين يحفظ +؟"),
   T("Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.", "أين يحتفظ محرك P2P المدمج بذاكرة التخزين المؤقتة أثناء التشغيل. الداخلي يستخدم تخزين التلفاز؛ وحدة USB تجرّب وحدة USB متصلة، وإن لم توجد أو فشلت، تعود إلى الداخلي. ليس تنزيلًا للمشاهدة دون اتصال."),
   T("Onde o relevo é aplicado. Desligar em alguns lugares alivia o desenho sem perder o efeito onde ele importa.", "أين يُطبَّق البروز. إيقافه في بعض الأماكن يخفف الرسم دون فقدان التأثير حيث يهم."),
+  T("Onde parou", "حيث توقفت"),
   T("Onde reproduzir?", "أين يُشغَّل؟"),
   T("Onde seus amigos estão", "أين أصدقاؤك"),
   T("Onde toca", "أين تُشغَّل الإعلانات"),

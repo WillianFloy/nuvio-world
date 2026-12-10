@@ -3963,6 +3963,7 @@
   T("Onde o + salva?", "Hová ment a +?"),
   T("Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.", "Hol tartja a beépített P2P motor az ideiglenes gyorsítótárat lejátszás közben. Belső a TV tárhelyét használja; USB meghajtó megpróbál egy csatlakoztatott USB-t, és ha nincs vagy hibázik, visszaáll belsőre. Nem offline letöltés."),
   T("Onde o relevo é aplicado. Desligar em alguns lugares alivia o desenho sem perder o efeito onde ele importa.", "Hol érvényesül a plasztikus hatás. Ha egyes helyeken kikapcsolod, könnyebb a rajzolás, a hatás pedig ott marad, ahol számít."),
+  T("Onde parou", "Ahol abbahagytad"),
   T("Onde reproduzir?", "Hol játssza le?"),
   T("Onde seus amigos estão", "Hol tartanak a barátaid"),
   T("Onde toca", "Hol indulnak"),

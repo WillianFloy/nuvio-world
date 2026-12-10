@@ -951,6 +951,13 @@ static int expIdx(void);
 #define SP_FAIXA_H 150.0f
 static float expExtra(void);
 static float expExtraBloco(void);
+#ifdef NV_ANDROID
+// T015 (Salvos, segurar OK = menu preso a linha, qrp Q3): na TV o cartao antigo que crescia dentro
+// da linha some; a linha fica como esta (96 px, nada empurra as de baixo) e o menu abre abaixo dela.
+// O celular (telefoneui) segue com o acordeao.
+static int menuPreso(void) { return !telefoneui_ativo(); }
+#define SP_MENU_GAP 15.0f   // da base da linha ao topo do menu
+#endif
 // Poe cada linha no lugar: secoes, filas, colunas.
 static void montarLayout(void) {
   int estilo = sorg_estilo(), cols = 1, i, col = 0, fila = -1, gAnt = -999;
@@ -2851,6 +2858,10 @@ void spainel_atualizar(float dt, Uint32 agora) {
                  : linhas[foco].lh);
     // A linha aberta (acordeao) cresce para baixo: ela inteira tem de caber.
     if (aba == SP_ABA_SALVOS && expIdx() == foco) {
+#ifdef NV_ANDROID
+      // O menu preso nao muda o layout, mas a linha e o menu abaixo dela tem de caber na janela.
+      if (menuPreso()) base += SP_MENU_GAP + ctx_inline_altura(SP_LINHA_W, SP_FAIXA_H); else
+#endif
       if (sorg_estilo() == SORG_ESTILO_LISTA) base += expExtra();
       else base = topo + (sorg_estilo() == SORG_ESTILO_GRADE ? SPG_PASSO : SPP_PASSO) - 12.0f + expExtraBloco();
 #ifdef NV_TOUCH_UI
@@ -3226,10 +3237,16 @@ static int expIdx(void) {
   return -1;
 }
 static float expExtra(void) {
+#ifdef NV_ANDROID
+  if (menuPreso()) return 0.0f;
+#endif
   float h = ctx_inline_altura(SP_LINHA_W, SP_FAIXA_H);
   return (h > SP_LINHA_SALVO ? h - SP_LINHA_SALVO : 0.0f) * ctx_inline_t();
 }
 static float expExtraBloco(void) {
+#ifdef NV_ANDROID
+  if (menuPreso()) return 0.0f;
+#endif
   return (ctx_inline_altura(SP_LINHA_W, SP_FAIXA_H) + 8.0f) * ctx_inline_t();
 }
 // Grade e paisagem: o bloco se abre logo abaixo da fila do cartao em foco (que
@@ -5098,12 +5115,53 @@ void spainel_desenhar(Uint32 agora) {
   reacao_painel_desenhar(agora);   // "Ja assisti" -> "O que achou?" (reacao.h)
   gavdestr_desenhar(agora);        // World 03/12: excluir categoria (gavdestr.h)
 }
+#ifdef NV_ANDROID
+// O RELOGIO sob o veu do menu preso (qrp `#sdim` cobre o painel inteiro): o relogio e desenhado
+// depois do conteudo, fora do veu; o veu deixa um buraco do tamanho dele (`relogioBuraco`) e o
+// mesmo veu e posto por cima do relogio em `relogioVeu`. Soma igual a um veu so, sem escurecer
+// duas vezes o fundo dele.
+static int veuRelogioOk;   // o veu deste quadro foi desenhado com o buraco do relogio
+static int relogioBuraco(GfxRect *h) {
+  if (!scPilula || !v7g_visivel(&scG, scT())) return 0;
+  h->w = v7g_relogio(&scG, scT(), SP_X, 0, 0, 0) + 8.0f;
+  h->x = SP_X + 40.0f - 4.0f; h->y = 26.0f; h->h = 60.0f;
+  return 1;
+}
+// `r` menos o buraco `h` (quando `tem`), em `va` de preto.
+static void veuRet(GfxRect r, int tem, GfxRect h, float va) {
+  float x1 = r.x + r.w, y1 = r.y + r.h, hx1 = h.x + h.w, hy1 = h.y + h.h;
+  if (!tem || h.x >= x1 || hx1 <= r.x || h.y >= y1 || hy1 <= r.y) { v7_cor(r, 0.0f, 0, 0, 0, va); return; }
+  { float ix0 = h.x > r.x ? h.x : r.x, ix1 = hx1 < x1 ? hx1 : x1;
+    float iy0 = h.y > r.y ? h.y : r.y, iy1 = hy1 < y1 ? hy1 : y1;
+    if (iy0 > r.y) v7_cor((GfxRect){ r.x, r.y, r.w, iy0 - r.y }, 0.0f, 0, 0, 0, va);
+    if (iy1 < y1) v7_cor((GfxRect){ r.x, iy1, r.w, y1 - iy1 }, 0.0f, 0, 0, 0, va);
+    if (ix0 > r.x) v7_cor((GfxRect){ r.x, iy0, ix0 - r.x, iy1 - iy0 }, 0.0f, 0, 0, 0, va);
+    if (ix1 < x1) v7_cor((GfxRect){ ix1, iy0, x1 - ix1, iy1 - iy0 }, 0.0f, 0, 0, 0, va); }
+}
+static void relogioVeu(void) {
+  GfxRect h;
+  float va;
+  if (!veuRelogioOk || !relogioBuraco(&h)) return;
+  va = 0.6f * ctx_inline_veu_t() * (entrada > 1.0f ? 1.0f : entrada);
+  if (va > 0.0f) v7_cor(h, 0.0f, 0, 0, 0, va);
+}
+#endif
 static void spainel_desenharCorpo_(Uint32 agora) {
+#ifdef NV_ANDROID
+  veuRelogioOk = 0;
+#endif
   desenharPainel(agora);
   gfx_sem_recorte(); morfOn = 0;
   if (scPilula && v7g_visivel(&scG, scT()))   // o relogio, fora da escala do conteudo
     v7g_relogio(&scG, scT(), SP_X, SP_X + 40.0f, 56.0f, 1);
+#ifdef NV_ANDROID
+  relogioVeu();   // sob o veu do menu preso
+#endif
   if (entrada < 0.002f) return;
+#ifdef NV_ANDROID
+  // A extensao de informacoes mora FORA da gaveta (left 620): so aqui o corte da gaveta ja caiu.
+  if (aba == SP_ABA_SALVOS && !editando && menuPreso() && expIdx() >= 0) ctx_inline_extensao_desenhar(entrada > 1.0f ? 1.0f : entrada);
+#endif
   // POR CIMA DE TUDO DO PAINEL: a escolha aberta e o teclado de nome.
   desenhaPop(entrada);
   if (tecladoPara) teclado_desenhar(agora);
@@ -5117,6 +5175,52 @@ static void ponteiroTitulo(int i, int b) {
   if (!aberto || pop || tecladoPara || aba == SP_ABA_SOCIAL || editando || i < 0 || i >= nLinhas) return;
   foco = i;
 }
+
+#ifdef NV_ANDROID
+// O FIO ao segurar OK (qrp Q3 `#sfio`): left 14, bottom 8, altura 4, raio 2, #f2f2f4, ate 652 px.
+// O limiar e o do app (NV_HOLD_MS); o fio acompanha o intervalo entre o toque e o limiar.
+static void desenhaFioSalvo(float dx, float y, float a) {
+  Uint32 d;
+  float p;
+  GfxRect r = linhaIlhaRet(dx, y, SP_LINHA_SALVO);
+  if (!okDesde) return;
+  d = SDL_GetTicks() - okDesde;
+  if (!segurar_barra_visivel(d)) return;
+  p = anim_clamp((float)(d - NV_HOLD_TOQUE_MS) / (float)(NV_HOLD_MS - NV_HOLD_TOQUE_MS), 0.0f, 1.0f);
+  v7_cor((GfxRect){ r.x + 14.0f, r.y + r.h - 8.0f - 4.0f, (r.w - 28.0f) * p, 4.0f }, 2.0f,
+         0xf2 / 255.0f, 0xf2 / 255.0f, 0xf4 / 255.0f, a);
+}
+// O ESCURECIMENTO do painel (rgba(0,0,0,.6) em left 1160, 760 de largura) com a linha em foco de
+// fora, e o menu preso abaixo dela. Na lista a linha e refeita por cima do veu (a superficie dela
+// e opaca); nas grades o veu leva um buraco no lugar da celula. `cy` e o topo da linha na tela.
+static int menuPresoAberto(void) { return ctx_inline_t() >= 0.003f; }
+static void desenhaMenuPreso(int i, int estilo, float dx, float cy, float a, Uint32 agora) {
+  const SPLinha *l = &linhas[i];
+  float va = 0.6f * ctx_inline_veu_t() * a;
+  GfxRect painel = { SP_X + dx, 0.0f, SP_W, SP_H }, row;
+  GfxRect bur = { 0, 0, 0, 0 };
+  int tem;
+  if (!menuPresoAberto()) return;
+  tem = relogioBuraco(&bur);
+  veuRelogioOk = tem;
+  gfx_recorte(painel.x, painel.y, painel.w, painel.h);
+  if (estilo == SORG_ESTILO_LISTA) {
+    row = linhaIlhaRet(dx, cy, SP_LINHA_SALVO);
+    veuRet(painel, tem, bur, va);
+    gfx_recorte(painel.x, listaTopo() + SP_FOCO_AR, painel.w, SP_LISTA_BASE - listaTopo() - SP_FOCO_AR);
+    scLinha(i, SP_X, cy, a, agora, 14.0f, 1);
+    gfx_recorte(painel.x, painel.y, painel.w, painel.h);
+  } else {
+    row = (GfxRect){ SP_X + dx + SP_PAD + l->lx - 10.0f, cy - 10.0f, l->lw + 20.0f, l->lh + 14.0f };
+    veuRet((GfxRect){ painel.x, 0.0f, painel.w, row.y }, tem, bur, va);
+    veuRet((GfxRect){ painel.x, row.y + row.h, painel.w, SP_H - row.y - row.h }, tem, bur, va);
+    veuRet((GfxRect){ painel.x, row.y, row.x - painel.x, row.h }, tem, bur, va);
+    veuRet((GfxRect){ row.x + row.w, row.y, painel.x + painel.w - row.x - row.w, row.h }, tem, bur, va);
+    row = (GfxRect){ SP_X + dx + SP_LINHA_X, row.y, SP_LINHA_W, row.h };
+  }
+  ctx_inline_desenhar(SP_X + dx + SP_LINHA_X, row.y + row.h + SP_MENU_GAP, SP_LINHA_W, 0.0f, a);
+}
+#endif
 
 static void desenharPainelConteudo(Uint32 agora);
 // A GAVETA WORLD (v7.h, 03/12/2026): a superficie (capsula que vira painel,
@@ -5392,6 +5496,10 @@ static void desenharPainelConteudo(Uint32 agora) {
     int ex = expIdx();
     int lista = estilo == SORG_ESTILO_LISTA;
     float extra = ex >= 0 ? (lista ? expExtra() : expExtraBloco()) : 0.0f;
+#ifdef NV_ANDROID
+    float ovY = 0.0f;
+    int ovOk = 0;
+#endif
     for (i = 0; i < nLinhas; i++) {
       float cy = y + linhas[i].ly +
                  (ex >= 0 && (lista ? i > ex : linhas[i].fila > linhas[ex].fila) ? extra : 0.0f);
@@ -5407,10 +5515,30 @@ static void desenharPainelConteudo(Uint32 agora) {
         ponteiro_alvo_faixa(ra.x, ra.y, ra.w, ra.h, listaTopo(), SP_LISTA_BASE, ponteiroTitulo, NULL, i, 0); }
       if (estilo == SORG_ESTILO_GRADE) desenhaCelulaGrade(i, x, cy, a);
       else if (estilo == SORG_ESTILO_PAISAGEM) desenhaCelulaPaisagem(i, x, cy, a);
+#ifdef NV_ANDROID
+      else if (i == ex && !menuPreso()) desenhaLinha(i, x, cy, a);   // aberta pelo menu do cartaz
+#else
       else if (i == ex) desenhaLinha(i, x, cy, a);   // aberta pelo menu do cartaz
+#endif
+#ifdef NV_ANDROID
+      else if (i == ex && lista && menuPreso() && menuPresoAberto()) { /* desenhaMenuPreso a refaz, de raio 14 */ }
+#endif
+#ifdef NV_ANDROID
+      else scLinha(i, SP_X, cy, a, agora, 12.0f, 0);   // versao 7 (.cr)
+#else
       else scLinha(i, SP_X, cy, a, agora);           // versao 7 (.cr)
+#endif
+#ifdef NV_ANDROID
+      if (menuPreso() && lista && i == foco) desenhaFioSalvo(x, cy, a);
+      if (menuPreso() && i == ex) { ovY = cy; ovOk = 1; }
+#endif
     }
+#ifdef NV_ANDROID
+    if (ovOk && menuPreso()) desenhaMenuPreso(ex, estilo, x, ovY, a, agora);
+    if (ex >= 0 && !lista && !menuPreso()) {
+#else
     if (ex >= 0 && !lista) {
+#endif
       float passo = estilo == SORG_ESTILO_GRADE ? SPG_PASSO : SPP_PASSO;
       desenhaBlocoAberto(ex, x, y + linhas[ex].ly + passo - 12.0f, a);
     } }

@@ -3963,6 +3963,7 @@
   T("Onde o + salva?", "Nút + lưu vào đâu?"),
   T("Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.", "Nơi motor P2P tích hợp giữ bộ nhớ đệm tạm khi phát. Nội bộ dùng bộ nhớ TV; USB thử ổ USB cắm và nếu không có hoặc lỗi thì quay về nội bộ. Không phải tải offline."),
   T("Onde o relevo é aplicado. Desligar em alguns lugares alivia o desenho sem perder o efeito onde ele importa.", "Nơi áp dụng hiệu ứng nổi. Tắt ở một số chỗ giúp vẽ nhẹ hơn mà không mất hiệu ứng ở nơi quan trọng."),
+  T("Onde parou", "Xem dở đến đâu"),
   T("Onde reproduzir?", "Phát ở đâu?"),
   T("Onde seus amigos estão", "Bạn bè của bạn đang ở đâu"),
   T("Onde toca", "Nơi phát"),

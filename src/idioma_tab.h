@@ -3962,6 +3962,7 @@
   { "Onde o + salva?", "Where does + save?" },
   { "Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.", "Where the built-in P2P engine keeps temporary cache while playing. Internal uses the TV storage; USB flash drive tries a connected USB stick and, if missing or it fails, falls back to internal. Not offline download." },
   { "Onde o relevo é aplicado. Desligar em alguns lugares alivia o desenho sem perder o efeito onde ele importa.", "Where the relief is applied. Turning it off in some places eases drawing without losing the effect where it matters." },
+  { "Onde parou", "Where you left off" },
   { "Onde reproduzir?", "Where to play?" },
   { "Onde seus amigos estão", "Where your friends are" },
   { "Onde toca", "Where trailers play" },

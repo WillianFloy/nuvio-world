@@ -80,6 +80,14 @@ float ctx_inline_t(void);
 float ctx_estilo_t(void);   // 0..1: abertura da pagina de estilos
 float ctx_inline_altura(float w, float faixaH);
 void  ctx_inline_desenhar(float x, float y, float w, float faixaH, float a);
+#ifdef NV_ANDROID
+// T015 (Salvos, segurar OK; qrp Q3): so a TV. O menu e preso a linha e `a` de ctx_inline_desenhar
+// e o alfa do PAINEL (a abertura do menu e do cartao e do proprio ctxmenu). A extensao de
+// informacoes abre a esquerda do painel (left 620, top 300); o veu do resto do painel (0..1,
+// `opacity .3s`) o painel multiplica por 0,6.
+void  ctx_inline_extensao_desenhar(float a);
+float ctx_inline_veu_t(void);
+#endif
 #ifdef NV_TOUCH_UI
 int ctx_inline_painel_ativo(void);
 // Relative focused action rectangle; returns its index + 1, or zero.

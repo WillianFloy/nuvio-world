@@ -3963,6 +3963,7 @@
   T("Onde o + salva?", "Di mana + menyimpan?"),
   T("Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.", "Di mana motor P2P bawaan menyimpan cache sementara saat memutar. Internal memakai penyimpanan TV; USB flash drive mencoba USB yang terpasang dan jika tidak ada atau gagal, kembali ke internal. Bukan unduhan offline."),
   T("Onde o relevo é aplicado. Desligar em alguns lugares alivia o desenho sem perder o efeito onde ele importa.", "Di mana efek timbul diterapkan. Mematikannya di beberapa tempat meringankan penggambaran tanpa kehilangan efek di tempat yang penting."),
+  T("Onde parou", "Terakhir ditonton"),
   T("Onde reproduzir?", "Putar di mana?"),
   T("Onde seus amigos estão", "Posisi teman-temanmu"),
   T("Onde toca", "Tempat diputar"),

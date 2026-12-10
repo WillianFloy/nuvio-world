@@ -3963,6 +3963,7 @@
   T("Onde o + salva?", "Var sparar +?"),
   T("Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.", "Var den inbyggda P2P-motorn lagrar tillfällig cache under uppspelning. Internt använder TV:ns lagring; USB-minne försöker ett anslutet USB och faller tillbaka till internt om det saknas eller misslyckas. Inte offline-nedladdning."),
   T("Onde o relevo é aplicado. Desligar em alguns lugares alivia o desenho sem perder o efeito onde ele importa.", "Var reliefen tillämpas. Om du stänger av den på vissa ställen lättar ritningen utan att effekten går förlorad där den spelar roll."),
+  T("Onde parou", "Där du slutade"),
   T("Onde reproduzir?", "Var ska det spelas?"),
   T("Onde seus amigos estão", "Var dina vänner är"),
   T("Onde toca", "Var de spelas"),

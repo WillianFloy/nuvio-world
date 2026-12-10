@@ -3963,6 +3963,7 @@
   T("Onde o + salva?", "Kam ukladá +?"),
   T("Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.", "Kde vstavaný P2P motor drží dočasnú vyrovnávaciu pamäť počas prehrávania. Interné používa úložisko TV; USB kľúč skúsi pripojený USB a keď nie je alebo zlyhá, vráti sa na interné. Nie je to offline sťahovanie."),
   T("Onde o relevo é aplicado. Desligar em alguns lugares alivia o desenho sem perder o efeito onde ele importa.", "Kde sa plastickosť používa. Vypnutie na niektorých miestach uľahčí vykresľovanie bez straty efektu tam, kde záleží."),
+  T("Onde parou", "Kde ste skončili"),
   T("Onde reproduzir?", "Kde prehrať?"),
   T("Onde seus amigos estão", "Kde sú tvoji priatelia"),
   T("Onde toca", "Kde sa prehrávajú"),

@@ -3963,6 +3963,7 @@
   T("Onde o + salva?", "+ はどこに保存しますか？"),
   T("Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.", "再生中に組み込みP2Pエンジンが一時キャッシュを置く場所。内部はTVのストレージを使い、USBメモリは接続されたUSBを試し、なければ失敗時は内部に戻ります。オフライン保存ではありません。"),
   T("Onde o relevo é aplicado. Desligar em alguns lugares alivia o desenho sem perder o efeito onde ele importa.", "立体感を適用する場所です。一部の場所でオフにすると、効果が大切な場所を残したまま描画が軽くなります。"),
+  T("Onde parou", "前回の続き"),
   T("Onde reproduzir?", "どこで再生しますか？"),
   T("Onde seus amigos estão", "友達の進み具合"),
   T("Onde toca", "再生する場所"),

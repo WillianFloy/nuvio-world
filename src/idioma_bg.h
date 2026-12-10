@@ -3963,6 +3963,7 @@
   T("Onde o + salva?", "Къде запазва +?"),
   T("Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.", "Къде вграденият P2P мотор държи временния кеш по време на възпроизвеждане. Вътрешно използва паметта на телевизора; USB флашка опитва свързан USB и при липса или грешка се връща към вътрешното. Не е офлайн изтегляне."),
   T("Onde o relevo é aplicado. Desligar em alguns lugares alivia o desenho sem perder o efeito onde ele importa.", "Къде се прилага релефът. Изключването му на някои места облекчава изчертаването, без да се губи ефектът там, където има значение."),
+  T("Onde parou", "Къде спряхте"),
   T("Onde reproduzir?", "Къде да се възпроизведе?"),
   T("Onde seus amigos estão", "Къде са приятелите ти"),
   T("Onde toca", "Къде се пускат"),

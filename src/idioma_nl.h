@@ -3963,6 +3963,7 @@
   T("Onde o + salva?", "Waar slaat de + op?"),
   T("Onde o motor P2P guarda o cache temporário enquanto toca. Interno usa o armazenamento da TV; Pendrive USB tenta um pendrive conectado e, se não houver ou falhar, volta para o interno. Não é download offline.", "Waar de ingebouwde P2P-motor tijdens afspelen de tijdelijke cache bewaart. Intern gebruikt de opslag van de tv; USB-stick probeert een aangesloten USB-stick en valt terug op intern als die ontbreekt of faalt. Geen offline download."),
   T("Onde o relevo é aplicado. Desligar em alguns lugares alivia o desenho sem perder o efeito onde ele importa.", "Waar het reliëf wordt toegepast. Op sommige plekken uitzetten maakt het tekenen lichter zonder het effect te verliezen waar het telt."),
+  T("Onde parou", "Waar je was gebleven"),
   T("Onde reproduzir?", "Waar afspelen?"),
   T("Onde seus amigos estão", "Waar je vrienden zijn"),
   T("Onde toca", "Waar ze spelen"),
