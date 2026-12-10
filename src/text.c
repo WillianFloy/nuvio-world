@@ -2351,10 +2351,16 @@ static int refPlano(TxtEstilo estilo, const char *s, TxtFamilia familia, float *
   n = refUtf8(s, cp, ini, REF_MAX);
   if (n <= 0) return -1;
   for (i = 0; i < n; i++) {
-    int adv = 0;
+    int adv = 0, minx = 0;
     if (!TTF_GlyphIsProvided(f, (Uint16)cp[i]) || !TTF_GlyphIsProvided(rf, (Uint16)cp[i])) return -1;
     if (TTF_GlyphMetrics(rf, (Uint16)cp[i], NULL, NULL, NULL, NULL, &adv) != 0) return -1;
     x[i] = (float)pen * ESC_T;
+    // Rodada 4: o SDL_ttf desloca a superficie de um glifo de recuo esquerdo NEGATIVO (minx < 0, o "j"
+    // do Montserrat) para a direita: a origem do glifo cai em x = -minx da superficie (xstart de
+    // TTF_Size_Internal) e a tinta comeca em x = 0. Colada na posicao da origem, a tinta saia
+    // |minx| px a direita (o "j" de "janks" encostava no "a"). O recuo vem da fonte da FORMA (f).
+    // O PRIMEIRO glifo fica preso em x = 0 (a tinta nao sai da textura e a largura nao muda).
+    if (i > 0 && TTF_GlyphMetrics(f, (Uint16)cp[i], &minx, NULL, NULL, NULL, NULL) == 0 && minx < 0) x[i] += (float)minx;
     pen += adv;
     if (i + 1 < n) pen += TTF_GetFontKerningSizeGlyphs(rf, (Uint16)cp[i], (Uint16)cp[i + 1]);
   }
