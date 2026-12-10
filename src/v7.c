@@ -17,13 +17,40 @@
 // ---------------------------------------------------------------- tom
 static const unsigned char SUP[2][5][3] = {
   { { 0x16, 0x16, 0x1a }, { 0x1f, 0x1f, 0x24 }, { 0x28, 0x28, 0x2e }, { 0x2a, 0x2a, 0x30 }, { 0x34, 0x34, 0x3b } },
+#ifdef NV_ANDROID
+  // T023 (D15): `--sfl` do Preto puro = #26262a nos prototipos (CSS :44). Os aneis (gfx_anel/v7_anel)
+  // nao passam por gfx_tema_cor (so GFX_COR passa): o valor da tabela e o pixel.
+  { { 0x00, 0x00, 0x00 }, { 0x0b, 0x0b, 0x0c }, { 0x14, 0x14, 0x16 }, { 0x12, 0x12, 0x14 }, { 0x26, 0x26, 0x2a } },
+#else
   { { 0x00, 0x00, 0x00 }, { 0x0b, 0x0b, 0x0c }, { 0x14, 0x14, 0x16 }, { 0x12, 0x12, 0x14 }, { 0x1f, 0x1f, 0x22 } },
+#endif
 };
 void v7_sup(int nivel, float *r, float *g, float *b) {
   int t = ajustes_tema_preto() ? 1 : 0;
   if (nivel < 0 || nivel > 4) nivel = 0;
   *r = SUP[t][nivel][0] / 255.0f; *g = SUP[t][nivel][1] / 255.0f; *b = SUP[t][nivel][2] / 255.0f;
 }
+#ifdef NV_ANDROID
+// Inverso de temaV (gfx.c): v' = F + v x (T - F) / T, F = 0,051 e T = 0,20; so para o que temaV muda
+// (0 < v' < T). Dentro do player gfx_rect multiplica a cor por gfx_osd_mult (m) ANTES do tema, e os
+// aneis (sem tema) saem alvo x m; entao devolve p tal que temaV(p x m) = alvo x m: p = pre-imagem de
+// (alvo x m) / m. Ex.: #26262a, m = 1: (0,1620; 0,1620; 0,1737) -> pixel (38,38,42); m = 0,8: pixel
+// (30,30,34), igual ao anel. m >= 0,999 (fora do player) ou <= 0: m = 1.
+void v7_sup_cor(int nivel, float *r, float *g, float *b) {
+  float *c[3] = { r, g, b }, m = gfx_osd_mult;
+  int i;
+  v7_sup(nivel, r, g, b);
+  if (!ajustes_tema_preto()) return;
+  if (!(m > 0.0f) || m >= 0.999f) m = 1.0f;
+  for (i = 0; i < 3; i++) {
+    float t = *c[i] * m;
+    if (t > 0.0f && t < 0.20f) {
+      float p = (0.051f + t * (0.20f - 0.051f) / 0.20f) / m;
+      *c[i] = p > 1.0f ? 1.0f : p;
+    }
+  }
+}
+#endif
 void v7_ac(float *r, float *g, float *b) { ajustes_acento(r, g, b); }
 void v7_acx(float *r, float *g, float *b) {
   float a[3], t = ajustes_acento_tinta(&a[0], &a[1], &a[2]);

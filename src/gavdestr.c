@@ -105,7 +105,11 @@ void gavdestr_desenhar(Uint32 agora) {
   k = kin * (1.0f - kout);
   ESCALA_INI();
   v7_sup(V7_SF, &sf[0], &sf[1], &sf[2]);
+#ifdef NV_ANDROID
+  v7_sup_cor(V7_SFL, &sl[0], &sl[1], &sl[2]);   // T023: desenhado com gfx_cor (passa por gfx_tema_cor)
+#else
   v7_sup(V7_SFL, &sl[0], &sl[1], &sl[2]);
+#endif
   v7_sup(V7_SF3, &s3[0], &s3[1], &s3[2]);
   gfx_cor((GfxRect){ 0, 0, NV_VTELA_W, NV_VTELA_H }, 0, 0, 0, 0, 0.5f * k);
   X = NV_VTELA_W - GD_W + (1.0f - kin) * (GD_W + 60.0f) + kout * (GD_W + 60.0f);

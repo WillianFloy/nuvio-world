@@ -31,6 +31,13 @@
 
 enum { V7_SF = 0, V7_SF2, V7_SF3, V7_SFF, V7_SFL };
 void v7_sup(int nivel, float *r, float *g, float *b);
+#ifdef NV_ANDROID
+// T023: como v7_sup, para quem desenha com gfx_cor/GFX_COR (passa por gfx_tema_cor no Preto puro):
+// devolve a PRE-IMAGEM de gfx_tema_cor (considerando gfx_osd_mult, o brilho do player), para o pixel
+// final ser o da tabela x brilho, como o anel. Grafite: igual a v7_sup.
+// Aneis (gfx_anel, v7_anel) nao passam por gfx_tema_cor: esses usam v7_sup.
+void v7_sup_cor(int nivel, float *r, float *g, float *b);
+#endif
 // A cor de destaque e a tinta que le sobre ela (o --ac e o --acx).
 void v7_ac(float *r, float *g, float *b);
 void v7_acx(float *r, float *g, float *b);

@@ -378,7 +378,11 @@ static void gavetaDesenhar(Uint32 agora) {
   if (gav.w > 0.0f) gavW = gav.w;
   x = NV_TELA_W - gavW * k;
   v7_sup(V7_SF, &sf[0], &sf[1], &sf[2]);
+#ifdef NV_ANDROID
+  v7_sup_cor(V7_SFL, &sl[0], &sl[1], &sl[2]);   // T023: desenhado com gfx_cor (passa por gfx_tema_cor)
+#else
   v7_sup(V7_SFL, &sl[0], &sl[1], &sl[2]);
+#endif
   { GfxRect R = { x, 0.0f, gavW, NV_TELA_H };
     float ca = anim_clamp(k * 1.4f - 0.2f, 0.0f, 1.0f);
     gfx_sombra_sob((GfxRect){ R.x - 60.0f, R.y, R.w + 60.0f, R.h }, 1.0f, 0, 0.5f, 0, 0, 0, 0.55f * k, R, 0.0f, k);
