@@ -108,8 +108,22 @@ static SDL_RWops     *rwFonteCam[TXT_NCAM][TXT_FAMILIA_N][TXT_NFONTES];
 #ifdef NV_ANDROID
 // T020 rodada 3: a fonte de REFERENCIA do TXT_RM_19M (Montserrat 500 aberta em 19 px inteiros, hinting
 // NORMAL), uma por familia, aberta sob demanda sobre os mesmos bytes e fechada em liberarFamilia.
-static TTF_Font      *refFonte[TXT_FAMILIA_N];
-static SDL_RWops     *refRw[TXT_FAMILIA_N];
+// T022: uma por estilo de referencia (0 = TXT_RM_19M, 1 = TXT_RB_19, 2 = TXT_RL_19), cada uma no seu peso.
+// Os slots 1 e 2 somam ao plano o kerning GPOS da fonte (o Chromium aplica; o SDL_ttf sem HarfBuzz nao).
+#define REF_NSLOT 3
+static TTF_Font      *refFonte[TXT_FAMILIA_N][REF_NSLOT];
+static SDL_RWops     *refRw[TXT_FAMILIA_N][REF_NSLOT];
+typedef struct {
+  const Uint8 *b;
+  size_t n;
+  size_t cmap4, lkList;
+  int nLk, upem;
+  Uint16 lk[32];
+  int ok;
+} RefKern;
+static RefKern refKern[TXT_FAMILIA_N][REF_NSLOT];
+// O estilo usa o plano de referencia? Devolve o slot (0 a 2: RM_19M, RB_19, RL_19), ou -1.
+static int refSlot(int i) { return i == TXT_RM_19M ? 0 : i == TXT_RB_19 ? 1 : i == TXT_RL_19 ? 2 : -1; }
 #endif
 // A JetBrains Mono do registro (PESO_MONO_R/B): dois arquivos lidos uma vez, na
 // primeira familia que abrir um estilo TXT_MONO*, e vivos ate txt_encerrar.
@@ -674,6 +688,10 @@ static const struct { int corpo, peso, fam; } ESTILOS[TXT_NFONTES] = {
   { NV_FT_BODY, PESO_MEDIUM, A_MONT },   // TXT_VM_ILHA_FORTE_M (nome da linha .s 500)
   { 22, PESO_SEMI, A_MONT },   // TXT_VM_CARTAO_T (T013: titulo do cartao da sessao, 600)
 #endif
+#ifdef NV_ANDROID
+  { 19, PESO_BOLD, A_MONT },   // TXT_RB_19 (T022: valor do painel Grande do medidor, Montserrat 700 19)
+  { 19, PESO_MEDIUM, A_MONT },   // TXT_RL_19 (T022: rotulo do painel Grande, Montserrat 500 19, com kerning GPOS)
+#endif
 };
 
 // CORPO E PESO de um estilo, para teste e diagnostico (o desenho nao usa:
@@ -704,7 +722,7 @@ static float corpoAtual(int style) {
 static int corpoFracionario(int i) {
   float px = corpoAtual(i) * ESC_T;
   int inteiro = (int)(px + 0.5f);
-  return i == TXT_RM_19M && inteiro >= 4 && (px - (float)inteiro > 0.05f || (float)inteiro - px > 0.05f);
+  return refSlot(i) >= 0 && inteiro >= 4 && (px - (float)inteiro > 0.05f || (float)inteiro - px > 0.05f);
 }
 static TTF_Font *abrirFonteEstilo(SDL_RWops *rw, int i) {
   float corpo = corpoAtual(i), px = corpo * ESC_T;
@@ -1352,10 +1370,13 @@ static void liberarFamilia(TxtFamilia familia) {
     }
 #ifdef NV_ANDROID
   // a fonte de referencia usa os mesmos bytes: fecha antes de soltar o buffer (fonte, RWops, bytes)
-  if (refFonte[familia]) TTF_CloseFont(refFonte[familia]);
-  refFonte[familia] = NULL;
-  if (refRw[familia]) SDL_FreeRW(refRw[familia]);
-  refRw[familia] = NULL;
+  for (int k = 0; k < REF_NSLOT; k++) {
+    if (refFonte[familia][k]) TTF_CloseFont(refFonte[familia][k]);
+    refFonte[familia][k] = NULL;
+    if (refRw[familia][k]) SDL_FreeRW(refRw[familia][k]);
+    refRw[familia][k] = NULL;
+    memset(&refKern[familia][k], 0, sizeof refKern[familia][k]);
+  }
 #endif
   for (int p = 0; p < 3; p++) {
     if (donoPeso[familia][p]) free(bytesPeso[familia][p]);
@@ -2321,20 +2342,166 @@ static int refUtf8(const char *s, Uint32 *cp, int *ini, int max) {
   ini[n] = (int)((const char *)p - s);
   return n;
 }
+// KERNING GPOS (T022). O FreeType sem HarfBuzz so le a tabela `kern` antiga, e a Montserrat so tem
+// GPOS (ex.: o "Te" de "Texturas" aperta 2 px a 19 px no Chromium). Aqui o necessario para o plano
+// de referencia: cmap (formato 4, BMP) -> glifo, e as lookups `kern` do GPOS (PairPos, formatos 1 e 2,
+// tambem por Extension) -> ajuste de avanco do primeiro glifo, em unidades da fonte. So os slots 1 e 2.
+static unsigned kU16(const RefKern *d, size_t o) { return o <= d->n && d->n - o >= 2 ? (unsigned)d->b[o] << 8 | d->b[o + 1] : 0u; }   // sem somar em size_t de 32 bits
+static int kS16(const RefKern *d, size_t o) { unsigned v = kU16(d, o); return v >= 0x8000u ? (int)v - 0x10000 : (int)v; }
+static unsigned long kU32(const RefKern *d, size_t o) { return o <= d->n ? ((unsigned long)kU16(d, o) << 16) | kU16(d, o + 2) : 0ul; }
+static int kPop(unsigned v) { int c = 0; for (; v; v >>= 1) c += (int)(v & 1u); return c; }
+static void refKernIniciar(RefKern *d, const unsigned char *buf, size_t tam) {
+  size_t cmap = 0, gpos = 0, head = 0, ft, feat;
+  unsigned nt, i, nf, j, k;
+  memset(d, 0, sizeof *d);
+  d->b = buf; d->n = tam;
+  nt = kU16(d, 4);
+  for (i = 0; i < nt && i < 64; i++) {
+    size_t r = 12 + 16 * (size_t)i;
+    if (r + 16 > tam) break;
+    if (!memcmp(buf + r, "cmap", 4)) cmap = kU32(d, r + 8);
+    else if (!memcmp(buf + r, "GPOS", 4)) gpos = kU32(d, r + 8);
+    else if (!memcmp(buf + r, "head", 4)) head = kU32(d, r + 8);
+  }
+  if (!cmap || !gpos || !head) return;
+  d->upem = (int)kU16(d, head + 18);
+  nt = kU16(d, cmap + 2);
+  for (i = 0; i < nt && i < 16; i++) {
+    unsigned pf = kU16(d, cmap + 4 + 8 * (size_t)i), enc = kU16(d, cmap + 6 + 8 * (size_t)i);
+    size_t so = cmap + kU32(d, cmap + 8 + 8 * (size_t)i);
+    if (((pf == 3 && enc == 1) || pf == 0) && kU16(d, so) == 4) { d->cmap4 = so; if (pf == 3) break; }
+  }
+  ft = gpos + kU16(d, gpos + 6);
+  d->lkList = gpos + kU16(d, gpos + 8);
+  nf = kU16(d, ft);
+  for (i = 0; i < nf && i < 256; i++) {
+    size_t fr = ft + 2 + 6 * (size_t)i;
+    if (fr + 6 > tam || memcmp(buf + fr, "kern", 4)) continue;
+    feat = ft + kU16(d, ft + 6 + 6 * (size_t)i);
+    for (j = 0; j < kU16(d, feat + 2) && j < 64; j++) {
+      unsigned li = kU16(d, feat + 4 + 2 * (size_t)j);
+      for (k = 0; k < (unsigned)d->nLk && d->lk[k] != li; k++) {}
+      if (li >= kU16(d, d->lkList)) continue;   // indice fora de lookupCount
+      if (k == (unsigned)d->nLk && d->nLk < 32) d->lk[d->nLk++] = (Uint16)li;
+    }
+  }
+  for (i = 1; i < (unsigned)d->nLk; i++) {   // em ordem de lookup (insercao)
+    Uint16 v = d->lk[i]; int q = (int)i - 1;
+    while (q >= 0 && d->lk[q] > v) { d->lk[q + 1] = d->lk[q]; q--; }
+    d->lk[q + 1] = v;
+  }
+  d->ok = d->cmap4 && d->nLk > 0 && d->upem > 0;
+}
+static unsigned kGid(const RefKern *d, Uint32 cp) {
+  size_t st = d->cmap4, sc2, ro;
+  unsigned segs, i;
+  if (!st || cp > 0xFFFFu) return 0;
+  sc2 = kU16(d, st + 6);
+  segs = (unsigned)(sc2 / 2);
+  ro = st + 16 + 3 * sc2;
+  for (i = 0; i < segs; i++) {
+    unsigned end = kU16(d, st + 14 + 2 * (size_t)i), start, delta, off;
+    if (cp > end) continue;
+    start = kU16(d, st + 16 + sc2 + 2 * (size_t)i);
+    if (cp < start) return 0;
+    delta = kU16(d, st + 16 + 2 * sc2 + 2 * (size_t)i);
+    off = kU16(d, ro + 2 * (size_t)i);
+    if (off == 0) return (cp + delta) & 0xFFFFu;
+    { unsigned g = kU16(d, ro + 2 * (size_t)i + off + 2 * (size_t)(cp - start));
+      return g ? (g + delta) & 0xFFFFu : 0; }
+  }
+  return 0;
+}
+static int kCobertura(const RefKern *d, size_t c, unsigned g) {
+  unsigned fmt = kU16(d, c), n = kU16(d, c + 2), i;
+  if (fmt == 1) {
+    for (i = 0; i < n; i++) { unsigned v = kU16(d, c + 4 + 2 * (size_t)i); if (v == g) return (int)i; if (v > g) break; }
+  } else if (fmt == 2) {
+    for (i = 0; i < n; i++) {
+      size_t r = c + 4 + 6 * (size_t)i;
+      if (g >= kU16(d, r) && g <= kU16(d, r + 2)) return (int)(kU16(d, r + 4) + (g - kU16(d, r)));
+    }
+  }
+  return -1;
+}
+static unsigned kClasse(const RefKern *d, size_t c, unsigned g) {
+  unsigned fmt = kU16(d, c), i;
+  if (fmt == 1) { unsigned s0 = kU16(d, c + 2), n = kU16(d, c + 4); return g >= s0 && g < s0 + n ? kU16(d, c + 6 + 2 * (size_t)(g - s0)) : 0u; }
+  if (fmt == 2) {
+    unsigned n = kU16(d, c + 2);
+    for (i = 0; i < n; i++) {
+      size_t r = c + 4 + 6 * (size_t)i;
+      if (g >= kU16(d, r) && g <= kU16(d, r + 2)) return kU16(d, r + 4);
+    }
+  }
+  return 0;
+}
+// 1 se o subtabela PairPos cobre o par (e *v recebe o XAdvance do 1o glifo, em unidades da fonte).
+static int kPar(const RefKern *d, size_t st, unsigned g1, unsigned g2, int *v) {
+  unsigned fmt = kU16(d, st), vf1 = kU16(d, st + 4), vf2 = kU16(d, st + 6);
+  int ci = kCobertura(d, st + kU16(d, st + 2), g1), xi = (vf1 & 4u) ? kPop(vf1 & 3u) : -1;
+  if (ci < 0) return 0;
+  *v = 0;
+  if (fmt == 1) {
+    unsigned ps, cnt, i, rec = 1u + (unsigned)kPop(vf1) + (unsigned)kPop(vf2);
+    if ((unsigned)ci >= kU16(d, st + 8)) return 0;
+    ps = (unsigned)(kU16(d, st + 10 + 2 * (size_t)ci));
+    cnt = kU16(d, st + ps);
+    for (i = 0; i < cnt; i++) {
+      size_t r = st + ps + 2 + 2 * (size_t)rec * i;
+      if (kU16(d, r) == g2) { if (xi >= 0) *v = kS16(d, r + 2 + 2 * (size_t)xi); return 1; }
+    }
+    return 0;
+  }
+  if (fmt == 2) {
+    unsigned c1 = kClasse(d, st + kU16(d, st + 8), g1), c2 = kClasse(d, st + kU16(d, st + 10), g2);
+    unsigned n1 = kU16(d, st + 12), n2 = kU16(d, st + 14), rec = (unsigned)kPop(vf1) + (unsigned)kPop(vf2);
+    size_t r;
+    if (c1 >= n1 || c2 >= n2) return 0;
+    r = st + 16 + 2 * ((size_t)c1 * n2 + c2) * rec;
+    if (xi >= 0) *v = kS16(d, r + 2 * (size_t)xi);
+    return 1;
+  }
+  return 0;
+}
+// O ajuste de kerning do par (cp1, cp2) em px do corpo `corpo` (arredondado ao px, como o Chromium).
+static int refKernPx(const RefKern *d, Uint32 cp1, Uint32 cp2, int corpo) {
+  unsigned g1, g2;
+  int total = 0, li;
+  if (!d->ok) return 0;
+  g1 = kGid(d, cp1); g2 = kGid(d, cp2);
+  if (!g1 || !g2) return 0;
+  for (li = 0; li < d->nLk; li++) {
+    size_t lo = d->lkList + kU16(d, d->lkList + 2 + 2 * (size_t)d->lk[li]);
+    unsigned type = kU16(d, lo), ns = kU16(d, lo + 4), s;
+    for (s = 0; s < ns && s < 64; s++) {
+      size_t st = lo + kU16(d, lo + 6 + 2 * (size_t)s);
+      unsigned t = type;
+      int v;
+      if (t == 9) { t = kU16(d, st + 2); st += kU32(d, st + 4); }
+      if (t != 2) continue;
+      if (kPar(d, st, g1, g2, &v)) { total += v; break; }
+    }
+  }
+  return (int)floorf((float)total * (float)corpo / (float)d->upem + 0.5f);
+}
 // A fonte de 19 px da familia que o estilo usa (NULL se falhar: o caminho de sempre segue valendo).
 static TTF_Font *refAbrir(TxtFamilia familia, TxtEstilo estilo) {
   const unsigned char *buf = NULL;
   size_t tam = 0;
-  if (refFonte[familia]) return refFonte[familia];
+  int k = refSlot(estilo);
+  if (k < 0) return NULL;
+  if (refFonte[familia][k]) return refFonte[familia][k];
   if (!familiaCarregada[familia]) return NULL;
   arquivoDoPeso(familia, ESTILOS[estilo].peso, ESTILOS[estilo].fam != 0, 1, &buf, &tam);
   if (!buf) return NULL;
-  refRw[familia] = SDL_RWFromConstMem(buf, (int)tam);
-  if (!refRw[familia]) return NULL;
-  refFonte[familia] = TTF_OpenFontRW(refRw[familia], 0, (int)(ESTILOS[estilo].corpo + 0.5f));
-  if (!refFonte[familia]) { SDL_FreeRW(refRw[familia]); refRw[familia] = NULL; return NULL; }
-  TTF_SetFontHinting(refFonte[familia], TTF_HINTING_NORMAL);
-  return refFonte[familia];
+  refRw[familia][k] = SDL_RWFromConstMem(buf, (int)tam);
+  if (k >= 1) refKernIniciar(&refKern[familia][k], buf, tam);
+  if (!refRw[familia][k]) return NULL;
+  refFonte[familia][k] = TTF_OpenFontRW(refRw[familia][k], 0, (int)(ESTILOS[estilo].corpo + 0.5f));
+  if (!refFonte[familia][k]) { SDL_FreeRW(refRw[familia][k]); refRw[familia][k] = NULL; return NULL; }
+  TTF_SetFontHinting(refFonte[familia][k], TTF_HINTING_NORMAL);
+  return refFonte[familia][k];
 }
 // Plano: x (px do buffer) de cada caractere, offsets UTF-8 e a largura total. Devolve o numero de
 // caracteres, ou -1 se o plano nao vale (corpo inteiro, fonte de reserva, glifo ausente, fonte falta).
@@ -2362,7 +2529,10 @@ static int refPlano(TxtEstilo estilo, const char *s, TxtFamilia familia, float *
     // O PRIMEIRO glifo fica preso em x = 0 (a tinta nao sai da textura e a largura nao muda).
     if (i > 0 && TTF_GlyphMetrics(f, (Uint16)cp[i], &minx, NULL, NULL, NULL, NULL) == 0 && minx < 0) x[i] += (float)minx;
     pen += adv;
-    if (i + 1 < n) pen += TTF_GetFontKerningSizeGlyphs(rf, (Uint16)cp[i], (Uint16)cp[i + 1]);
+    if (i + 1 < n) {
+      pen += TTF_GetFontKerningSizeGlyphs(rf, (Uint16)cp[i], (Uint16)cp[i + 1]);
+      if (refSlot(estilo) >= 1) pen += refKernPx(&refKern[familia][refSlot(estilo)], cp[i], cp[i + 1], ESTILOS[estilo].corpo);
+    }
   }
   *total = (int)((float)pen * ESC_T + 0.5f);
   return n;
@@ -2371,7 +2541,7 @@ static int refAtivo(TxtEstilo estilo, const char *s, int enfase, TxtFamilia fami
   float x[REF_MAX + 1];
   int ini[REF_MAX + 2], total = 0;
   const char *p;
-  if (estilo != TXT_RM_19M || enfase || !s || !*s || !corpoFracionario(estilo)) return 0;
+  if (refSlot(estilo) < 0 || enfase || !s || !*s || !corpoFracionario(estilo)) return 0;
   // N3: corpo da camada sem piso (o piso da camada ampliada muda o corpo de 19; o plano e do corpo de 19)
   if (corpoAtual(estilo) != ESTILOS[estilo].corpo) return 0;
   // N2: so espacos nao tem o que posicionar (a textura sairia vazia)
@@ -2464,7 +2634,7 @@ static int larguraLinhaMedir(TxtEstilo estilo, const char *s, TxtFamilia familia
   char limpo[1024], vis[1600];
 #ifdef NV_ANDROID
   if (tabAtivo(estilo, s, enfase)) { int tw = tabLargura(estilo, s, familia); if (tw >= 0) return tw; }
-  if (estilo == TXT_RM_19M && !enfase) {
+  if (refSlot(estilo) >= 0 && !enfase) {
     // N1: a mesma string que linhaCache rasteriza (sem o decorativo sem glifo), senao medida e textura divergem.
     char ref[1024];
     TTF_Font *f0 = fonteDe(familia, estilo, s), *b1, *b2;

@@ -527,10 +527,11 @@ static void plrilha_desenharCorpo_(Uint32 agora) {
 #ifdef NV_ANDROID
   // T020 (rodada 2, R2): o corpo do medidor Menor do prototipo comeca na linha de 56 (a mesma
   // da Home), nao no CAB_H de 64 do corpo de folha: ilha de 56 + 44 = 100. O painel Grande
-  // (T022) segue com CAB_H.
+  // (T022) tambem: ilha de 56 + 264 = 320.
   // B4: na saida da ilha dsP volta a DS_DESLIGADO antes de a forma encolher; o cabecalho fica em 56
   // ate a ilha sumir (A) ou outro conteudo a assumir, sem saltar para 64 de uma vez.
-  if (dsP == DS_MENOR) menorVivo = 1;
+  // T022: o Grande tem a mesma linha de 56, centrada, e o corpo (grafico e estatisticas) comeca nela.
+  if (dsP == DS_MENOR || dsP == DS_GRANDE) menorVivo = 1;
   else if (dsP != DS_DESLIGADO || p != &vazio || corpo || A <= 0.01f) menorVivo = 0;
   cabDs = menorVivo ? PIL_H : CAB_H;
 #endif

@@ -1180,7 +1180,13 @@ static void desenharConteudo(int m, GfxRect r, float a, Uint32 agora) {
     float dw = desempenho_linha_w(dsMostra), bw, bh;
     desempenho_corpo_tam(dsMostra, &bw, &bh);
     if (bh > 0.0f) yc = r.y + ILHA_LINHA_H * 0.5f;
+#ifdef NV_ANDROID
+    // T022 (redesign-v3 :261): no Grande a linha de cima e a do Minimo/Menor, CENTRADA na ilha
+    // (`.ln`: justify-content:center), nao encostada a esquerda.
+    x = r.x + (r.w - cw - dw) * 0.5f;
+#else
     x = dsMostra == DS_GRANDE ? r.x + 28.0f : r.x + (r.w - cw - dw) * 0.5f;
+#endif
     txt_desenhar_alpha(t1, x, yc - (float)t1.h * 0.5f, a);
     if (pontoEnquete) {
       float cr, cg, cb;

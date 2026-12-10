@@ -56,15 +56,19 @@ static void num(char *d, size_t t, double v, int casas) {
   snprintf(d, t, "%.*f", casas, v);
   if ((p = strchr(d, '.')) != NULL) *p = idioma_ponto_decimal(ajustes_idioma()) ? '.' : ',';
 }
+#ifndef NV_ANDROID
 static TxtLinha dsT(TxtEstilo e, const char *s) { return txt_linha(e, s, DS_TX, 255); }
+#endif
 
 // --- a linha da hora ---------------------------------------------------------------
 // Numeros em mono (tabulares): o trecho nao danca de largura a cada amostra.
+#ifndef NV_ANDROID
 static void memoria(char *s, size_t n) {
   if (uLivre >= 0 && video_ativo())
     snprintf(s, n, i18n("%.0f MB · %ld livre"), uRss, uLivre);
   else snprintf(s, n, "%.0f MB", uRss);
 }
+#endif
 typedef struct { TxtLinha fps, pior, ram; } Linha;
 #ifdef NV_ANDROID
 // T020 (D13, redesign-v3 `.ln`, `.ln .m`, `.fio`, `.dot`): "60 fps" em Montserrat 600 23
@@ -213,6 +217,97 @@ static TxtLinha linhaMenor(void) {
 #endif
 
 // --- Grande: o painel ---------------------------------------------------------------
+#ifdef NV_ANDROID
+// T022 (D13, redesign-v3 :261 e CSS :60-70): a ilha Grande mede 540 x 320 (escala 1,0). A linha de
+// cima (0..56) e a do Minimo sem a meta (desempenho_linha); o corpo comeca em 56 (ilha.c e plrilha.c
+// passam r.y = topo da ilha + 56) e leva, em coordenadas do prototipo (topo da ilha = 0):
+//   grafico  left 22, top 64, 496 x 118, raio 10, fundo --sf2, padding 10, 36 barras de gap 4
+//            (largura (476 - 35 x 4) / 36), raio 2, alinhadas embaixo; #4a4a52, ambar #f5b942;
+//   estatisticas left 22, top 198, grade 1fr 1fr, gap 8 (linhas) x 24 (colunas), Montserrat 500 19
+//            #a9a9b1 (rotulo) e `<b>` Montserrat 700 19 #fff (valor), separados por um espaco.
+// A linha de 19 px de line-height `normal` mede 23 (Montserrat: ascent 18 + descent 5 no Chromium,
+// o mesmo da 2a linha do Menor); o centro da linha fica em 11,5 do topo dela.
+#define GR_W     540.0f
+#define GR_CAB   56.0f
+#define GR_H     (320.0f - GR_CAB)
+#define GR_PAD   22.0f
+#define GR_GX_TOP 64.0f
+#define GR_GX_H  118.0f
+#define GR_GX_PAD 10.0f
+#define GR_GX_GAP 4.0f
+#define GR_ST_TOP 198.0f
+#define GR_ST_LH  23.0f
+#define GR_ST_GAP_L 8.0f
+#define GR_ST_GAP_C 24.0f
+#define GR_ESPACO 5.0f      // o avanco do espaco da Montserrat 500 19 (5 px inteiros no Chromium)
+// Escala vertical das barras (escolha do implementador, T022): a barra cheia e 3 x o limiar de
+// "lento" (3 x 22,2 = 66,7 ms, 15 fps); o limiar fica a 1/3 da altura. Piso de 4 px (barra com
+// raio 2 inteiro).
+#define GR_MS_LENTO (1000.0f / 45.0f)
+#define GR_MS_CHEIA (3.0f * GR_MS_LENTO)
+#define GR_BARRA_MIN 4.0f
+
+// Cor de SUPERFICIE do prototipo (--sf2) e de barra: gfx_cor passa a cor pelo brilho do player
+// (gfx_osd_mult) e, no Preto puro, por gfx_tema_cor (que rebaixa o cinza escuro). Como o fio da
+// linha de cima, o painel sai sem o brilho; e no Preto puro entrega a PRE-IMAGEM de gfx_tema_cor
+// (temaV: v' = (v - 0,051) x 0,20 / 0,149) do --sf2 do Preto puro (#0b0b0c), para o pixel final
+// ser exatamente o do prototipo.
+static void gCor(GfxRect r, float raio, float cr, float cg, float cb, float a) {
+  float osd = gfx_osd_mult;
+  gfx_osd_mult = 1.0f;
+  gfx_cor(r, raio, cr, cg, cb, a);
+  gfx_osd_mult = osd;
+}
+static float snapU(float v) { return floorf(v + 0.5f); }
+
+// Uma estatistica: rotulo (TXT_RL_19, Montserrat 500 19, #a9a9b1), espaco, valor (TXT_RB_19, 700 19, #fff).
+static void statG(const char *k, const char *v, float x, float y, float a) {
+  TxtLinha lk = txt_linha(TXT_RL_19, k, 169, 169, 177, 255), lv = txt_linha(TXT_RB_19, v, 255, 255, 255, 255);
+  float yc = y + GR_ST_LH * 0.5f;
+  txt_desenhar_alpha(lk, x, yc - (float)lk.h * 0.5f, a);
+  txt_desenhar_alpha(lv, x + (float)lk.w + GR_ESPACO, yc - (float)lk.h * 0.5f, a);
+}
+
+static void painel(GfxRect r, float a) {
+  float top = r.y - GR_CAB, gx = r.x + GR_PAD, gw = r.w - 2.0f * GR_PAD, gy = top + GR_GX_TOP;
+  float ix = gx + GR_GX_PAD, iw = gw - 2.0f * GR_GX_PAD, ih = GR_GX_H - 2.0f * GR_GX_PAD;
+  float bw = (iw - (float)(DS_N - 1) * GR_GX_GAP) / (float)DS_N, base = gy + GR_GX_H - GR_GX_PAD;
+  float cw = (gw - GR_ST_GAP_C) * 0.5f, sy = top + GR_ST_TOP, c2 = gx + cw + GR_ST_GAP_C, l2 = sy + GR_ST_LH + GR_ST_GAP_L;
+  float l3 = l2 + GR_ST_LH + GR_ST_GAP_L;
+  int i, itens, pend, quentes;
+  long bytes, bytesQ;
+  char n1[32], n2[32], v[48];
+  // --sf2: Grafite #1f1f24; Preto puro #0b0b0c (pre-imagem do tema, ver gCor).
+  if (gfx_tema_preto) gCor((GfxRect){ gx, gy, gw, GR_GX_H }, 10.0f / GR_GX_H, 0.08314f, 0.08314f, 0.08606f, a);
+  else gCor((GfxRect){ gx, gy, gw, GR_GX_H }, 10.0f / GR_GX_H, 0.122f, 0.122f, 0.141f, a);
+  // Barras: uma por amostra (o pior quadro de cada 3 s), a mais nova a direita; bordas na grade de
+  // 1 unidade, como o Chromium pinta a 1920.
+  for (i = 0; i < nSerie; i++) {
+    int slot = DS_N - nSerie + i;
+    float ms = piorSerie[i], hh = ih * (ms / GR_MS_CHEIA), x0 = ix + (float)slot * (bw + GR_GX_GAP), x1 = x0 + bw, y0;
+    if (hh > ih) hh = ih;
+    if (hh < GR_BARRA_MIN) hh = GR_BARRA_MIN;
+    y0 = snapU(base - hh); x0 = snapU(x0); x1 = snapU(x1);
+    { float rw = x1 - x0, rh = base - y0, rd = 2.0f / rh;   // gfx_cor: o raio e fracao da ALTURA (m = raio * r.h)
+      if (rd > 0.5f) rd = 0.5f;
+      if (ms > GR_MS_LENTO) gCor((GfxRect){ x0, y0, rw, rh }, rd, 0.961f, 0.725f, 0.259f, a);   // #f5b942
+      else gCor((GfxRect){ x0, y0, rw, rh }, rd, 0.290f, 0.290f, 0.322f, a); }                   // #4a4a52
+  }
+  tex_estatisticas(&itens, &pend, &bytes, &quentes, &bytesQ);
+  num(n1, sizeof n1, uPior, 0); snprintf(v, sizeof v, "%s ms", n1);
+  statG(i18n("Pior quadro"), v, gx, sy, a);
+  snprintf(v, sizeof v, "%d", uJanks);
+  statG(i18n("Janks"), v, c2, sy, a);
+  snprintf(v, sizeof v, "%.0f MB", uRss);
+  statG(i18n("Memória"), v, gx, l2, a);
+  num(n2, sizeof n2, uTelaMb, 1); snprintf(v, sizeof v, "%s MB", n2);
+  statG(i18n("Texturas"), v, c2, l2, a);
+  snprintf(v, sizeof v, "%ld MB", bytes >> 20);
+  statG(i18n("Cache"), v, gx, l3, a);
+  snprintf(v, sizeof v, "%d", uFila);
+  statG(i18n("Fila"), v, c2, l3, a);
+}
+#else
 #define GR_W   520.0f
 #define GR_PAD 28.0f
 #define GR_STAT (1 + 11 + 20.6f + 11)
@@ -302,6 +397,8 @@ static void painel(GfxRect r, float a) {
     gfx_cor((GfxRect){ x, y, cw, 8 }, 0.5f, 1, 1, 1, 0.07f * a);
     if (fr > 0.005f) gfx_cor((GfxRect){ x, y, cw * fr, 8 }, 0.5f, DS_VERDE, 0.8f * a); }
 }
+
+#endif
 
 void desempenho_corpo_tam(int forma, float *w, float *h) {
   float cw = 0.0f, ch = 0.0f;

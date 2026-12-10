@@ -311,6 +311,14 @@ typedef enum {
   TXT_VM_G23B_B, TXT_VM_G21B_B, TXT_VM_CAPTION2_M, TXT_VM_ILHA_FORTE_M,   // 2d: pesos do CSS por elemento (Montserrat)
   TXT_VM_CARTAO_T,   // T013: titulo do cartao da sessao (redesign-v3 :281), Montserrat 600 22
 #endif
+#ifdef NV_ANDROID
+  // T022: valor `<b>` do painel Grande do medidor (redesign-v3 :261): Montserrat 700 19, com o mesmo plano
+  // de referencia (19 px do Chromium) do TXT_RM_19M. Estilo proprio para nao tocar nos outros 700 19.
+  TXT_RB_19,
+  // T022: rotulo do painel Grande (redesign-v3 :261): Montserrat 500 19, plano de referencia com o
+  // kerning (GPOS) do Chromium ("Te" de "Texturas"). O TXT_RM_19M nao muda.
+  TXT_RL_19,
+#endif
   TXT_NFONTES
 } TxtEstilo;
 // Estilo SEM familia forcada para as amostras de familia do seletor de fonte da legenda (faixas.c),
