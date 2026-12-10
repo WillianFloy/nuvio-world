@@ -61,10 +61,12 @@ static int fpsEst = -1, fpsCor[3], metaEst2 = -1, metaCor2[3];
 static float pxUn = 2.0f / 3.0f;
 float gfx_px_por_unidade(void) { return pxUn; }
 static GfxRect corRect[4];
+static float corOsd[4];   // gfx_osd_mult no instante de cada gfx_cor
 static int corN;
+float gfx_osd_mult = 1.0f;   // brilho da interface do player (gfx.c)
 void gfx_cor(GfxRect r, float raio, float cr, float cg, float cb, float ca) {
   (void)raio; (void)cr; (void)cg; (void)cb; (void)ca;
-  if (corN < 4) corRect[corN] = r;
+  if (corN < 4) { corRect[corN] = r; corOsd[corN] = gfx_osd_mult; }
   corN++;
 }
 #endif
@@ -326,6 +328,19 @@ int main(void) {
       assert(fabsf(corRect[0].x - (x + 14.0f)) <= 0.5f / pu + 0.001f);                              // sem andar mais de meio px
     }
     pxUn = 2.0f / 3.0f; }
+  // Rodada 3 (item 2): no player gfx_osd_mult = 0,80 (brilho padrao) escurecia o fio, e o tema Preto
+  // puro o rebaixava de novo ((52,52,59) -> (38,38,46)). O fio sai SEM o brilho; o ponto continua com
+  // ele (nao e do item), e o valor volta como estava.
+  { int f;
+    for (f = 0; f < 2; f++) {
+      corN = 0; gfx_osd_mult = 0.8f;
+      desempenho_linha(f ? DS_MENOR : DS_MINIMO, 1500.0f, 28.0f, 1.0f);
+      assert(corN >= 2);
+      assert(corOsd[0] == 1.0f);   // o fio: sem brilho
+      assert(corOsd[1] == 0.8f);   // o ponto: como estava
+      assert(gfx_osd_mult == 0.8f);   // restaurado
+      gfx_osd_mult = 1.0f;
+    } }
 #endif
   // Grande: a ilha vale a largura do painel (GR_W), a reserva nao pode ser menor.
   medidor = DS_GRANDE;

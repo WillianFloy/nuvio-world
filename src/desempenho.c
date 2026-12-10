@@ -134,7 +134,16 @@ void desempenho_linha(int forma, float x, float yc, float a) {
       fw = floorf(DSV3_FIO_W * pu + 0.5f); if (fw < 1.0f) fw = 1.0f; fw /= pu;
       fh = floorf(DSV3_FIO_H * pu + 0.5f); if (fh < 1.0f) fh = 1.0f; fh /= pu;
     }
-    gfx_cor((GfxRect){ fx, fy, fw, fh }, 0.0f, 0.204f, 0.204f, 0.231f, a); }
+    // Rodada 3 (item 2): no player o brilho da interface (gfx_osd_mult, 0,80 por padrao) multiplica a
+    // cor de todo GFX_COR, e depois gfx_tema_cor (Preto puro) toma o fio ja escurecido (0,16 < 0,20) por
+    // SUPERFICIE neutra e o rebaixa de novo: (52,52,59) saia (38,38,46) (0,204 x 0,8 = 0,163 ->
+    // (0,163-0,051) x 0,20/0,149 = 0,150 = 38; 0,231 x 0,8 = 0,185 -> 0,180 = 46, medido na TCL). O texto
+    // da linha nao passa por esse brilho (o tint do GFX_TEXTO e branco). O fio e um filete fixo do
+    // medidor (#34343b, claro o bastante para o tema nao o tocar, 0,231 > 0,20): sai sem o brilho.
+    { float osd = gfx_osd_mult;
+      gfx_osd_mult = 1.0f;
+      gfx_cor((GfxRect){ fx, fy, fw, fh }, 0.0f, 0.204f, 0.204f, 0.231f, a);
+      gfx_osd_mult = osd; } }
   x += DSV3_FIO_W + DSV3_GAP;
   // .dot: 10x10 redondo, #6fdc9b (ambar #f5b942 abaixo de 45 fps)
   if (lento()) gfx_cor((GfxRect){ x, yc - DSV3_PONTO * 0.5f, DSV3_PONTO, DSV3_PONTO }, 0.5f, 0.961f, 0.725f, 0.259f, a);

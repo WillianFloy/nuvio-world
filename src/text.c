@@ -105,6 +105,12 @@ static char           caminhoPeso[TXT_FAMILIA_N][3][512];
 // txt_encerrar.
 static SDL_RWops     *rwFonteCam[TXT_NCAM][TXT_FAMILIA_N][TXT_NFONTES];
 #define rwFonte (rwFonteCam[camada])
+#ifdef NV_ANDROID
+// T020 rodada 3: a fonte de REFERENCIA do TXT_RM_19M (Montserrat 500 aberta em 19 px inteiros, hinting
+// NORMAL), uma por familia, aberta sob demanda sobre os mesmos bytes e fechada em liberarFamilia.
+static TTF_Font      *refFonte[TXT_FAMILIA_N];
+static SDL_RWops     *refRw[TXT_FAMILIA_N];
+#endif
 // A JetBrains Mono do registro (PESO_MONO_R/B): dois arquivos lidos uma vez, na
 // primeira familia que abrir um estilo TXT_MONO*, e vivos ate txt_encerrar.
 // O TERCEIRO e o numeral fino do relogio da tela de descanso (PESO_FINO,
@@ -688,17 +694,22 @@ static float corpoAtual(int style) {
 #ifdef NV_ANDROID
 // T020 (rodada 2, item 2): a TV renderiza em 1280 (ESC_T 2/3) e o corpo 19 do medidor Menor
 // (TXT_RM_19M, Montserrat 500 19 do redesign-v3) cai em 12,67 px. O corpo inteiro (13 px, +2,6%)
-// e o hinting NORMAL, que arredonda o avanco de cada glifo para px inteiro (o espaco de 3,3 px
-// vira 4), deixavam a linha "pior 27 ms · 0 janks · 214 MB" 5% mais larga (TV 279 contra 265,5
-// no prototipo, que o navegador mede sem arredondar nem hintar o avanco). Esse estilo abre no
-// corpo FRACIONARIO (SDL_ttf: ptsize x dpi / 72, via TTF_OpenFontDPIRW) e com hinting LIGHT, que
-// mantem o avanco em 26.6 (SDL_ttf 2.22, caminho sem HarfBuzz: x += glyph->advance). Medido com a
-// Montserrat-Medium do app: 187 px (13 px, NORMAL) contra 178 px (12,67 px, LIGHT; alvo 177).
+// e o hinting NORMAL, que arredonda o avanco de cada glifo para px inteiro, deixavam a linha 5%
+// mais larga. Esse estilo abre no corpo FRACIONARIO (SDL_ttf: ptsize x dpi / 72, via
+// TTF_OpenFontDPIRW) e com hinting LIGHT, que da a FORMA do glifo a 12,67 px.
+// RODADA 3: a LARGURA e a posicao dos glifos desse estilo nao saem desta fonte (o FreeType 2.13.2
+// arredonda o ppem do Montserrat e a 12,67 px o avanco fica 5 px abaixo do navegador): vem da fonte
+// de referencia em 19 px (rasterRef, abaixo), que e o que o Chromium usa antes de reduzir por 2/3.
 // Com ESC_T 1 (corpo inteiro) o caminho e o de sempre. Os outros estilos nao mudam.
+static int corpoFracionario(int i) {
+  float px = corpoAtual(i) * ESC_T;
+  int inteiro = (int)(px + 0.5f);
+  return i == TXT_RM_19M && inteiro >= 4 && (px - (float)inteiro > 0.05f || (float)inteiro - px > 0.05f);
+}
 static TTF_Font *abrirFonteEstilo(SDL_RWops *rw, int i) {
   float corpo = corpoAtual(i), px = corpo * ESC_T;
   int inteiro = (int)(px + 0.5f);
-  if (i == TXT_RM_19M && inteiro >= 4 && (px - (float)inteiro > 0.05f || (float)inteiro - px > 0.05f)) {
+  if (corpoFracionario(i)) {
     int pt = (int)(corpo + 0.5f);
     unsigned int dpi = pt > 0 ? (unsigned int)(72.0f * px / (float)pt + 0.5f) : 0u;
     TTF_Font *f = dpi > 0u ? TTF_OpenFontDPIRW(rw, 0, pt, dpi, dpi) : NULL;
@@ -1339,6 +1350,13 @@ static void liberarFamilia(TxtFamilia familia) {
       if (rwFonteCam[c][familia][i]) SDL_FreeRW(rwFonteCam[c][familia][i]);
       rwFonteCam[c][familia][i] = NULL;
     }
+#ifdef NV_ANDROID
+  // a fonte de referencia usa os mesmos bytes: fecha antes de soltar o buffer (fonte, RWops, bytes)
+  if (refFonte[familia]) TTF_CloseFont(refFonte[familia]);
+  refFonte[familia] = NULL;
+  if (refRw[familia]) SDL_FreeRW(refRw[familia]);
+  refRw[familia] = NULL;
+#endif
   for (int p = 0; p < 3; p++) {
     if (donoPeso[familia][p]) free(bytesPeso[familia][p]);
     bytesPeso[familia][p] = NULL;
@@ -1954,6 +1972,9 @@ static SDL_Surface *rasterTracking(TxtEstilo estilo, const char *s, SDL_Color co
 static int tabAtivo(TxtEstilo estilo, const char *s, int enfase);
 static int tabLargura(TxtEstilo estilo, const char *s, TxtFamilia familia);
 static SDL_Surface *rasterTabular(TxtEstilo estilo, const char *s, SDL_Color cor, TxtFamilia familia);
+static int refAtivo(TxtEstilo estilo, const char *s, int enfase, TxtFamilia familia);
+static int refLargura(TxtEstilo estilo, const char *s, TxtFamilia familia);
+static SDL_Surface *rasterRef(TxtEstilo estilo, const char *s, SDL_Color cor, TxtFamilia familia);
 #endif
 // `trk` != NULL: a linha de txt_tracking, letra a letra com *trk entre elas,
 // numa textura so (a largura volta em *larg).
@@ -2058,6 +2079,7 @@ static TxtLinha linhaCache(TxtEstilo estilo, const char *s, int r, int g, int b,
 #ifdef NV_ANDROID
   SDL_Surface *cv = trk ? rasterTracking(estilo, s, cor, familia, *trk, &w)
                         : tabAtivo(estilo, s, enfase) ? rasterTabular(estilo, s, cor, familia)
+                        : refAtivo(estilo, s, enfase, familia) ? rasterRef(estilo, s, cor, familia)
                         : rasterLinha(estilo, s, cor, familia, enfase);
 #else
   SDL_Surface *cv = trk ? rasterTracking(estilo, s, cor, familia, *trk, &w)
@@ -2234,17 +2256,12 @@ static int tabLargura(TxtEstilo estilo, const char *s, TxtFamilia familia) {
   if (tabPlano(estilo, s, familia, x, &total) < 0) return -1;
   return (int)((float)total / ESC_T + 0.5f);
 }
-static SDL_Surface *rasterTabular(TxtEstilo estilo, const char *s, SDL_Color cor, TxtFamilia familia) {
-  float x[TAB_MAX + 1];
-  SDL_Surface *sf[TAB_MAX + 1], *out;
-  int n, i, total = 0, h = 0;
-  n = tabPlano(estilo, s, familia, x, &total);
-  if (n < 0) return rasterLinha(estilo, s, cor, familia, 0);
-  for (i = 0; i < n; i++) {
-    char c[2] = { s[i], 0 };
-    sf[i] = c[0] == ' ' ? NULL : rasterLinha(estilo, c, cor, familia, 0);
-    if (sf[i] && sf[i]->h > h) h = sf[i]->h;
-  }
+// Cola glifos ja rasterizados (sf[i], NULL = nada; liberados aqui) em x[i] (px do buffer) numa
+// superficie de `total` x altura do maior. Comum ao tabular da hora e ao plano de referencia.
+static SDL_Surface *comporGlifos(SDL_Surface **sf, const float *x, int n, int total, SDL_Color cor) {
+  SDL_Surface *out;
+  int i, h = 0;
+  for (i = 0; i < n; i++) if (sf[i] && sf[i]->h > h) h = sf[i]->h;
   out = total > 0 && h > 0 ? nv_superficie(0, total, h, 32, SDL_PIXELFORMAT_ABGR8888) : NULL;
   if (out) SDL_FillRect(out, NULL, (Uint32)cor.r | (Uint32)cor.g << 8 | (Uint32)cor.b << 16);
   for (i = 0; i < n; i++) {
@@ -2262,6 +2279,120 @@ static SDL_Surface *rasterTabular(TxtEstilo estilo, const char *s, SDL_Color cor
     SDL_FreeSurface(sf[i]);
   }
   return out;
+}
+static SDL_Surface *rasterTabular(TxtEstilo estilo, const char *s, SDL_Color cor, TxtFamilia familia) {
+  float x[TAB_MAX + 1];
+  SDL_Surface *sf[TAB_MAX + 1];
+  int n, i, total = 0;
+  n = tabPlano(estilo, s, familia, x, &total);
+  if (n < 0) return rasterLinha(estilo, s, cor, familia, 0);
+  for (i = 0; i < n; i++) {
+    char c[2] = { s[i], 0 };
+    sf[i] = c[0] == ' ' ? NULL : rasterLinha(estilo, c, cor, familia, 0);
+  }
+  return comporGlifos(sf, x, n, total, cor);
+}
+
+// PLANO DE REFERENCIA DO TXT_RM_19M (T020 rodada 3). O redesign-v3 mede essa linha com o Chromium a
+// 19 px, onde cada avanco e inteiro (hinting NORMAL), e a captura e reduzida por 2/3. A fonte do app
+// a 12,67 px nao serve de metrica: o FreeType 2.13.2 arredonda o ppem do Montserrat (bit 3 de
+// head.flags) e a largura sai 5 px abaixo (LIGHT/NONE) ou 9 acima (NORMAL/13 px). MEDIDO (SDL_ttf 2.22
+// + FreeType 2.13.2 do APK, HarfBuzz OFF): a fonte aberta em 19 px NORMAL da a mesma largura do
+// Chromium (269 / 276 / 262 / 190 px). Entao: posicao de cada glifo = soma dos avancos INTEIROS da
+// fonte de 19 px (+ kerning dela) x ESC_T; a forma vem da fonte do estilo (12,67 px, LIGHT). Largura
+// medida (refLargura) e textura (rasterRef) saem do mesmo plano.
+#define REF_MAX 96
+static int refUtf8(const char *s, Uint32 *cp, int *ini, int max) {
+  const unsigned char *p = (const unsigned char *)s;
+  int n = 0;
+  while (*p) {
+    Uint32 c;
+    int len;
+    if (n >= max) return -1;
+    if (*p < 0x80) { c = *p; len = 1; }
+    else if ((*p & 0xE0) == 0xC0 && (p[1] & 0xC0) == 0x80) { c = (Uint32)(*p & 0x1F) << 6 | (p[1] & 0x3F); len = 2; }
+    else if ((*p & 0xF0) == 0xE0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80) {
+      c = (Uint32)(*p & 0x0F) << 12 | (Uint32)(p[1] & 0x3F) << 6 | (p[2] & 0x3F); len = 3;
+    } else return -1;
+    if (c < 0x20 || c >= 0x10000) return -1;
+    cp[n] = c; ini[n] = (int)((const char *)p - s); n++;
+    p += len;
+  }
+  ini[n] = (int)((const char *)p - s);
+  return n;
+}
+// A fonte de 19 px da familia que o estilo usa (NULL se falhar: o caminho de sempre segue valendo).
+static TTF_Font *refAbrir(TxtFamilia familia, TxtEstilo estilo) {
+  const unsigned char *buf = NULL;
+  size_t tam = 0;
+  if (refFonte[familia]) return refFonte[familia];
+  if (!familiaCarregada[familia]) return NULL;
+  arquivoDoPeso(familia, ESTILOS[estilo].peso, ESTILOS[estilo].fam != 0, 1, &buf, &tam);
+  if (!buf) return NULL;
+  refRw[familia] = SDL_RWFromConstMem(buf, (int)tam);
+  if (!refRw[familia]) return NULL;
+  refFonte[familia] = TTF_OpenFontRW(refRw[familia], 0, (int)(ESTILOS[estilo].corpo + 0.5f));
+  if (!refFonte[familia]) { SDL_FreeRW(refRw[familia]); refRw[familia] = NULL; return NULL; }
+  TTF_SetFontHinting(refFonte[familia], TTF_HINTING_NORMAL);
+  return refFonte[familia];
+}
+// Plano: x (px do buffer) de cada caractere, offsets UTF-8 e a largura total. Devolve o numero de
+// caracteres, ou -1 se o plano nao vale (corpo inteiro, fonte de reserva, glifo ausente, fonte falta).
+static int refPlano(TxtEstilo estilo, const char *s, TxtFamilia familia, float *x, int *ini, int *total) {
+  Uint32 cp[REF_MAX + 1];
+  TTF_Font *f, *rf;
+  int n, i, pen = 0;
+  if (ESTILOS[estilo].fam) familia = (TxtFamilia)(ESTILOS[estilo].fam - 1);
+  if (familia < TXT_FAMILIA_INTER || familia >= TXT_FAMILIA_N) return -1;
+  f = fonteDe(familia, estilo, s);
+  if (!f || f != fontes[familia][estilo]) return -1;   // fallback de fonte: caminho de sempre
+  rf = refAbrir(familia, estilo);
+  if (!rf) return -1;
+  n = refUtf8(s, cp, ini, REF_MAX);
+  if (n <= 0) return -1;
+  for (i = 0; i < n; i++) {
+    int adv = 0;
+    if (!TTF_GlyphIsProvided(f, (Uint16)cp[i]) || !TTF_GlyphIsProvided(rf, (Uint16)cp[i])) return -1;
+    if (TTF_GlyphMetrics(rf, (Uint16)cp[i], NULL, NULL, NULL, NULL, &adv) != 0) return -1;
+    x[i] = (float)pen * ESC_T;
+    pen += adv;
+    if (i + 1 < n) pen += TTF_GetFontKerningSizeGlyphs(rf, (Uint16)cp[i], (Uint16)cp[i + 1]);
+  }
+  *total = (int)((float)pen * ESC_T + 0.5f);
+  return n;
+}
+static int refAtivo(TxtEstilo estilo, const char *s, int enfase, TxtFamilia familia) {
+  float x[REF_MAX + 1];
+  int ini[REF_MAX + 2], total = 0;
+  const char *p;
+  if (estilo != TXT_RM_19M || enfase || !s || !*s || !corpoFracionario(estilo)) return 0;
+  // N3: corpo da camada sem piso (o piso da camada ampliada muda o corpo de 19; o plano e do corpo de 19)
+  if (corpoAtual(estilo) != ESTILOS[estilo].corpo) return 0;
+  // N2: so espacos nao tem o que posicionar (a textura sairia vazia)
+  for (p = s; *p == ' '; p++) {}
+  if (!*p) return 0;
+  return refPlano(estilo, s, familia, x, ini, &total) > 0;
+}
+static int refLargura(TxtEstilo estilo, const char *s, TxtFamilia familia) {
+  float x[REF_MAX + 1];
+  int ini[REF_MAX + 2], total = 0;
+  if (refPlano(estilo, s, familia, x, ini, &total) < 0) return -1;
+  return (int)((float)total / ESC_T + 0.5f);
+}
+static SDL_Surface *rasterRef(TxtEstilo estilo, const char *s, SDL_Color cor, TxtFamilia familia) {
+  float x[REF_MAX + 1];
+  int ini[REF_MAX + 2], n, i, total = 0;
+  SDL_Surface *sf[REF_MAX + 1];
+  n = refPlano(estilo, s, familia, x, ini, &total);
+  if (n < 0) return rasterLinha(estilo, s, cor, familia, 0);
+  for (i = 0; i < n; i++) {
+    char c[8];
+    int len = ini[i + 1] - ini[i];
+    memcpy(c, s + ini[i], (size_t)len);
+    c[len] = 0;
+    sf[i] = c[0] == ' ' ? NULL : rasterLinha(estilo, c, cor, familia, 0);
+  }
+  return comporGlifos(sf, x, n, total, cor);
 }
 #endif
 
@@ -2327,6 +2458,16 @@ static int larguraLinhaMedir(TxtEstilo estilo, const char *s, TxtFamilia familia
   char limpo[1024], vis[1600];
 #ifdef NV_ANDROID
   if (tabAtivo(estilo, s, enfase)) { int tw = tabLargura(estilo, s, familia); if (tw >= 0) return tw; }
+  if (estilo == TXT_RM_19M && !enfase) {
+    // N1: a mesma string que linhaCache rasteriza (sem o decorativo sem glifo), senao medida e textura divergem.
+    char ref[1024];
+    TTF_Font *f0 = fonteDe(familia, estilo, s), *b1, *b2;
+    if (f0) {
+      altDe(familia, estilo, f0, &b1, &b2);
+      const char *sl = semDecorativoSemGlifo(f0, b1, b2, s, ref, sizeof ref);
+      if (*sl && refAtivo(estilo, sl, enfase, familia)) { int rw = refLargura(estilo, sl, familia); if (rw >= 0) return rw; }
+    }
+  }
 #endif
   TTF_Font *fl = fonteDe(familia, estilo, s), *a1, *a2;
   if (!fl) return 0;
