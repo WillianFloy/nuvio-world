@@ -716,6 +716,21 @@ int layout_modo_mobile(void);
 #define NV_CHROME_INSET     6.0f
 #define NV_ILHA_Y          NV_CHROME_TOP
 #define NV_ILHA_H          NV_CHROME_H
+// D12 (decisoes 2.32, T024, so Android): a barra do topo (Biblioteca / TV /
+// Ajustes) segue o CSS dos prototipos (chmais-v9 / busca-v9: .tabs top 46, pilula
+// de 52, avatar 52x52 em 46): topo 46, altura 52 (centro 72), sem trilha de
+// recuo (a pilula ocupa a altura toda). Valem em px REAIS de 1920 no tamanho
+// Medio do menu (menu.c, TB). A ilha NAO usa estes (segue NV_ILHA_TOPO_R). Fora
+// do Android ficam os do A27 acima.
+#ifdef NV_ANDROID
+#define NV_BARRA_TOP       46.0f
+#define NV_BARRA_H         52.0f
+#define NV_BARRA_INSET      0.0f
+#else
+#define NV_BARRA_TOP       NV_CHROME_TOP
+#define NV_BARRA_H         NV_CHROME_H
+#define NV_BARRA_INSET     NV_CHROME_INSET
+#endif
 // T007 (so Android): a ilha segue o prototipo (redesign-v3, ilhaRender: caixa a
 // 46 do topo e 56 da direita, em px REAIS de 1920; linha de 56 em repouso e nos
 // avisos). NV_ILHA_TOPO_V / NV_ILHA_DIR_V dao a ancora na tela virtual de quem

@@ -1705,11 +1705,23 @@ static float topoEscalaTexto(void) {
 #define TS(v)          (TK(v) * topoEscalaTamanho())
 // A trilha e o avatar acompanham a cápsula para manter o mesmo recuo.
 #define TOPO_X         (TK(NV_CHROME_EDGE) * topoFocoEscala)
+#ifdef NV_ANDROID
+// D12 (T024): a barra segue o CSS dos prototipos (topo 46, pilula 52, raio 26,
+// padding 22, gap 6, avatar 52 em 46). TB: medida do prototipo em px REAIS no
+// tamanho Medio (escala 1,15); Pequeno/Grande continuam proporcionais a ele.
+#define TB(v)          (TS(v) / 1.15f)
+#define TOPO_CY        TK(NV_BARRA_TOP + NV_BARRA_H * 0.5f)
+#define TOPO_PILULA_H  TB(NV_BARRA_H - 2.0f * NV_BARRA_INSET)
+#define TOPO_PAD       TB(22.0f)
+#define TOPO_VAO       TB(6.0f)
+#define TOPO_TRILHA    TB(NV_BARRA_INSET)
+#else
 #define TOPO_CY        TK(NV_CHROME_TOP + NV_CHROME_H * 0.5f)
 #define TOPO_PILULA_H  TS(NV_CHROME_H - 2.0f * NV_CHROME_INSET)
 #define TOPO_PAD       TS(22.0f)
 #define TOPO_VAO       TS(2.0f)
 #define TOPO_TRILHA    TS(NV_CHROME_INSET)
+#endif
 #define TOPO_ICONE     TS(26.0f)
 #define TOPO_ICON_VAO  TS(8.0f)
 #define TOPO_H         (TOPO_PILULA_H + 2.0f * TOPO_TRILHA)
@@ -1801,7 +1813,11 @@ static float topoMix(int id) { return topoMixAlfa[id]; }
 // Onde a tira comeca: centrada na Moderna; na Padrao alinhada a esquerda,
 // logo depois do avatar (o perfil abre a linha, como nas faixas de streaming).
 static float topoX0(const TopoTira *t) {
+#ifdef NV_ANDROID
+  if (topoPadrao()) return floorf(TOPO_X + TOPO_H + TB(34.0f));   // D12: avatar 64+52, abas em 150
+#else
   if (topoPadrao()) return floorf(TOPO_X + TOPO_H + TS(30.0f));
+#endif
   return floorf((NV_TELA_W - t->larg) * 0.5f);
 }
 // A TIRA DA PADRAO COM "ICONES E TEXTOS" (TCL, 20/11: "desconfigurado em
@@ -1819,10 +1835,18 @@ static float topoPadraoW(const TopoTira *t, int id, float txtEsc) {
 static void topoMedirPadrao(TopoTira *t) {
   float disp = NV_TELA_W - TOPO_RELOGIO - TS(24.0f) - topoX0(t), soma = 0.0f, fixo = 0.0f, txt = 0.0f;
   int k, passo;
+#ifdef NV_ANDROID
+  t->vao = TB(6.0f);
+  // D12: o respiro do prototipo (22) primeiro; se nao couber, o de antes (16, 10).
+  for (passo = 0; passo < 4; passo++) {
+    t->pad = passo == 0 ? TB(22.0f) : passo == 1 ? TS(16.0f) : TS(10.0f);
+    t->semIcone = passo == 3;
+#else
   t->vao = TS(6.0f);
   for (passo = 0; passo < 3; passo++) {
     t->pad = passo == 0 ? TS(16.0f) : TS(10.0f);
     t->semIcone = passo == 2;
+#endif
     soma = t->n > 1 ? (t->n - 1) * t->vao : 0.0f;
     for (k = 0; k < t->n; k++) soma += topoPadraoW(t, t->ordem[k], 1.0f);
     if (soma <= disp) break;
@@ -2004,8 +2028,13 @@ float menu_topo_padrao_base(void) {
   if (!topo() || !padrao()) return 0.0f;
   // TOPO_CY + meia pilula no maior zoom do foco (1,045) + o traco da pagina ativa.
   esc = topoEscalaTamanho() / (topoFocoEscala > 0.0f ? topoFocoEscala : 1.0f);
+#ifdef NV_ANDROID
+  b = TK(NV_BARRA_TOP + NV_BARRA_H * 0.5f) + TK(NV_BARRA_H - 2.0f * NV_BARRA_INSET) * (esc / 1.15f) * 1.045f * 0.5f
+    + TK(9.0f) * esc;   // D12: a pilula e a do prototipo (TB), o traco continua em TS
+#else
   b = TK(NV_CHROME_TOP + NV_CHROME_H * 0.5f) + TK(NV_CHROME_H - 2.0f * NV_CHROME_INSET) * esc * 1.045f * 0.5f
     + TK(9.0f) * esc;
+#endif
   return b * NV_MENU_ESCALA;
 }
 // World 23/11: onde as camadas que nascem da ilha do relogio (Central, Salvos,
