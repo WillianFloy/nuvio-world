@@ -387,7 +387,11 @@ static void gavetaDesenhar(Uint32 agora) {
     float ca = anim_clamp(k * 1.4f - 0.2f, 0.0f, 1.0f);
     gfx_sombra_sob((GfxRect){ R.x - 60.0f, R.y, R.w + 60.0f, R.h }, 1.0f, 0, 0.5f, 0, 0, 0, 0.55f * k, R, 0.0f, k);
     gfx_cor(R, 0.0f, sf[0], sf[1], sf[2], 1.0f);
+#ifdef NV_ANDROID
+    gfx_cor(v7_linha_px((GfxRect){ R.x, R.y, 1.0f, R.h }), 0.0f, sl[0], sl[1], sl[2], 1.0f);   // T023: 1 px do dispositivo
+#else
     gfx_cor((GfxRect){ R.x, R.y, 1.0f, R.h }, 0.0f, sl[0], sl[1], sl[2], 1.0f);
+#endif
     gfx_recorte(R.x, R.y, R.w, R.h);
     // O cabecalho: hora | nome  contagem ............ TITULO
     { float yc = PLR_GAV_CAB * 0.5f, xx = R.x + 32.0f, dirX = R.x + R.w - 32.0f;
@@ -417,7 +421,11 @@ static void gavetaDesenhar(Uint32 agora) {
         { TxtLinha lt = txt_linha_corta(TXT_G16B, up, 141, 141, 150, 255, dirX - xx - 24.0f);
           txt_desenhar_alpha(lt, dirX - (float)lt.w, yc - (float)lt.h * 0.5f, ca); }
       }
+#ifdef NV_ANDROID
+      gfx_cor(v7_linha_px((GfxRect){ R.x, PLR_GAV_CAB, R.w, 1.0f }), 0.0f, sl[0], sl[1], sl[2], ca); }
+#else
       gfx_cor((GfxRect){ R.x, PLR_GAV_CAB, R.w, 1.0f }, 0.0f, sl[0], sl[1], sl[2], ca); }
+#endif
     if (gav.corpo) {
       emGaveta = 1;
       gav.corpo((GfxRect){ R.x, PLR_GAV_CAB + 1.0f, R.w, NV_TELA_H - PLR_GAV_CAB - 1.0f }, ca, gav.u);

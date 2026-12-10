@@ -50,6 +50,21 @@ void v7_sup_cor(int nivel, float *r, float *g, float *b) {
     }
   }
 }
+// T023 (rodada 3): linha de 1 unidade alinhada a grade de pixels do DISPOSITIVO, com 1 px no minimo.
+// A 1280 uma unidade vale 0,667 px (pu = gfx_px_por_unidade() * gfx_escala()); a linha caia entre dois
+// pixels e sumia na TCL. As bordas sao arredondadas para o pixel mais proximo (a posicao do prototipo)
+// e a largura nunca fica abaixo de 1 px. Com pu >= 1 (1920, ou camada ampliada) a unidade ja cobre um
+// pixel inteiro: devolve `r` sem mudar (nada muda em 1080p).
+GfxRect v7_linha_px(GfxRect r) {
+  float pu = gfx_px_por_unidade() * gfx_escala(), x0, y0, x1, y1;
+  if (!(pu > 0.01f) || pu >= 0.999f) return r;
+  x0 = floorf(r.x * pu + 0.5f);
+  y0 = floorf(r.y * pu + 0.5f);
+  x1 = floorf((r.x + r.w) * pu + 0.5f); if (x1 < x0 + 1.0f) x1 = x0 + 1.0f;
+  y1 = floorf((r.y + r.h) * pu + 0.5f); if (y1 < y0 + 1.0f) y1 = y0 + 1.0f;
+  r.x = x0 / pu; r.y = y0 / pu; r.w = (x1 - x0) / pu; r.h = (y1 - y0) / pu;
+  return r;
+}
 #endif
 void v7_ac(float *r, float *g, float *b) { ajustes_acento(r, g, b); }
 void v7_acx(float *r, float *g, float *b) {

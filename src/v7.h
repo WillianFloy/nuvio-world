@@ -37,6 +37,9 @@ void v7_sup(int nivel, float *r, float *g, float *b);
 // final ser o da tabela x brilho, como o anel. Grafite: igual a v7_sup.
 // Aneis (gfx_anel, v7_anel) nao passam por gfx_tema_cor: esses usam v7_sup.
 void v7_sup_cor(int nivel, float *r, float *g, float *b);
+// T023 (rodada 3): alinha uma linha de 1 unidade a grade de pixels do dispositivo (borda = pixel mais
+// proximo, no minimo 1 px) para nao sumir a 1280 (0,667 px por unidade). Com >= 1 px por unidade, igual a `r`.
+GfxRect v7_linha_px(GfxRect r);
 #endif
 // A cor de destaque e a tinta que le sobre ela (o --ac e o --acx).
 void v7_ac(float *r, float *g, float *b);

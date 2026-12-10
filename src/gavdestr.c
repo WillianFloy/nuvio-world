@@ -124,7 +124,11 @@ void gavdestr_desenhar(Uint32 agora) {
       th = txt_linha(TXT_RM_26B, h, 244, 245, 248, 255);
       txt_desenhar(th, x, yc - (float)th.h * 0.5f);
       x += (float)th.w + 14.0f;
+#ifdef NV_ANDROID
+      gfx_cor(v7_linha_px((GfxRect){ x, yc - 12.0f, 1.0f, 24.0f }), 0, sl[0], sl[1], sl[2], 1.0f);   // T023: 1 px do dispositivo
+#else
       gfx_cor((GfxRect){ x, yc - 12.0f, 1.0f, 24.0f }, 0, sl[0], sl[1], sl[2], 1.0f);
+#endif
       x += 1.0f + 14.0f;
     }
     gfx_cor((GfxRect){ x, yc - 16.0f, 32, 32 }, 9.0f / 32.0f, s3[0], s3[1], s3[2], 1.0f);
@@ -132,7 +136,11 @@ void gavdestr_desenhar(Uint32 agora) {
     x += 32.0f + 14.0f;
     { TxtLinha tc = txt_linha_corta(TXT_RM_23S, G.cab, 243, 242, 239, 255, X + GD_W - 32.0f - x);
       txt_desenhar(tc, x, yc - (float)tc.h * 0.5f); } }
+#ifdef NV_ANDROID
+  gfx_cor(v7_linha_px((GfxRect){ X, 96.0f, GD_W, 1.0f }), 0, sl[0], sl[1], sl[2], 1.0f);   // T023: 1 px do dispositivo
+#else
   gfx_cor((GfxRect){ X, 96.0f, GD_W, 1.0f }, 0, sl[0], sl[1], sl[2], 1.0f);
+#endif
   // A pergunta e o que fica / o que some.
   y = 140.0f;
   y += txt_bloco(TXT_R8_44X, G.titulo, 255, 255, 255, X + 32.0f, y, GD_W - 64.0f, 52.0f, 1.0f, 3) + 30.0f;
