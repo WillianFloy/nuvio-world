@@ -2286,15 +2286,18 @@ static SDL_Surface *comporGlifos(SDL_Surface **sf, const float *x, int n, int to
   out = total > 0 && h > 0 ? nv_superficie(0, total, h, 32, SDL_PIXELFORMAT_ABGR8888) : NULL;
   if (out) SDL_FillRect(out, NULL, (Uint32)cor.r | (Uint32)cor.g << 8 | (Uint32)cor.b << 16);
   for (i = 0; i < n; i++) {
-    int px = (int)(x[i] + 0.5f), xx, yy;
+    int px = (int)floorf(x[i] + 0.5f), xx, yy;   // floorf: x[i] pode ser negativo (o "J" da T022)
     if (!sf[i]) continue;
     for (yy = 0; out && yy < sf[i]->h && yy < out->h; yy++) {
-      Uint32 *d = (Uint32 *)((Uint8 *)out->pixels + yy * out->pitch) + px;
+      Uint32 *d = (Uint32 *)((Uint8 *)out->pixels + yy * out->pitch);   // inicio da linha; o indice e px + xx
       const Uint32 *o = (const Uint32 *)((const Uint8 *)sf[i]->pixels + yy * sf[i]->pitch);
       for (xx = 0; xx < sf[i]->w && px + xx < out->w; xx++) {
-        Uint32 sa = o[xx] >> 24, da = d[xx] >> 24;
-        if (px + xx < 0 || !sa) continue;
-        d[xx] = (o[xx] & 0xFFFFFFu) | (sa + da * (255 - sa) / 255) << 24;
+        Uint32 sa, da;
+        if (px + xx < 0) continue;   // coluna fora da textura (px < 0): nao le d[xx] antes do buffer
+        sa = o[xx] >> 24;
+        if (!sa) continue;
+        da = d[px + xx] >> 24;
+        d[px + xx] = (o[xx] & 0xFFFFFFu) | (sa + da * (255 - sa) / 255) << 24;
       }
     }
     SDL_FreeSurface(sf[i]);
@@ -2526,8 +2529,11 @@ static int refPlano(TxtEstilo estilo, const char *s, TxtFamilia familia, float *
     // do Montserrat) para a direita: a origem do glifo cai em x = -minx da superficie (xstart de
     // TTF_Size_Internal) e a tinta comeca em x = 0. Colada na posicao da origem, a tinta saia
     // |minx| px a direita (o "j" de "janks" encostava no "a"). O recuo vem da fonte da FORMA (f).
-    // O PRIMEIRO glifo fica preso em x = 0 (a tinta nao sai da textura e a largura nao muda).
-    if (i > 0 && TTF_GlyphMetrics(f, (Uint16)cp[i], &minx, NULL, NULL, NULL, NULL) == 0 && minx < 0) x[i] += (float)minx;
+    // O PRIMEIRO glifo fica preso em x = 0 (a tinta nao sai da textura e a largura nao muda), exceto
+    // nos estilos de slot >= 1 (T022, rodada 2, item 4: o "J" de "Janks", Montserrat 500 19): la a
+    // origem do glifo cai em x = 0 como no Chromium e a coluna que sai da textura (alfa <= 3 de 255, so o
+    // antialias do gancho) e cortada por comporGlifos. Preso, o "J" saia 1 px a direita da tinta do Chromium.
+    if ((i > 0 || refSlot(estilo) >= 1) && TTF_GlyphMetrics(f, (Uint16)cp[i], &minx, NULL, NULL, NULL, NULL) == 0 && minx < 0) x[i] += (float)minx;
     pen += adv;
     if (i + 1 < n) {
       pen += TTF_GetFontKerningSizeGlyphs(rf, (Uint16)cp[i], (Uint16)cp[i + 1]);

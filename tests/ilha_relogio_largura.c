@@ -62,11 +62,13 @@ static float pxUn = 2.0f / 3.0f;
 float gfx_px_por_unidade(void) { return pxUn; }
 static GfxRect corRect[4];
 static float corOsd[4];   // gfx_osd_mult no instante de cada gfx_cor
+static float corRgb[4][3];   // a cor pedida a cada gfx_cor
 static int corN;
 float gfx_osd_mult = 1.0f;   // brilho da interface do player (gfx.c)
+int gfx_tema_preto;          // Preto puro (corviva.c)
 void gfx_cor(GfxRect r, float raio, float cr, float cg, float cb, float ca) {
-  (void)raio; (void)cr; (void)cg; (void)cb; (void)ca;
-  if (corN < 4) { corRect[corN] = r; corOsd[corN] = gfx_osd_mult; }
+  (void)raio; (void)ca;
+  if (corN < 4) { corRect[corN] = r; corOsd[corN] = gfx_osd_mult; corRgb[corN][0] = cr; corRgb[corN][1] = cg; corRgb[corN][2] = cb; }
   corN++;
 }
 #endif
@@ -329,18 +331,30 @@ int main(void) {
     }
     pxUn = 2.0f / 3.0f; }
   // Rodada 3 (item 2): no player gfx_osd_mult = 0,80 (brilho padrao) escurecia o fio, e o tema Preto
-  // puro o rebaixava de novo ((52,52,59) -> (38,38,46)). O fio sai SEM o brilho; o ponto continua com
-  // ele (nao e do item), e o valor volta como estava.
-  { int f;
-    for (f = 0; f < 2; f++) {
-      corN = 0; gfx_osd_mult = 0.8f;
-      desempenho_linha(f ? DS_MENOR : DS_MINIMO, 1500.0f, 28.0f, 1.0f);
-      assert(corN >= 2);
-      assert(corOsd[0] == 1.0f);   // o fio: sem brilho
-      assert(corOsd[1] == 0.8f);   // o ponto: como estava
-      assert(gfx_osd_mult == 0.8f);   // restaurado
-      gfx_osd_mult = 1.0f;
-    } }
+  // puro o rebaixava de novo ((52,52,59) -> (38,38,46)). O fio sai SEM o brilho. T022 rodada 2 (item 1):
+  // o ponto tambem sai sem o brilho ((83,164,116) em vez de (111,220,155)); o valor volta como estava.
+  // T022 rodada 2 (item 2): o fio no Preto puro e #26262a; gfx_tema_cor (gfx.c, temaV) rebaixa o cinza
+  // escuro, entao o medidor entrega a pre-imagem: v' = 0,051 + v x 0,149 / 0,20.
+  { int f, t;
+    for (t = 0; t < 2; t++) {
+      gfx_tema_preto = t;
+      for (f = 0; f < 2; f++) {
+        corN = 0; gfx_osd_mult = 0.8f;
+        desempenho_linha(f ? DS_MENOR : DS_MINIMO, 1500.0f, 28.0f, 1.0f);
+        assert(corN >= 2);
+        assert(corOsd[0] == 1.0f);   // o fio: sem brilho
+        assert(corOsd[1] == 1.0f);   // o ponto: sem brilho
+        assert(gfx_osd_mult == 0.8f);   // restaurado
+        if (t) {   // Preto puro: v = 0,051 + c/255 x 0,745 devolve #26262a (38,38,42)
+          assert(fabsf((corRgb[0][0] - 0.051f) * (0.20f / 0.149f) * 255.0f - 38.0f) < 0.5f);
+          assert(fabsf((corRgb[0][2] - 0.051f) * (0.20f / 0.149f) * 255.0f - 42.0f) < 0.5f);
+          assert(corRgb[0][2] - corRgb[0][0] <= 0.025f && corRgb[0][2] <= 0.20f);   // o tema ainda o toma por superficie
+        } else {   // Grafite: #34343b (52,52,59), claro demais para o tema
+          assert(fabsf(corRgb[0][0] * 255.0f - 52.0f) < 0.5f && fabsf(corRgb[0][2] * 255.0f - 59.0f) < 0.5f);
+        }
+        gfx_osd_mult = 1.0f;
+      } }
+    gfx_tema_preto = 0; }
 #endif
   // Grande: a ilha vale a largura do painel (GR_W), a reserva nao pode ser menor.
   medidor = DS_GRANDE;

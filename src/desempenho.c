@@ -144,14 +144,24 @@ void desempenho_linha(int forma, float x, float yc, float a) {
     // (0,163-0,051) x 0,20/0,149 = 0,150 = 38; 0,231 x 0,8 = 0,185 -> 0,180 = 46, medido na TCL). O texto
     // da linha nao passa por esse brilho (o tint do GFX_TEXTO e branco). O fio e um filete fixo do
     // medidor (#34343b, claro o bastante para o tema nao o tocar, 0,231 > 0,20): sai sem o brilho.
+    // Rodada 2 (T022, item 2): `--sfl` do v3 e #34343b no Grafite e #26262a no Preto puro (CSS :44). No
+    // Preto puro gfx_tema_cor rebaixa o cinza escuro (temaV), entao o fio entrega a PRE-IMAGEM de
+    // #26262a (38,38,42): v' = 0,051 + v x 0,149 / 0,20 = (0,1620; 0,1620; 0,1737). Grafite fica
+    // como estava (0,231 > 0,20: o tema nao toca).
     { float osd = gfx_osd_mult;
       gfx_osd_mult = 1.0f;
-      gfx_cor((GfxRect){ fx, fy, fw, fh }, 0.0f, 0.204f, 0.204f, 0.231f, a);
+      if (gfx_tema_preto) gfx_cor((GfxRect){ fx, fy, fw, fh }, 0.0f, 0.1620f, 0.1620f, 0.1737f, a);
+      else gfx_cor((GfxRect){ fx, fy, fw, fh }, 0.0f, 0.204f, 0.204f, 0.231f, a);
       gfx_osd_mult = osd; } }
   x += DSV3_FIO_W + DSV3_GAP;
   // .dot: 10x10 redondo, #6fdc9b (ambar #f5b942 abaixo de 45 fps)
-  if (lento()) gfx_cor((GfxRect){ x, yc - DSV3_PONTO * 0.5f, DSV3_PONTO, DSV3_PONTO }, 0.5f, 0.961f, 0.725f, 0.259f, a);
-  else gfx_cor((GfxRect){ x, yc - DSV3_PONTO * 0.5f, DSV3_PONTO, DSV3_PONTO }, 0.5f, 0.435f, 0.863f, 0.608f, a);
+  // Rodada 2 (T022, item 1): no player o brilho da interface (gfx_osd_mult) escurecia o ponto a 75%
+  // ((83,164,116) em vez de (111,220,155)); como o fio, sai sem o brilho.
+  { float osd = gfx_osd_mult;
+    gfx_osd_mult = 1.0f;
+    if (lento()) gfx_cor((GfxRect){ x, yc - DSV3_PONTO * 0.5f, DSV3_PONTO, DSV3_PONTO }, 0.5f, 0.961f, 0.725f, 0.259f, a);
+    else gfx_cor((GfxRect){ x, yc - DSV3_PONTO * 0.5f, DSV3_PONTO, DSV3_PONTO }, 0.5f, 0.435f, 0.863f, 0.608f, a);
+    gfx_osd_mult = osd; }
   x += DSV3_PONTO + DSV3_GAP;
   txt_desenhar_alpha(L.fps, x, yc - (float)L.fps.h * 0.5f, a);
   x += (float)L.fps.w;
@@ -263,9 +273,14 @@ static float snapU(float v) { return floorf(v + 0.5f); }
 // Uma estatistica: rotulo (TXT_RL_19, Montserrat 500 19, #a9a9b1), espaco, valor (TXT_RB_19, 700 19, #fff).
 static void statG(const char *k, const char *v, float x, float y, float a) {
   TxtLinha lk = txt_linha(TXT_RL_19, k, 169, 169, 177, 255), lv = txt_linha(TXT_RB_19, v, 255, 255, 255, 255);
-  float yc = y + GR_ST_LH * 0.5f;
-  txt_desenhar_alpha(lk, x, yc - (float)lk.h * 0.5f, a);
-  txt_desenhar_alpha(lv, x + (float)lk.w + GR_ESPACO, yc - (float)lk.h * 0.5f, a);
+  // Rodada 2 (T022, item 3): centrar a textura (yc - h/2) punha a linha de base 1 unidade abaixo da do
+  // Chromium (textura de 24 unidades, linha de base em 19,5 a 2/3 ou 19 a 1,0; no CSS a base fica a 18 do
+  // topo da linha de 23). A 1280 isso e +0,67 px em todas as linhas e, com o encaixe do texto no pixel,
+  // dava +0,3 / +0,7 / +1,0 px nas linhas 1 / 2 / 3 (medido na TCL: +0,4 / +0,9 / +1,6 a 1920). Com a base
+  // a 18 do topo o erro cai a +0,3 / -0,3 / 0,0 px (so o arredondamento do encaixe).
+  float yt = y + GR_ST_LH * 0.5f - (float)lk.h * 0.5f + (gfx_px_por_unidade() * gfx_escala() < 0.99f ? -1.0f : -0.5f);
+  txt_desenhar_alpha(lk, x, yt, a);
+  txt_desenhar_alpha(lv, x + (float)lk.w + GR_ESPACO, yt, a);
 }
 
 static void painel(GfxRect r, float a) {
