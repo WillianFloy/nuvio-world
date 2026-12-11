@@ -40,9 +40,12 @@ int ilhasalvar_pergunta_aberta(void) { return perguntaAberta; }
 #ifdef NV_ANDROID
 // T015 (desfazer a remocao feita pelo painel). `rem`: o que saiu, enquanto o aviso esta na tela.
 // `ped`: o CH+ ja foi aceito e espera a remocao confirmar (ou falhar) no Nuvio, Trakt e Simkl.
-static struct { int ativo; CatItem ci; int indice, cat; long long quandoS; } rem;
-static struct { int ativo, localFeito; CatItem ci; int indice, cat; long long quandoS; Uint32 desde; } ped;
+// `salvo`: a copia do item da lista LOCAL antes de sair (indice >= 0); indice -1 = so a conta/o catalogo
+// o tinha (a uniao o poe DEPOIS dos locais: nao pode virar local ao voltar).
+static struct { int ativo; CatItem ci; int indice, cat; SalvoItem salvo; } rem;
+static struct { int ativo, localFeito; CatItem ci; int indice, cat; SalvoItem salvo; Uint32 desde; } ped;
 static char voltouImdb[24];
+static char desfeitoImdb[24];   // o ultimo titulo cuja remocao foi desfeita (vale ate nova remocao pelo painel)
 static unsigned remSerie;
 #endif
 
@@ -53,6 +56,7 @@ void ilhasalvar_abrir_sessao(void) {
   memset(&rem, 0, sizeof rem);   // outro perfil: nada do anterior volta
   memset(&ped, 0, sizeof ped);
   voltouImdb[0] = 0;
+  desfeitoImdb[0] = 0;
 #endif
   memset(opcao, 0, sizeof opcao); memset(&pendente, 0, sizeof pendente);
 }
@@ -81,12 +85,14 @@ static int gravarRede(const CatItem *ci, int entrar) {
   if (ajustes_fonte_biblioteca() == AJ_SALVOS_SIMKL) return simkl_lista_tipo(ci->imdb, ci->tipo, entrar) != 0;
   return 1;
 }
-// `indice` >= 0 (so ao entrar): o titulo volta a essa posicao da lista local, com a data `quandoS`
-// (T015, desfazer a remocao pelo painel). -1 / 0 = no fim, agora: o gesto de sempre. Devolve o
-// retorno da rede (gravarRede).
-static int gravarListaEm(const CatItem *ci, int entrar, int indice, long long quandoS) {
+// T015, desfazer a remocao pelo painel. `indice` >= 0 (so ao entrar): o titulo volta a essa posicao da
+// lista local, com os dados de `antes`. `semLocal` (so ao entrar): o titulo nao estava na lista local
+// (so a conta/o catalogo o tinha): vai so o gesto para a conta, a lista local nao ganha o titulo.
+// -1 / NULL / 0 = o gesto de sempre (no fim, agora). Devolve o retorno da rede (gravarRede).
+static int gravarListaEm(const CatItem *ci, int entrar, int indice, const SalvoItem *antes, int semLocal) {
   int rede;
-  if (entrar && indice >= 0) salvos_definir_em(ci, indice, quandoS);
+  if (entrar && semLocal) salvos_gesto_sem_local(ci, 1);
+  else if (entrar && indice >= 0) salvos_definir_em(ci, indice, antes);
   else salvos_definir(ci, entrar);
   atividade_salvo(ci, entrar);
   rede = gravarRede(ci, entrar);
@@ -94,7 +100,7 @@ static int gravarListaEm(const CatItem *ci, int entrar, int indice, long long qu
   desc_remontar_fileiras();
   return rede;
 }
-static void gravarLista(const CatItem *ci, int entrar) { (void)gravarListaEm(ci, entrar, -1, 0); }
+static void gravarLista(const CatItem *ci, int entrar) { (void)gravarListaEm(ci, entrar, -1, NULL, 0); }
 #else
 static void gravarLista(const CatItem *ci, int entrar) {
   salvos_definir(ci, entrar);
@@ -228,6 +234,7 @@ void ilhasalvar_passo(Uint32 agora) {
 void ilhasalvar_remocao_guardar(const CatItem *ci) {
   const SalvoItem *s;
   memset(&rem, 0, sizeof rem);
+  desfeitoImdb[0] = 0;
   if (!ci || !ci->imdb[0]) return;
   // O mesmo titulo removido de novo enquanto um desfazer espera: o dono mudou de ideia, o pedido cai
   // (senao ele voltaria a salvar um titulo que acabou de sair).
@@ -239,7 +246,7 @@ void ilhasalvar_remocao_guardar(const CatItem *ci) {
   rem.ci = *ci;
   rem.indice = salvos_indice(ci->imdb);
   s = salvos_item(rem.indice);
-  rem.quandoS = s ? s->quandoS : 0;
+  if (s) rem.salvo = *s;
   rem.cat = sorg_categoria_de(ci->imdb);
   rem.ativo = 1;
   remSerie++;
@@ -256,14 +263,21 @@ int ilhasalvar_remocao_pedida(void) { return ped.ativo; }
 static int redeViva(void) { return trakt_operacao_estado(1) == 1 || simkl_lista_estado() == SMK_OP_PENDENTE; }
 static int escritaViva(void) { return redeViva() || ctx_lista_pendente(); }
 
+// So na espera da rede (o local ja voltou): o titulo segue salvo? Quem estava na lista local: a lista
+// local. Quem so a conta/o catalogo tinha voltou sem entrar na local: vale a marca do catalogo.
+static int estaSalvo(void) {
+  return salvos_tem(ped.ci.imdb) || (ped.indice < 0 && cat_imdb_na_lista_fonte(ped.ci.imdb));
+}
+
 static void remExecutar(void) {
   // Ja de volta (outro caminho o salvou de novo): so a categoria, sem repetir a gravacao.
   if (!ped.localFeito) {
     int jaTem = salvos_tem(ped.ci.imdb), rede = 1;
-    if (!jaTem) rede = gravarListaEm(&ped.ci, 1, ped.indice, ped.quandoS);
+    if (!jaTem) rede = gravarListaEm(&ped.ci, 1, ped.indice, &ped.salvo, ped.indice < 0);
     ped.localFeito = 1;
     if (ped.cat) sorg_mover(ped.ci.imdb, ped.cat);
     snprintf(voltouImdb, sizeof voltouImdb, "%s", ped.ci.imdb);
+    snprintf(desfeitoImdb, sizeof desfeitoImdb, "%s", ped.ci.imdb);
     if (!rede) {
       if (redeViva()) { ped.localFeito = 2; return; }   // recusado por escrita viva: tenta de novo quando liberar
       printf("[ilhasalvar] desfazer: o servico recusou o pedido de %s\n", ped.ci.imdb);
@@ -271,7 +285,7 @@ static void remExecutar(void) {
   } else if (ped.localFeito == 2) {
     // So a rede: o local, a conta e a marca ja voltaram. Se o titulo saiu de novo nesse meio tempo,
     // nao ha o que repetir.
-    if (!salvos_tem(ped.ci.imdb)) {
+    if (!estaSalvo()) {
       printf("[ilhasalvar] desfazer cancelado: %s nao esta mais salvo\n", ped.ci.imdb);
       fflush(stdout);
       ped.ativo = 0;
@@ -305,13 +319,19 @@ int ilhasalvar_remocao_desfazer(void) {
   if (ped.ativo) return 1;   // ja aceito
   if (!rem.ativo) return 0;
   ped.ativo = 1; ped.localFeito = 0; ped.desde = SDL_GetTicks();
-  ped.ci = rem.ci; ped.indice = rem.indice; ped.cat = rem.cat; ped.quandoS = rem.quandoS;
+  ped.ci = rem.ci; ped.indice = rem.indice; ped.cat = rem.cat; ped.salvo = rem.salvo;
   rem.ativo = 0;
   if (escritaViva()) {
     printf("[ilhasalvar] desfazer aceito: espera a remocao de %s confirmar\n", ped.ci.imdb);
     fflush(stdout);
   } else remExecutar();
   return 1;
+}
+
+// 1 se a remocao de `imdb` pelo painel foi DESFEITA (o titulo esta salvo de novo, mesmo que so na conta
+// ou no catalogo): o espelho do 2xx da remocao (ctxmenu.c) nao pode tirar a marca dele.
+int ilhasalvar_remocao_desfeita(const char *imdb) {
+  return desfeitoImdb[0] && imdb && salvos_mesmo_titulo(desfeitoImdb, imdb);
 }
 
 // O titulo que acabou de voltar (uma vez); o painel leva o foco a ele.

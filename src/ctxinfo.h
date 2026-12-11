@@ -106,5 +106,8 @@ void ctxinfo_r8(const CatItem *ci, const CtxInfoEstado *st, CtxInfoR8 *o);
 // `a` <= 0 so mede. Devolve a altura. Medidas em px reais (layout 1920 x 1080).
 #define CTXI_SALVO_W 510.0f
 float ctxinfo_salvo(const CatItem *ci, const CtxInfoEstado *st, float x, float y, float a);
+// A nota e a meta que a LINHA do painel mostra para `imdb`: o cartao as usa quando a copia do
+// catalogo nao as traz (chip IMDb e ano iguais aos da linha). salvospainel.c chama ao abrir o menu.
+void ctxinfo_salvo_linha(const char *imdb, int nota, const char *meta);
 #endif
 #endif

@@ -1368,7 +1368,7 @@ void ctx_atualizar(float dt, Uint32 agora) {
 #ifdef NV_ANDROID
             // T015 R5: remocao pelo painel ja desfeita (o titulo esta salvo de novo): o espelho do 2xx
             // nao pode tirar a marca do catalogo de um titulo salvo.
-            if (!(paraPainelTV && !intencao && salvos_tem(operacaoImdb))) {
+            if (!(paraPainelTV && !intencao && (salvos_tem(operacaoImdb) || ilhasalvar_remocao_desfeita(operacaoImdb)))) {
 #endif
             cat_definir_na_lista(atual, intencao);
             cat_definir_na_lista_imdb(operacaoImdb, intencao);

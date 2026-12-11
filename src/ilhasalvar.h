@@ -60,6 +60,8 @@ void ilhasalvar_remocao_soltar(void);
 int  ilhasalvar_remocao_pedida(void);
 void ilhasalvar_remocao_passo(void);
 const char *ilhasalvar_remocao_voltou(void);
+// R7: 1 se a remocao de `imdb` foi desfeita (o espelho do 2xx da remocao nao pode desmarcar o titulo).
+int  ilhasalvar_remocao_desfeita(const char *imdb);
 #endif
 
 // 1 enquanto a pergunta esta na tela (testes).

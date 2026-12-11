@@ -60,6 +60,11 @@ const char *spainel_foco_social(void);
 int  spainel_n_fundos(void);
 // Quantas linhas da aba Salvos estao em "Continuar" (com progresso). Testes.
 int  spainel_n_continuar(void);
+#ifdef NV_ANDROID
+// Testes (T015): quantas linhas a aba Salvos tem e o id de cada uma, na ordem exibida.
+int  spainel_n_linhas(void);
+const char *spainel_linha_id(int i);
+#endif
 
 // IMDb do titulo que o dono escolheu, ou NULL. Consumido uma vez. Quem resolve
 // o id no catalogo e abre o detalhe e o roteador (app.c) — o painel nao conhece

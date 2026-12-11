@@ -277,7 +277,7 @@ void salvos_ao_definir(void (*f)(const CatItem *ci, int salvo)) { aoDefinir = f;
 
 #ifdef NV_ANDROID
 static int reinserirPos = -1;
-static long long reinserirQuando;
+static const SalvoItem *reinserirItem;
 #endif
 static int definir(const CatItem *ci, int salvo, int gesto) {
   int k;
@@ -316,8 +316,9 @@ static int definir(const CatItem *ci, int salvo, int gesto) {
       s->nota = ci->nota;
       s->quandoS = (long long)time(NULL); }
 #ifdef NV_ANDROID
-    // T015 (desfazer a remocao pelo painel): o titulo volta na POSICAO e com a data de antes.
-    if (reinserirQuando > 0) itens[nItens - 1].quandoS = reinserirQuando;
+    // T015 (desfazer a remocao pelo painel): o titulo volta na POSICAO e com os dados de antes (data,
+    // nota, meta): a ordem exibida usa todos eles (Recentes, Ano, Nota).
+    if (reinserirItem) itens[nItens - 1] = *reinserirItem;
     if (reinserirPos >= 0 && reinserirPos < nItens - 1) {
       SalvoItem volta = itens[nItens - 1];
       memmove(&itens[reinserirPos + 1], &itens[reinserirPos],
@@ -346,14 +347,20 @@ int salvos_indice(const char *imdb) {
   if (!carregado) salvos_iniciar();
   return acharLocal(imdb);
 }
-// Poe o titulo de volta em `indice` (fora da faixa = no fim) com a data `quandoS` (0 = agora). O
-// gesto vai para a conta como em salvos_definir.
-int salvos_definir_em(const CatItem *ci, int indice, long long quandoS) {
+// Poe o titulo de volta em `indice` (fora da faixa = no fim) com os dados que ele tinha (`antes`, a
+// copia tirada antes de sair; NULL = os de `ci`, agora). O gesto vai para a conta como em salvos_definir.
+int salvos_definir_em(const CatItem *ci, int indice, const SalvoItem *antes) {
   int r;
-  reinserirPos = indice; reinserirQuando = quandoS;
+  reinserirPos = indice; reinserirItem = antes;
   r = definir(ci, 1, 1);
-  reinserirPos = -1; reinserirQuando = 0;
+  reinserirPos = -1; reinserirItem = NULL;
   return r;
+}
+// So o gesto para a conta (salvos_ao_definir), sem tocar na lista LOCAL: devolver um titulo que a
+// lista local nunca teve (so a conta/o catalogo o tinha) nao pode cria-lo na lista local, porque a
+// uniao poe a lista local ANTES do catalogo e o titulo mudaria de lugar na tela.
+void salvos_gesto_sem_local(const CatItem *ci, int salvo) {
+  if (ci && ci->imdb[0] && aoDefinir) aoDefinir(ci, salvo);
 }
 #endif
 void salvos_remover_remoto(const char *id) {

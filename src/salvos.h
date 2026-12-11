@@ -94,10 +94,13 @@ int  salvos_tem(const char *imdb);
 int  salvos_definir(const CatItem *ci, int salvo);
 #ifdef NV_ANDROID
 // T015 (Salvos, desfazer a remocao pelo painel; so a TV): posicao do titulo na lista LOCAL (-1 =
-// nao esta nela) e o gesto inverso, que o poe de volta em `indice` com a data `quandoS` (0 = agora).
-// O gesto chega a conta (salvos_ao_definir) como o de salvos_definir.
+// nao esta nela) e o gesto inverso, que o poe de volta em `indice` com os dados de `antes` (a copia
+// tirada antes de sair; NULL = os de `ci`, agora). O gesto chega a conta (salvos_ao_definir) como o
+// de salvos_definir. `salvos_gesto_sem_local`: so o gesto para a conta, sem mexer na lista local
+// (titulo que a lista local nunca teve).
 int  salvos_indice(const char *imdb);
-int  salvos_definir_em(const CatItem *ci, int indice, long long quandoS);
+int  salvos_definir_em(const CatItem *ci, int indice, const SalvoItem *antes);
+void salvos_gesto_sem_local(const CatItem *ci, int salvo);
 #endif
 void salvos_remover_remoto(const char *id); // No outbound gesture.
 // Quem quer saber de CADA gesto de salvar/tirar (app.c liga o jornal da conta,

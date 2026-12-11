@@ -537,6 +537,7 @@ void ctxinfo_sobre_arte(const CatItem *ci, const CtxInfoEstado *st, GfxRect r, f
 // #b9b9c0, "ONDE PAROU" 600 19 #9a9aa3, "T1E3 · faltam 32 min" 600 22, barra de 4 px e os
 // amigos 500 19 #9a9aa3. Cada bloco so existe quando o titulo tem o dado.
 #include "v7.h"
+#include "salvos.h"
 #include <stdlib.h>
 #define SV_RAIO     24.0f
 #define SV_ARTE_H  240.0f
@@ -547,21 +548,42 @@ void ctxinfo_sobre_arte(const CatItem *ci, const CtxInfoEstado *st, GfxRect r, f
 #define SV_SIN_MAX    4
 static float c8(int v) { return (float)v / 255.0f; }
 
-// O ano: da data de estreia ou do primeiro "19xx"/"20xx" solto da meta.
-static int svAno(const CatItem *ci) {
+// O que a LINHA da lista mostra deste titulo (nota e meta de salvospainel.c). A copia do catalogo
+// que o menu usa pode vir sem nota, sem meta e sem data de estreia (titulo salvo pela pagina dele
+// e so existente no catalogo como fileira "nua"): o cartao completa com o que a linha tem.
+static struct { char id[48]; int nota; char meta[200]; } svLinha;
+void ctxinfo_salvo_linha(const char *imdb, int nota, const char *meta) {
+  snprintf(svLinha.id, sizeof svLinha.id, "%s", imdb ? imdb : "");
+  svLinha.nota = nota;
+  snprintf(svLinha.meta, sizeof svLinha.meta, "%s", meta ? meta : "");
+}
+static int svDaLinha(const CatItem *ci) {
+  return svLinha.id[0] && ci->imdb[0] && salvos_mesmo_titulo(svLinha.id, ci->imdb);
+}
+
+// O primeiro "19xx"/"20xx" solto de uma meta ("2026", "2022 · 3 temporadas"); 0 se nao ha.
+static int svAnoMeta(const char *meta) {
   const char *p;
-  if (isdigit((unsigned char)ci->dataEstreia[0]) && isdigit((unsigned char)ci->dataEstreia[3])) {
-    int v = atoi(ci->dataEstreia);   // "2011-03-04" -> 2011
-    if (v >= 1900 && v <= 2099) return v;
-  }
-  for (p = ci->meta; *p; p++)
-    if ((p == ci->meta || !isdigit((unsigned char)p[-1])) && (p[0] == '1' || p[0] == '2') &&
+  for (p = meta; *p; p++)
+    if ((p == meta || !isdigit((unsigned char)p[-1])) && (p[0] == '1' || p[0] == '2') &&
         isdigit((unsigned char)p[1]) && isdigit((unsigned char)p[2]) && isdigit((unsigned char)p[3]) &&
         !isdigit((unsigned char)p[4])) {
       int v = atoi(p);
       if (v >= 1900 && v <= 2099) return v;
     }
   return 0;
+}
+
+// O ano: da data de estreia, da meta do titulo ou, na falta delas, da meta que a linha mostra.
+static int svAno(const CatItem *ci) {
+  int v;
+  if (isdigit((unsigned char)ci->dataEstreia[0]) && isdigit((unsigned char)ci->dataEstreia[3])) {
+    v = atoi(ci->dataEstreia);   // "2011-03-04" -> 2011
+    if (v >= 1900 && v <= 2099) return v;
+  }
+  v = svAnoMeta(ci->meta);
+  if (!v && svDaLinha(ci)) v = svAnoMeta(svLinha.meta);
+  return v;
 }
 
 // Um chip: fundo #26262c, raio 8, texto 600 18 #f2f2f4 com 10 px de cada lado e 4 em cima/embaixo.
@@ -596,6 +618,7 @@ static float svLayout(const CatItem *ci, const CtxInfoEstado *st, float x, float
     // A nota e a mesma que a linha da lista mostra: sem a do resumo (o MDBList desligado nao a traz),
     // vale a do proprio titulo (`ci->nota`, a que a linha le); o interruptor da nota IMDb manda.
     int imdb = m.cru[EX_IMDB] > 0 ? m.cru[EX_IMDB] : ci->nota;
+    if (imdb <= 0 && svDaLinha(ci)) imdb = svLinha.nota;
     int n = imdb > 0 && ajustes_nota_titulo(EX_IMDB), a4 = svAno(ci), algum;
     nota[0] = ano[0] = 0;
     if (n) snprintf(nota, sizeof nota, idioma_ponto_decimal(ajustes_idioma()) ? "IMDb %d.%d" : "IMDb %d,%d",

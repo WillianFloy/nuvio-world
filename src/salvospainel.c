@@ -34,6 +34,9 @@
 #include "pessoas.h"
 #include "catalogo.h"
 #include "ctxmenu.h"
+#ifdef NV_ANDROID
+#include "ctxinfo.h"
+#endif
 #include "gfx.h"
 #include "text.h"
 #include "tex_cache.h"
@@ -2244,6 +2247,9 @@ static void abrirMenu(void) {
   if (foco + 1 < nLinhas) snprintf(menuProximo, sizeof menuProximo, "%s", linhas[foco + 1].id);
   else if (foco > 0) snprintf(menuProximo, sizeof menuProximo, "%s", linhas[foco - 1].id);
   ctx_inline_pedir(1);
+#ifdef NV_ANDROID
+  ctxinfo_salvo_linha(l->id, l->nota, l->meta);
+#endif
   ctx_abrir_salvo(&c);
 }
 
@@ -5660,3 +5666,8 @@ const char *spainel_foco_social(void) {
 }
 
 int spainel_n_continuar(void) { if (listaVelha()) reconstruir(); return nCont; }
+#ifdef NV_ANDROID
+// Testes (T015): a ordem EXIBIDA da aba Salvos, linha a linha (NULL fora da faixa).
+int spainel_n_linhas(void) { if (listaVelha()) reconstruir(); return nLinhas; }
+const char *spainel_linha_id(int i) { if (listaVelha()) reconstruir(); return i >= 0 && i < nLinhas ? linhas[i].id : NULL; }
+#endif
