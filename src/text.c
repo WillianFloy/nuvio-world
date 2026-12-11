@@ -577,7 +577,7 @@ static const struct { int corpo, peso, fam; } ESTILOS[TXT_NFONTES] = {
   { 40, PESO_EXTRA,  A_MONT },   // TXT_RM_40X
 #ifdef NV_ANDROID
   { NV_FT_PG_RELOGIO, PESO_BOLD, A_MONT },   // TXT_RELOGIO_G3: Montserrat 700 26 (.ln .h)
-  { 18, PESO_MONO_M  },  // TXT_QR_END: JetBrains Mono 500 (.end; o corpo 24 do CSS e da T008)
+  { 24, PESO_MONO_M  },  // TXT_QR_END: JetBrains Mono 500 24 (qrp app.css:52 .end; T008)
   { 18, PESO_MONO_BD },  // TXT_QR_COD: JetBrains Mono 700 (#vc; corpo do CSS e da T008)
   { 19, PESO_MONO_M  },  // TXT_LOGIN_END: JetBrains Mono 500 19 (login/app.css .end)
 #else
@@ -699,6 +699,7 @@ static const struct { int corpo, peso, fam; } ESTILOS[TXT_NFONTES] = {
   { 14, PESO_SEMI, A_MONT },     // TXT_EP_14S (T016: contagem de comentarios, v7 `.cnt` 600 14)
   { 15, PESO_SEMI, A_MONT },     // TXT_EP_15S (T016: chips de nota e teclas do painel de notas, v7 600 15)
   { 16, PESO_MEDIUM, A_MONT },   // TXT_EP_16M (T016 R2: data e rodape do cartao de comentario, v7 500 16)
+  { 20, PESO_MONO_M },           // TXT_QR_END20 (T008 R3: endereco do QR compacto, qrp COMP `.end` 20, JetBrains Mono 500)
 #endif
 };
 

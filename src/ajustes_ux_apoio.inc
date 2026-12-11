@@ -70,15 +70,31 @@ static void apoioDesenhar(void) {
 #ifdef NV_TOUCH_UI
   if (ajTelaCheia()) { apoioDesenharTelefone(); return; }
 #endif
+#ifdef NV_ANDROID
+  const float lado = 354.0f, gap = 100.0f, pad = 44.0f;   // qrp: o QR tem 300; o ladrilho 300 + 2*27 (pad = 300*.09)
+#else
   const float lado = 300.0f, gap = 100.0f, pad = 44.0f;
+#endif
   int n = apoio_n(), i;
   float total = n > 0 ? (float)n * lado + (float)(n - 1) * gap : 0.0f;
   float w = total + 2 * pad + 120.0f, h, y, x0;
   GfxRect m;
+#ifdef NV_ANDROID
+  float bloco = 0.0f;
+#endif
   AjDica d[1] = { { "Voltar", "Fechar" } };
   float dw = ajDicasLargura(d, 1);
   if (w < 760.0f) w = 760.0f;
+#ifdef NV_ANDROID
+  // T008: o bloco compacto do qrp por servico (ladrilho, endereco inteiro, nome); a altura e a do mais alto.
+  for (i = 0; i < n; i++) {
+    float hi = apoio_bloco(apoio_qual(i), -9999.0f, 0.0f, lado, lado + gap * 0.8f, 0.0f);
+    if (hi > bloco) bloco = hi;
+  }
+  h = 84.0f + 80.0f + 34.0f + bloco + pad;
+#else
   h = 84.0f + 80.0f + 34.0f + lado + 22.0f + 64.0f + 12.0f + 30.0f + pad;
+#endif
   m = (GfxRect){ (NV_VTELA_W - w) * 0.5f, (NV_VTELA_H - h) * 0.5f, w, h };
   ajVeuModal();
   ajIlha(m, 36, 1, 1);
@@ -92,10 +108,14 @@ static void apoioDesenhar(void) {
   for (i = 0; i < n; i++) {
     int q = apoio_qual(i);
     float qx = x0 + (float)i * (lado + gap);
+#ifdef NV_ANDROID
+    apoio_bloco(q, qx, y, lado, lado + gap * 0.8f, 1.0f);
+#else
     TxtLinha u = txt_linha_corta(TXT_V2_18, apoio_url_curta(q), 243, 242, 239, 255, lado + gap * 0.8f);
     apoio_qr(q, qx, y, lado, 1.0f);
     apoio_rotulo(q, qx + lado * 0.5f, y + lado + 22, 64.0f, 1, 1.0f);
     txt_desenhar_alpha(u, qx + (lado - (float)u.w) * 0.5f, y + lado + 22 + 64 + 12, 0.62f);
+#endif
   }
 }
 

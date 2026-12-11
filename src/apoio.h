@@ -34,6 +34,14 @@ const char *apoio_url_curta(int qual);
 // ou nao cabe no gerador.
 int apoio_qr(int qual, float x, float y, float lado, float a);
 
+#ifdef NV_ANDROID
+// T008 (so Android TV): o bloco compacto do qrp para este servico, com o canto de cima em
+// (x, y): ladrilho de `lado` (a imagem oficial do Ko-fi/Discord dentro), o endereco curto
+// inteiro e o nome do servico, centrados na coluna; `larg` = a largura do texto. Devolve a
+// altura; x < -9000 so mede.
+float apoio_bloco(int qual, float x, float y, float lado, float larg, float a);
+#endif
+
 // A pasta da arte do pacote (app_iniciar): o selo oficial do Ko-fi mora em
 // marcas/kofi-badge.png. Sem chamar, vale "deploy/app/art" (Mac e testes).
 void apoio_dir(const char *dirArte);

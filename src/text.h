@@ -330,6 +330,8 @@ typedef enum {
   TXT_EP_NOTA92, TXT_EP_16S, TXT_EP_17M, TXT_EP_14S, TXT_EP_15S,
   // T016 rodada 2 (cartao de comentario do painel de notas, v7 :1155-1157): EP_16M = "ha N dias" e rodape 500 16.
   TXT_EP_16M,
+  // T008 R3 (qrp `COMP`, index.html:450): endereco do QR compacto de leitura, `.end` com font-size 20: JetBrains Mono 500 20.
+  TXT_QR_END20,
 #endif
   TXT_NFONTES
 } TxtEstilo;

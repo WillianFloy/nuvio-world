@@ -1,6 +1,9 @@
 // Ver apoio.h.
 #include "apoio.h"
 #include "qr.h"
+#ifdef NV_ANDROID
+#include "qrbloco.h"
+#endif
 #include "gl_compat.h"
 #include "idioma.h"
 #include "tex_cache.h"
@@ -13,7 +16,9 @@ static const char *const URL[] = { NV_URL_PATREON, NV_URL_KOFI, NV_URL_DISCORD }
 static const char *const NOME[] = { "Patreon", "Ko-fi", "Discord" };
 
 static GLuint tex[APOIO_DISCORD + 1];
+#ifndef NV_ANDROID
 static int    texLado[APOIO_DISCORD + 1];     // modulos + zona de silencio
+#endif
 static int    tentou[APOIO_DISCORD + 1];
 // O QR OFICIAL DO KO-FI (o do dono, com a xicara no meio): aponta para o
 // endereco por ID da pagina (ko-fi.com/K0S82835VO), nao para NV_URL_KOFI.
@@ -51,6 +56,7 @@ const char *apoio_url_curta(int q) {
   return s;
 }
 
+#ifndef NV_ANDROID
 // Mesmo cuidado de login.c: textura RGB com 4 modulos de silencio, NEAREST.
 static void gerar(int q) {
   Qr c;
@@ -84,6 +90,35 @@ static void gerar(int q) {
   texLado[q] = lado;
 }
 
+#endif
+#ifdef NV_ANDROID
+// T008 (Android TV): o QR vai no LADRILHO do bloco comum (qrbloco.c), nao mais num cartao
+// proprio. Ko-fi e Discord continuam com a imagem oficial dentro do ladrilho; os outros e o
+// reserva (a imagem ainda nao carregou) saem do QR gerado do endereco.
+static void blocoApoio(QrBloco *b, int q, float a) {
+  memset(b, 0, sizeof *b);
+  b->texto = URL[q]; b->endereco = ""; b->compacto = 1; b->validade = -1.0f;
+  if ((q == APOIO_KOFI || q == APOIO_DISCORD) && a > 0.004f)
+    b->imagemTex = tex_obter(q == APOIO_KOFI ? qrKofi : qrDiscord);
+}
+int apoio_qr(int q, float x, float y, float lado, float a) {
+  QrBloco b;
+  if (q < 0 || q > APOIO_DISCORD || !URL[q][0]) return 0;
+  blocoApoio(&b, q, a);
+  return qrbloco_ladrilho(&b, x, y, lado, a);
+}
+// O bloco compacto inteiro do apoio (qrp index.html:190-196): o ladrilho, o endereco inteiro
+// em JetBrains Mono 500 24 e uma frase (o nome do servico), centrados na coluna do ladrilho.
+// `larg` e a largura do texto (maior que `lado` para o endereco caber numa linha). Devolve a
+// altura; x < -9000 so mede.
+float apoio_bloco(int q, float x, float y, float lado, float larg, float a) {
+  QrBloco b;
+  if (q < 0 || q > APOIO_DISCORD || !URL[q][0]) return 0.0f;
+  blocoApoio(&b, q, a);
+  b.endereco = apoio_url_curta(q); b.frase = apoio_nome(q); b.centro = 1; b.largura = larg;
+  return qrbloco_desenhar(&b, x, y, lado, a);
+}
+#else
 int apoio_qr(int q, float x, float y, float lado, float a) {
   float s;
   if (q < 0 || q > APOIO_DISCORD || !URL[q][0]) return 0;
@@ -114,6 +149,8 @@ int apoio_qr(int q, float x, float y, float lado, float a) {
            tex[q], GFX_SNAP, 0, 0, 0, 0, 0, 0, 0, a);
   return 1;
 }
+
+#endif
 
 void apoio_dir(const char *d) {
   if (!d || !d[0]) return;

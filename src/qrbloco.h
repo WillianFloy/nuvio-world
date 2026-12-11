@@ -29,6 +29,10 @@ typedef struct {
   float validade;         // 0..1 do tempo que resta; < 0 = sem anel
   int semPassos;          // 1 = sem os tres passos (quando o dono ja explica)
   float largura;          // a largura do texto embaixo do QR (0 = a do QR com folga); passos estreitos empilham
+#ifdef NV_ANDROID
+  unsigned int imagemTex; // T008: o QR OFICIAL em imagem (Ko-fi, Discord), no lugar do gerado; 0 = gerar de `texto`
+  int centro;             // T008: o endereco e a frase centrados no ladrilho (o compacto do apoio)
+#endif
 } QrBloco;
 
 // Desenha com o canto de cima em (x, y); `lado` e o lado do ladrilho. Com x <
@@ -38,6 +42,10 @@ float qrbloco_desenhar(const QrBloco *b, float x, float y, float lado, float a);
 // texto em outra). Devolve a altura.
 float qrbloco_passos(int passo, float x, float y, float w, float a);
 float qrbloco_estado(int estado, const char *frase, float x, float y, float w, float a);
+#ifdef NV_ANDROID
+// So o ladrilho (fundo, QR ou a imagem oficial), sem anel nem texto; 0 se nao ha o que desenhar.
+int qrbloco_ladrilho(const QrBloco *b, float x, float y, float lado, float a);
+#endif
 // Os mesmos passos, na lingua da TV (o site tambem usa).
 const char *qrbloco_passo_rotulo(int i);
 // Um estado de celular.h (CEL_*) no estado do bloco, com o passo aceso.
