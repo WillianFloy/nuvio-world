@@ -5622,29 +5622,37 @@ static float epMenuK, epAlarga;
 // epMenuMarcar(); `epDTh` (px) e o quanto a arte cresceu, calculado em desenhaEpisodio() com a altura ja
 // interpolada do cartao (em k=1: arte = r.h*370/640).
 static float epCresce, epDTh;
+// Rodada 7 (dono: "como o v7", `.ecard` 660x640): com o menu encostado o cartao tambem cresce em LARGURA ate 660
+// (v7 px; no menu 420 = 660/420 da largura dele). `epDW` (px de pagina) e o quanto o cartao ficou mais largo que
+// o normal (o texto do corpo mede por ele); `epWFim` e a largura final (pede a arte ja no tamanho final).
+static float epDW, epWFim;
 // Rodada 4 (dono: "como o v7"): com o menu encostado, o cartao cresce ate a altura do menu, no mesmo topo
 // (v7 `.ecard` 660x640 e `.mn` 420x640 em top 300), e os dois viram uma peca so. A caixa do cartao e DERIVADA
 // da do menu (`episodios_menu_caixa`, em unidades da camada do menu = pagina x gfx_escala()/gfx_escala_ui()),
 // nao testada por igualdade: o menu pode subir para caber na tela (borda de 48) e o cartao sobe junto. Em
 // unidades da pagina a conta e c / e, com e = gfx_escala()/gfx_escala_ui(); em pixel e igual a do menu a
 // qualquer Tamanho da interface (0,9775, 1, 1,2...). Devolve a caixa a desenhar (interpolada pela mola do menu).
+// Rodada 7: a caixa do menu diz tambem se esta colada (retorno 2 de episodios_menu_caixa; o conjunto pode ter
+// deslocado para a esquerda para caber, entao o teste por posicao nao serve) e a LARGURA aberta do cartao e
+// 660/420 da largura do menu (em qualquer escala). A borda direita do cartao e a borda esquerda do menu (que sai
+// da borda direita do cartao normal ate o x final, com a mesma mola): a esquerda fica onde estava e, se o
+// conjunto nao couber na tela, desliza para o x que cabe (episodios.c, menuDesenhar).
 static GfxRect epMenuMarcar(GfxRect b) {
   GfxRect c;
   epMenuK = anim_clamp(episodios_menu_anim(), 0, 1);
   epAlarga = 0.0f;
   epCresce = 0.0f;
-  if (episodios_menu_caixa(&c)) {
+  epWFim = 0.0f;
+  if (episodios_menu_caixa(&c) >= 2) {
     float e = gfx_escala() / gfx_escala_ui();
-    // Mesma tolerancia de episodios.c: peca unica so quando o menu esta mesmo a direita do cartao (so em x;
-    // a altura e a posicao vertical vem da caixa do menu).
-    if (fabsf(c.x - (b.x + b.w) * e) <= 17.0f) {
-      float k = epMenuK, nx = c.x / e - b.w, ny = c.y / e, nh = c.h / e;
-      epAlarga = NV_DETP_EP_RAIO * k;
-      epCresce = k;
-      b.x = (1.0f - k) * b.x + k * nx;
-      b.y = (1.0f - k) * b.y + k * ny;
-      b.h = (1.0f - k) * b.h + k * nh;
-    }
+    float k = epMenuK, nw = c.w * (660.0f / 420.0f) / e, w = (1.0f - k) * b.w + k * nw, ny = c.y / e, nh = c.h / e;
+    epAlarga = NV_DETP_EP_RAIO * k;
+    epCresce = k;
+    epWFim = nw;
+    b.x = c.x / e - w;
+    b.w = w;
+    b.y = (1.0f - k) * b.y + k * ny;
+    b.h = (1.0f - k) * b.h + k * nh;
   }
   return b;
 }
@@ -5666,6 +5674,7 @@ static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
 #ifdef NV_ANDROID
   // Rodada 5: quanto a arte cresce (0 com o menu fechado ou com vao). Lerp da arte normal ate 370/640 do cartao.
   epDTh = 0.0f;
+  epDW = epCresce > 0.0f ? r.w - epCardW() : 0.0f;   // Rodada 7: o texto mede pela largura crescida
   if (epCresce > 0.0f) {
     // Sem trava: pode ser negativo (Moderna Grande: epThumbH 450 > 370), a arte encolhe ate 370/640 do cartao.
     epDTh = epCresce * (r.h * (370.0f / 640.0f) - epThumbH());
@@ -5674,7 +5683,7 @@ static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
   desenhaEpisodioCorpo(r,c,f,a,agora);
 #ifdef NV_ANDROID
   if (epAlarga > 0.0f) gfx_recorte_desempilhar();
-  epMenuK = 0.0f; epAlarga = 0.0f; epCresce = 0.0f; epDTh = 0.0f;
+  epMenuK = 0.0f; epAlarga = 0.0f; epCresce = 0.0f; epDTh = 0.0f; epDW = 0.0f; epWFim = 0.0f;
 #endif
   gfx_sem_transformar();
 }
@@ -5685,6 +5694,10 @@ static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
 // expande a si mesma, entao chama a funcao de verdade.
 #define epThumbH() (epThumbH() + epDTh)
 #define epCardH() (epCardH() + epDTh)
+// Rodada 7: a largura do texto acompanha a do cartao crescido (so soma `epDW`; 0 com o menu fechado).
+#define epTextoW() (epTextoW() + epDW)
+// A arte do cartao que cresce ja e pedida na largura final (a menor, ja decodificada, volta no lugar).
+#define epObterLarg(c, w) (epCresce > 0.0f ? tex_obter_larg_qualquer((c), (w)) : tex_obter_larg((c), (w)))
 #endif
 static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agora) {
   const CatEp *ep = cat_episodio(idx, epAbsoluto(c));
@@ -5712,7 +5725,10 @@ static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agor
     GfxRect cart = { r.x, r.y, r.w + alarga, r.h };
     v7_sup(V7_SF3, &sf3[0], &sf3[1], &sf3[2]);
     v7_sup(V7_SFL, &sfl[0], &sfl[1], &sfl[2]);
-    v7_anel((GfxRect){ cart.x - 1.0f, cart.y - 1.0f, cart.w + 2.0f, cart.h + 2.0f }, NV_DETP_EP_RAIO + 1.0f, 1.0f,
+    // Rodada 6 (B): o aro do menu (vm7Painel) fica DENTRO da caixa dele; este aro era 1 px maior em todos os lados
+    // e a linha de baixo caia uma linha de pixel abaixo da do menu (e fraca, por cair na meia-coberta). Agora a
+    // borda de baixo do aro e a base do cartao (= a base do menu); topo, esquerda e direita seguem 1 px por fora.
+    v7_anel((GfxRect){ cart.x - 1.0f, cart.y - 1.0f, cart.w + 2.0f, cart.h + 1.0f }, NV_DETP_EP_RAIO + 1.0f, 1.0f,
             sfl[0], sfl[1], sfl[2], epMenuK * a);
     v7_cor(cart, NV_DETP_EP_RAIO, sf3[0], sf3[1], sf3[2], epMenuK * a);
   }
@@ -5721,8 +5737,13 @@ static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agor
                            r.h - th.h + NV_DETP_EP_RAIO };
 #endif
   // The old Apple TV thumbnail stays fixed; focus lives on the text card.
+#ifdef NV_ANDROID
+  const float texW = epCresce > 0.0f ? fmaxf(r.w, epWFim) : r.w;
+#else
+#define epObterLarg tex_obter_larg
   const float texW = r.w;
-  GLuint t2 = arte ? tex_obter_larg(arte, texW) : 0;
+#endif
+  GLuint t2 = arte ? epObterLarg(arte, texW) : 0;
   // STILL QUE NAO EXISTE NEM NO METAHUB NEM NO TMDB (One Piece da 2a
   // temporada em diante, 23/09): o card nao fica cinza, leva o fundo da serie
   // — o numero e o nome do episodio ja estao no texto por cima. O still
@@ -5730,7 +5751,7 @@ static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agor
   if (!t2 && ep && ep->thumb[0] && arte == ep->thumb && tex_falhou(arte) && serie) {
     const char *reserva = serie->backdrop[0] ? serie->backdrop
                         : (serie->poster[0] ? serie->poster : NULL);
-    GLuint t3 = reserva ? tex_obter_larg(reserva, texW) : 0;
+    GLuint t3 = reserva ? epObterLarg(reserva, texW) : 0;
     if (t3) { arte = reserva; t2 = t3; }
   }
   float aArte = (c >= 0 && c < DET_REV_EP) ? revela_arte(&revEp[c], t2 != 0, agora) : 1.0f;
@@ -5767,8 +5788,18 @@ static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agor
     if (!mergedVeil && aArte < 0.999f) gfx_cor(thD, raioTh, 0.133f, 0.133f, 0.133f, a);
     gfx_tex_aspect_atual = tex_aspecto(arte);
     gfx_varre_atual = foco.fileira==SEC_EPISODIOS && c==foco.coluna ? epSheen : 0;
+#ifdef NV_ANDROID
+    // Rodada 6 (A): a caixa da arte crescida (280x242 contra 290x165) foge de +/-25% da proporcao da imagem
+    // (16:9) e o shader GFX_CARD trocava cover por CONTAIN: a imagem ficava no tamanho antigo, centrada, e as
+    // faixas de cima e de baixo recebiam a mesma arte a 30% (a "faixa escura" de 37 px). Com o menu encostado
+    // a arte e sempre cover (v7 :1137). Em epCresce = 0 a proporcao e a de sempre, entao nao ha salto.
+    if (epCresce > 0.0f) gfx_card_forcar_cover_atual = 1.0f;
+#endif
     gfx_rect(thD, t2, GFX_CARD, f, 0, 0, raioTh,
              0, 0, 0, mergedVeil ? a : a * aArte);
+#ifdef NV_ANDROID
+    gfx_card_forcar_cover_atual = 0.0f;
+#endif
     gfx_varre_atual = 0;
     gfx_tex_aspect_atual = 0.0f;
   } else if (arte && !tex_falhou(arte))
@@ -6071,9 +6102,12 @@ static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agor
 }
 #ifndef NV_ANDROID
 #undef thD
+#undef epObterLarg
 #else
 #undef epThumbH
 #undef epCardH
+#undef epTextoW
+#undef epObterLarg
 #endif
 
 // Abas de informacao: texto puro, sem pilula. Escolhida (ou focada) em branco,

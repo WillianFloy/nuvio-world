@@ -217,7 +217,9 @@ static Uint32 vmAbriu;
 #define VM7_ALT     640.0f
 #define VM7_NOTAS_L 624.0f   // `.np` (:1148)
 #define VM7_NOTAS_A 640.0f
+#define VM7_CART_L  660.0f   // `.ecard` aberto (:1136): o cartao cresce ate 660x640 e o menu encosta nele
 static int vmColado;     // o menu do episodio encosta no cartao (sem vao): ver vm7Painel
+static float vmMFim;     // com `vmColado`: x FINAL do menu (cartao de 660 + o conjunto cabendo na tela)
 // `colado` (v7 :1143): o menu do episodio encosta no cartao e tem raio `0 24 24 0`. Nao ha raio por canto no
 // gfx: o painel e desenhado 24 px mais largo para a esquerda, com raio 24, e o recorte corta tudo a esquerda
 // de `p.x` (cantos da esquerda retos; o ponto onde o cartao encosta fica sem sombra nem aro).
@@ -749,16 +751,30 @@ static void menuDesenhar(GfxRect area, float a0) {
     if (vmTemAncora) {
       m.x = area.w > NV_TELA_W ? vmAncora.x + vmAncora.w + 24.0f : ctx_menu_ao_lado(vmAncora, MW);
 #ifdef NV_ANDROID
-      // T016 (v7 :1143, :1170): o cartao termina onde o menu comeca, sem vao. So quando o menu cabe a direita
-      // do cartao e nao e o painel da temporada; se nao couber, fica como antes (ao lado, com o vao).
-      if (!vmModoTemp && vmAncora.x + vmAncora.w + MW <= (area.w > NV_TELA_W ? area.w : (float)NV_TELA_W) - VM_BORDA) {
-        m.x = vmAncora.x + vmAncora.w; vmColado = 1;
+      // T016 rodada 7 (dono: "como o v7"; `index.html:1136-1148`): o cartao aberto tem 660 de largura, o menu
+      // encosta na borda direita dele e o painel de notas vem 24 depois. A borda esquerda do cartao fica onde
+      // esta (a ancora) se o conjunto couber na tela; senao o conjunto desloca para a esquerda ate caber. O
+      // menu sai da borda direita do cartao NORMAL ate o x final, junto com a mola (o cartao deriva a largura
+      // e a posicao do x do menu; ver detail.c epMenuMarcar). Sem espaco para o conjunto, fica como antes.
+      if (!vmModoTemp) {
+        float cw = MW * (VM7_CART_L / VM7_LARG), tot = cw + MW + 24.0f + VM7_NOTAS_L;
+        float lim = area.w - VM_BORDA - tot, L = vmAncora.x;
+        if (tot <= area.w - 2.0f * VM_BORDA) {
+          float x0 = vmAncora.x + vmAncora.w;
+          if (L > lim) L = lim;
+          if (L < VM_BORDA) L = VM_BORDA;
+          vmMFim = L + cw; vmColado = 1;
+          m.x = x0 + (vmMFim - x0) * anim_clamp(a, 0.0f, 1.0f);
+        }
       }
 #endif
       m.y = vmAncora.y;
       if (m.y + mh > area.h - VM_BORDA) m.y = area.h - VM_BORDA - mh;
       if (m.y < VM_BORDA) m.y = VM_BORDA;
-      // Entra deslizando 16 px a partir do lado do card, como a do cartaz.
+      // Entra deslizando 16 px a partir do lado do card, como a do cartaz (colado: ja anda com o cartao).
+#ifdef NV_ANDROID
+      if (!vmColado)
+#endif
       m.x += (1.0f - a) * (m.x < vmAncora.x ? 16.0f : -16.0f);
     }
   }
@@ -772,16 +788,20 @@ static void menuDesenhar(GfxRect area, float a0) {
 #endif
     if (pw + MW + 24 > area.w - 2 * VM_BORDA) pw = area.w - 2 * VM_BORDA - MW - 24;
     if (ph > area.h - 2 * VM_BORDA) ph = area.h - 2 * VM_BORDA;
+#ifdef NV_ANDROID
+    if (!vmColado)   // colado: o conjunto ja foi encaixado em vmMFim
+#endif
     if (m.x + MW + 24 + pw > area.w - VM_BORDA) m.x = area.w - VM_BORDA - MW - 24 - pw;
     if (m.y + ph > area.h - VM_BORDA) m.y = area.h - VM_BORDA - ph;
     float panelY=vmTemAncora ? vmAncora.y : (area.h-ph)*.5f;
     if (panelY+ph>area.h-VM_BORDA) panelY=area.h-VM_BORDA-ph;
     if (panelY<VM_BORDA) panelY=VM_BORDA;
-    comentarios = (GfxRect){m.x + MW + 24, panelY, pw, ph};
 #ifdef NV_ANDROID
-    // Se o painel de notas empurrou o menu para longe do cartao, nao ha peca unica. Na vertical nao ha teste:
-    // o menu sobe para caber na tela e o cartao (detail.c, epMenuMarcar) deriva topo e altura da caixa do menu.
-    if (vmColado && fabsf(m.x - (vmAncora.x + vmAncora.w)) > 17.0f) vmColado = 0;
+    // Colado: o painel de notas fica no x FINAL do menu (nao anda com ele); na vertical o menu sobe para caber
+    // na tela e o cartao (detail.c, epMenuMarcar) deriva topo e altura da caixa do menu.
+    comentarios = (GfxRect){(vmColado ? vmMFim : m.x) + MW + 24, panelY, pw, ph};
+#else
+    comentarios = (GfxRect){m.x + MW + 24, panelY, pw, ph};
 #endif
   }
   if (vmAberto && ponteiro_ativo() && a > .5f) {
@@ -1462,7 +1482,12 @@ int  episodios_menu_aberto(void) { return vmAberto && vmSo; }
 int  episodios_menu_visivel(void) { return vmSo && menuVisivel(); }
 int  episodios_menu_painel(void) { return vmSo && menuVisivel() && vmPainel(); }
 void episodios_menu_atualizar(float dt) { if (vmSo) menuAtualizar(dt); }
+#ifdef NV_ANDROID
+// Devolve 2 quando o menu esta colado ao cartao (peca unica; o cartao cresce ate 660 de largura).
+int  episodios_menu_caixa(GfxRect *r) { if (vmTemCaixa && r) *r = vmCaixa; return vmTemCaixa ? (vmColado ? 2 : 1) : 0; }
+#else
 int  episodios_menu_caixa(GfxRect *r) { if (vmTemCaixa && r) *r = vmCaixa; return vmTemCaixa; }
+#endif
 float episodios_menu_anim(void) { return vmAnim; }
 int  episodios_menu_foco(void) { return vmFoco; }
 int episodios_menu_trocou(int *t,int *e) {
@@ -1493,13 +1518,17 @@ static void episodios_menu_desenharCorpo_(void) {
     if (!vmModoTemp && scale > 1.0f) {
       // Fit complete controls beside the card; shrinking only the panel box
       // leaves its fixed-width rating chart and review contents overflowing.
+#ifdef NV_ANDROID
+      // Rodada 7: o conjunto inteiro (cartao 660 + menu + 24 + notas), que desloca para a esquerda ate a borda.
+      // As 2 margens de 48 ficam em px da tela e o conjunto em unidades da camada (area.w = W/fitted): a conta
+      // certa e W/(conjunto + 2*48), que e a condicao de `menuDesenhar` (conjunto <= area.w - 2*48) no limite.
+      // O +0,5 e folga: sem ele o arredondamento de float deixa a sobra em -0,0001 e a condicao falha.
+      fitted = fminf(fitted, NV_LAYOUT_REAL_W / (VM7_CART_L * (vmLarg / VM7_LARG) + vmLarg + 24.0f + VM7_NOTAS_L + 2.0f * VM_BORDA + 0.5f));
+      fitted = fminf(fitted, (NV_LAYOUT_REAL_H - 96.0f) / fmaxf(menuAltura(), VM7_NOTAS_A));
+#else
       float right = vmTemAncora ? (anchor.x + anchor.w) * scale + 24.0f : 48.0f;
       // An anchor near the right edge cannot reserve a right-hand column.
       if (right > NV_LAYOUT_REAL_W * .5f) right = 48.0f;
-#ifdef NV_ANDROID
-      fitted = fminf(fitted, (NV_LAYOUT_REAL_W - 48.0f - right) / (vmLarg + 24.0f + VM7_NOTAS_L));
-      fitted = fminf(fitted, (NV_LAYOUT_REAL_H - 96.0f) / fmaxf(menuAltura(), VM7_NOTAS_A));
-#else
       fitted = fminf(fitted, (NV_LAYOUT_REAL_W - 48.0f - right) / (vmLarg + 24.0f + 676.0f));
       fitted = fminf(fitted, (NV_LAYOUT_REAL_H - 96.0f) / fmaxf(menuAltura(), 624.0f));
 #endif
