@@ -326,12 +326,12 @@ void epcoment_desenhar(GfxRect r, float a) {
         if (q==0) snprintf(t,sizeof t,"%s %d%%",nome[q],v/10);
         else snprintf(t,sizeof t,"%s %d,%d",nome[q],v/10,v%10);
         TxtLinha l=txt_linha(TXT_EP_15S,t,226,226,230,255);
-        float ch=(float)l.h+6.0f;
+        float ch=24.0f;   // rodada 4: `.sl` do v7 = linha de 15 (18) + 3 + 3 = 24 (era l.h + 6 = 29)
         GfxRect c={cx,r.y+196.0f+14.0f-ch*.5f,21.0f+(float)l.w+10.0f,ch};
         if (cx+c.w>kx-4) break;
         gfx_cor(c,7.0f/ch,1,1,1,.07f*a);
         gfx_cor((GfxRect){c.x+9,c.y+ch*.5f-3,6,6},.5f,cor[q][0],cor[q][1],cor[q][2],a);
-        txt_desenhar_alpha(l,c.x+21,c.y+3,a);
+        txt_desenhar_alpha(l,c.x+21,c.y+(ch-(float)l.h)*.5f,a);
         cx+=c.w+12;
       } }
 #else
@@ -395,9 +395,11 @@ void epcoment_desenhar(GfxRect r, float a) {
       float ix = px + 20.0f, iy = y + 18.0f, right = px + pw - 20.0f, notaW = 0;
       TxtLinha tn = {0}, tdata = txt_linha(TXT_EP_16M, cards[i].data, 141, 141, 150, 255);
       if (nota) {
-        snprintf(buf, sizeof buf, "♥ %d/10", nota);
+        // O Montserrat nao tem o glifo "♥" (o texto o descartava): o coracao e o icone aj_heart de 18 px
+        // na mesma cor, 5 antes do "N/10" (v7 :1156 `♥ 8/10` 700 19 #ff4e6c).
+        snprintf(buf, sizeof buf, "%d/10", nota);
         tn = txt_linha(TXT_RB_19, buf, 255, 78, 108, 255);
-        notaW = (float)tn.w;
+        notaW = 18.0f + 5.0f + (float)tn.w;
       }
       TxtLinha tu = txt_linha_corta(TXT_VM_G20B, user, 242, 242, 244, 255, right - notaW - 12.0f - (ix + 42.0f + 12.0f));
       float rowH = fmaxf(42.0f, (float)(tu.h + tdata.h));
@@ -412,7 +414,10 @@ void epcoment_desenhar(GfxRect r, float a) {
       { float by = iy + (rowH - (float)(tu.h + tdata.h)) * .5f;
         txt_desenhar_alpha(tu, ix + 54.0f, by, a);
         txt_desenhar_alpha(tdata, ix + 54.0f, by + (float)tu.h, a); }
-      if (nota) txt_desenhar_alpha(tn, right - notaW, iy + (rowH - (float)tn.h) * .5f, a);
+      if (nota) {
+        gfx_icone((GfxRect){right - notaW, iy + (rowH - 18.0f) * .5f, 18, 18}, "aj_heart", 1.0f, 78.0f / 255.0f, 108.0f / 255.0f, a);
+        txt_desenhar_alpha(tn, right - (float)tn.w, iy + (rowH - (float)tn.h) * .5f, a);
+      }
       // texto: margin-top 12, 500 19/1.45 #d6d6dc, no maximo duas linhas (max-height 56)
       float ty0 = iy + rowH + 12.0f;
       int hidden = extras_comentario_ep_spoiler(i) && !cards[i].revelado;
@@ -432,10 +437,11 @@ void epcoment_desenhar(GfxRect r, float a) {
       }
       // rodape: margin-top 10, 500 16 #8d8d96, vao de 18; "ponto de spoiler" #f5b942
       { float fy = ty0 + linhas * lh + 10.0f, fx = ix;
-        snprintf(buf, sizeof buf, "♥ %d", extras_comentario_ep_curtidas(i));
+        snprintf(buf, sizeof buf, "%d", extras_comentario_ep_curtidas(i));
         TxtLinha tc = txt_linha(TXT_EP_16M, buf, 141, 141, 150, 255);
-        txt_desenhar_alpha(tc, fx, fy, a);
-        fx += (float)tc.w + 18.0f;
+        gfx_icone((GfxRect){fx, fy + ((float)tc.h - 16.0f) * .5f, 16, 16}, "aj_heart", 141.0f/255.0f, 141.0f/255.0f, 150.0f/255.0f, a);
+        txt_desenhar_alpha(tc, fx + 16.0f + 5.0f, fy, a);
+        fx += 16.0f + 5.0f + (float)tc.w + 18.0f;
         gfx_icone((GfxRect){fx, fy + ((float)tc.h - 18.0f) * .5f, 18, 18}, "aj_message-square", 141.0f/255.0f, 141.0f/255.0f, 150.0f/255.0f, a);
         snprintf(buf, sizeof buf, "%d", extras_comentario_ep_respostas(i));
         TxtLinha tr = txt_linha(TXT_EP_16M, buf, 141, 141, 150, 255);

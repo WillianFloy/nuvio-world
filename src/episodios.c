@@ -779,8 +779,9 @@ static void menuDesenhar(GfxRect area, float a0) {
     if (panelY<VM_BORDA) panelY=VM_BORDA;
     comentarios = (GfxRect){m.x + MW + 24, panelY, pw, ph};
 #ifdef NV_ANDROID
-    // Se o painel de notas empurrou o menu para longe do cartao (ou para outra altura), nao ha peca unica.
-    if (vmColado && (fabsf(m.x - (vmAncora.x + vmAncora.w)) > 17.0f || fabsf(m.y - vmAncora.y) > 0.5f)) vmColado = 0;
+    // Se o painel de notas empurrou o menu para longe do cartao, nao ha peca unica. Na vertical nao ha teste:
+    // o menu sobe para caber na tela e o cartao (detail.c, epMenuMarcar) deriva topo e altura da caixa do menu.
+    if (vmColado && fabsf(m.x - (vmAncora.x + vmAncora.w)) > 17.0f) vmColado = 0;
 #endif
   }
   if (vmAberto && ponteiro_ativo() && a > .5f) {

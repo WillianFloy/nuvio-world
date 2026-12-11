@@ -5617,16 +5617,36 @@ static void desenhaAssistidoEpisodio(GfxRect th, float a) {
 // cartao tira os cantos. `epMenuK` (0..1, a mola do menu) liga fundo/contorno; `epAlarga` (px) o alargamento.
 // Os dois sao ligados por epMenuMarcar() logo antes de desenhaEpisodio(), que os consome e zera.
 static float epMenuK, epAlarga;
-static void epMenuMarcar(GfxRect b) {
+// Rodada 5: com o menu encostado a arte do cartao cresce ate 370/640 da altura do cartao (v7 `.ecard`,
+// index.html:1137-1142) e o texto desce junto. `epCresce` (0..1, mola do menu, so quando encostado) e ligado por
+// epMenuMarcar(); `epDTh` (px) e o quanto a arte cresceu, calculado em desenhaEpisodio() com a altura ja
+// interpolada do cartao (em k=1: arte = r.h*370/640).
+static float epCresce, epDTh;
+// Rodada 4 (dono: "como o v7"): com o menu encostado, o cartao cresce ate a altura do menu, no mesmo topo
+// (v7 `.ecard` 660x640 e `.mn` 420x640 em top 300), e os dois viram uma peca so. A caixa do cartao e DERIVADA
+// da do menu (`episodios_menu_caixa`, em unidades da camada do menu = pagina x gfx_escala()/gfx_escala_ui()),
+// nao testada por igualdade: o menu pode subir para caber na tela (borda de 48) e o cartao sobe junto. Em
+// unidades da pagina a conta e c / e, com e = gfx_escala()/gfx_escala_ui(); em pixel e igual a do menu a
+// qualquer Tamanho da interface (0,9775, 1, 1,2...). Devolve a caixa a desenhar (interpolada pela mola do menu).
+static GfxRect epMenuMarcar(GfxRect b) {
   GfxRect c;
   epMenuK = anim_clamp(episodios_menu_anim(), 0, 1);
   epAlarga = 0.0f;
+  epCresce = 0.0f;
   if (episodios_menu_caixa(&c)) {
     float e = gfx_escala() / gfx_escala_ui();
-    // Mesma tolerancia de episodios.c (peca unica so quando o menu esta mesmo a direita do cartao).
-    if (fabsf(c.x - (b.x + b.w) * e) <= 17.0f && fabsf(c.y - b.y * e) <= 1.5f)
-      epAlarga = NV_DETP_EP_RAIO * epMenuK;
+    // Mesma tolerancia de episodios.c: peca unica so quando o menu esta mesmo a direita do cartao (so em x;
+    // a altura e a posicao vertical vem da caixa do menu).
+    if (fabsf(c.x - (b.x + b.w) * e) <= 17.0f) {
+      float k = epMenuK, nx = c.x / e - b.w, ny = c.y / e, nh = c.h / e;
+      epAlarga = NV_DETP_EP_RAIO * k;
+      epCresce = k;
+      b.x = (1.0f - k) * b.x + k * nx;
+      b.y = (1.0f - k) * b.y + k * ny;
+      b.h = (1.0f - k) * b.h + k * nh;
+    }
   }
+  return b;
 }
 #endif
 static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agora);
@@ -5636,17 +5656,36 @@ static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
   gfx_transformar(r.x+r.w*.5f,r.y+r.h*.5f,1+.035f*ft,0,-8*ft);
 #ifdef NV_ANDROID
   if (epAlarga > 0.0f) {   // cantos da direita retos: recorta na borda direita do cartao
+    // x = 0 (e nao r.x - 200): o glScissor trunca x e largura em separado, e a borda direita do recorte
+    // tem de cair no mesmo pixel em que o recorte do menu (gfx_recorte(p.x, ...)) comeca. +0,02 de folga:
+    // melhor 1 px de sobra do que 1 px de fresta (ulp entre `c.x / e * A` e `c.x * U`).
     gfx_recorte_empilhar();
-    gfx_recorte_cruzar(r.x - 200.0f, r.y - 200.0f, r.w + 200.0f, r.h + 400.0f);
+    gfx_recorte_cruzar(0.0f, r.y - 200.0f, r.x + r.w + 0.02f, r.h + 400.0f);
+  }
+#endif
+#ifdef NV_ANDROID
+  // Rodada 5: quanto a arte cresce (0 com o menu fechado ou com vao). Lerp da arte normal ate 370/640 do cartao.
+  epDTh = 0.0f;
+  if (epCresce > 0.0f) {
+    // Sem trava: pode ser negativo (Moderna Grande: epThumbH 450 > 370), a arte encolhe ate 370/640 do cartao.
+    epDTh = epCresce * (r.h * (370.0f / 640.0f) - epThumbH());
   }
 #endif
   desenhaEpisodioCorpo(r,c,f,a,agora);
 #ifdef NV_ANDROID
   if (epAlarga > 0.0f) gfx_recorte_desempilhar();
-  epMenuK = 0.0f; epAlarga = 0.0f;
+  epMenuK = 0.0f; epAlarga = 0.0f; epCresce = 0.0f; epDTh = 0.0f;
 #endif
   gfx_sem_transformar();
 }
+#ifdef NV_ANDROID
+// Rodada 5: dentro do corpo, a altura da arte e a do cartao passam a incluir `epDTh`. Tudo o que e medido da base
+// da arte (texto, meta, barra, selos) desce junto; o que e do topo (selo "Assistido", "EPISODIO n" da Moderna)
+// fica; `epCardH() - epThumbH()` (altura do bloco de texto) nao muda. Com `epDTh` = 0 nada muda. A macro nao se
+// expande a si mesma, entao chama a funcao de verdade.
+#define epThumbH() (epThumbH() + epDTh)
+#define epCardH() (epCardH() + epDTh)
+#endif
 static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agora) {
   const CatEp *ep = cat_episodio(idx, epAbsoluto(c));
   GfxRect th = { r.x, r.y, r.w, epThumbH() };
@@ -5778,12 +5817,26 @@ static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agor
 #endif
     // Same Glass/solid surface as the context menu, in the old text-card box.
     float radius = 20.0f / info.h;
+#ifdef NV_ANDROID
+    // T016 rodada 4 (M1): com o menu aberto o cartao inteiro e o fundo #141416 (sf3, v7 `.ecard`), sem o
+    // painel de baixo em outro tom nem a faixa de 8 px sob ele: o painel some com a mola do menu.
+    { const float aI = a * (1.0f - epMenuK);
+      if (aI > 0.0f) {
+        if (ajustes_vidro()) gfx_vidro_folha(info, radius, aI);
+        else {
+          gfx_cor(info, radius, .071f, .075f, .086f, .98f * aI);
+          gfx_luz_canto(info, radius, info.w * .25f, -info.h * .25f,
+                        info.w * .9f, 1, 1, 1, .04f * aI);
+        }
+      } }
+#else
     if (ajustes_vidro()) gfx_vidro_folha(info, radius, a);
     else {
       gfx_cor(info, radius, .071f, .075f, .086f, .98f * a);
       gfx_luz_canto(info, radius, info.w * .25f, -info.h * .25f,
                     info.w * .9f, 1, 1, 1, .04f * a);
     }
+#endif
     if (f > .005f) {
       gfx_cor(info, radius, 1, 1, 1, .12f * ft * a);
       if (ajustes_borda_foco()) gfx_anel(th,20.0f/th.h,1.5f,1,1,1,.18f*f*a);
@@ -6018,6 +6071,9 @@ static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agor
 }
 #ifndef NV_ANDROID
 #undef thD
+#else
+#undef epThumbH
+#undef epCardH
 #endif
 
 // Abas de informacao: texto puro, sem pilula. Escolhida (ou focada) em branco,
@@ -7382,8 +7438,7 @@ static void menuDeVisto(Uint32 agora) {
 #ifdef NV_ANDROID
     // T016 (v7 :1170): com o menu aberto o cartao perde o zoom e o aro de foco (so o contorno de 1 px) e
     // fica encostado no menu; a mola do menu leva o foco a zero junto com a abertura.
-    epMenuMarcar(menuOrigem);
-    desenhaEpisodio(menuOrigem, menuOrigemCol, menuOrigemF * (1.0f - anim_clamp(episodios_menu_anim(),0,1)),
+    desenhaEpisodio(epMenuMarcar(menuOrigem), menuOrigemCol, menuOrigemF * (1.0f - anim_clamp(episodios_menu_anim(),0,1)),
                     menuOrigemA * anim_clamp(episodios_menu_anim(),0,1), agora);
 #else
     desenhaEpisodio(menuOrigem, menuOrigemCol, menuOrigemF,
@@ -7539,7 +7594,7 @@ static void desenhaSecao(int r, float a, Uint32 agora) {
 #ifdef NV_ANDROID
         // T016: o cartao em foco com o menu do episodio aberto sai do zoom junto com o da menuDeVisto.
         if (foco.fileira == r && c == foco.coluna && episodios_menu_visivel() && !episodios_menu_painel())
-          { f *= 1.0f - anim_clamp(episodios_menu_anim(),0,1); epMenuMarcar(b); }
+          { f *= 1.0f - anim_clamp(episodios_menu_anim(),0,1); b = epMenuMarcar(b); }
 #endif
         desenhaEpisodio(b, c, f, a, agora);
         gfx_cortar_invisiveis = clip;

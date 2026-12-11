@@ -713,6 +713,12 @@ void txt_estilo_medidas(TxtEstilo estilo, int *corpo, int *peso) {
 
 // One base per style, shared by measuring and rasterizing. Legacy 100% stays exact.
 static float corpoAtual(int style) {
+#ifdef NV_ANDROID
+  // T016 (rodada 4): os estilos TXT_EP_* seguem o corpo do v7 (14-17 px) mesmo com o Tamanho da interface
+  // abaixo de 100 %: o piso de 18 px (ui_size_text) os engordava de 8 a 22 % ("NOTA DO TRAKT" 187 px contra
+  // 160, chips de nota largos demais). Fora desses estilos o piso continua como era.
+  if (style >= TXT_EP_NOTA92 && style <= TXT_EP_16M) return ESTILOS[style].corpo;
+#endif
   return pisoCam[camada] ? ui_size_text(ESTILOS[style].corpo, escCam) : ESTILOS[style].corpo;
 }
 
