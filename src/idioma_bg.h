@@ -84,6 +84,7 @@
   T("%d erro", "%d грешка"),
   T("%d erros", "%d грешки"),
   T("%d escolhidos", "Избрани: %d"),
+  T("%d faixa", "%d писта"),
   T("%d faixas", "%d писти"),
   T("%d fileiras", "%d реда"),
   T("%d fileiras abaixo do herói", "Редове под главния банер: %d"),

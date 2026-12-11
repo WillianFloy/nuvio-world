@@ -84,6 +84,7 @@
   T("%d erro", "%d napaka"),
   T("%d erros", "%d napak"),
   T("%d escolhidos", "Izbrano: %d"),
+  T("%d faixa", "%d sled"),
   T("%d faixas", "%d sledi"),
   T("%d fileiras", "%d vrstic"),
   T("%d fileiras abaixo do herói", "Vrstic pod glavnim pasom: %d"),

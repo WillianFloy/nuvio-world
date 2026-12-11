@@ -84,6 +84,7 @@
   T("%d erro", "%d galat"),
   T("%d erros", "%d galat"),
   T("%d escolhidos", "%d dipilih"),
+  T("%d faixa", "%d trek"),
   T("%d faixas", "%d trek"),
   T("%d fileiras", "%d baris"),
   T("%d fileiras abaixo do herói", "%d baris di bawah hero"),

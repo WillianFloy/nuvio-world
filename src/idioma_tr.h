@@ -84,6 +84,7 @@
   T("%d erro", "%d hata"),
   T("%d erros", "%d hata"),
   T("%d escolhidos", "%d seçildi"),
+  T("%d faixa", "%d parça"),
   T("%d faixas", "%d parça"),
   T("%d fileiras", "%d satır"),
   T("%d fileiras abaixo do herói", "Ana bannerın altında %d satır"),

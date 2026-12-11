@@ -84,6 +84,7 @@
   T("%d erro", "%d خطأ"),
   T("%d erros", "%d أخطاء"),
   T("%d escolhidos", "تم اختيار %d"),
+  T("%d faixa", "%d مسار"),
   T("%d faixas", "%d مسارات"),
   T("%d fileiras", "%d صفوف"),
   T("%d fileiras abaixo do herói", "%d صفوف أسفل البطاقة الرئيسية"),

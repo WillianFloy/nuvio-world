@@ -84,6 +84,7 @@
   T("%d erro", "%d błąd"),
   T("%d erros", "%d błędów"),
   T("%d escolhidos", "Wybrane: %d"),
+  T("%d faixa", "%d ścieżka"),
   T("%d faixas", "%d ścieżek"),
   T("%d fileiras", "%d rzędów"),
   T("%d fileiras abaixo do herói", "Rzędy pod banerem: %d"),

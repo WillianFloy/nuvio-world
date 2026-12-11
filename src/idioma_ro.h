@@ -83,6 +83,7 @@
   T("%d erro", "%d eroare"),
   T("%d erros", "%d erori"),
   T("%d escolhidos", "%d alese"),
+  T("%d faixa", "%d pistă"),
   T("%d faixas", "%d piste"),
   T("%d fileiras", "%d rânduri"),
   T("%d fileiras abaixo do herói", "%d rânduri sub banner"),

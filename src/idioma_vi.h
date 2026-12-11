@@ -84,6 +84,7 @@
   T("%d erro", "%d lỗi"),
   T("%d erros", "%d lỗi"),
   T("%d escolhidos", "Đã chọn %d"),
+  T("%d faixa", "%d bản âm"),
   T("%d faixas", "%d bản âm"),
   T("%d fileiras", "%d hàng"),
   T("%d fileiras abaixo do herói", "%d hàng bên dưới banner chính"),

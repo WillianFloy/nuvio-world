@@ -83,6 +83,7 @@
   T("%d erro", "%d ошибка"),
   T("%d erros", "%d ошибок"),
   T("%d escolhidos", "Выбрано: %d"),
+  T("%d faixa", "%d дорожка"),
   T("%d faixas", "%d дорожек"),
   T("%d fileiras", "%d рядов"),
   T("%d fileiras abaixo do herói", "Рядов под баннером: %d"),

@@ -84,6 +84,7 @@
   T("%d erro", "%d hiba"),
   T("%d erros", "%d hiba"),
   T("%d escolhidos", "%d kiválasztva"),
+  T("%d faixa", "%d sáv"),
   T("%d faixas", "%d sáv"),
   T("%d fileiras", "%d sor"),
   T("%d fileiras abaixo do herói", "%d sor a főkép alatt"),

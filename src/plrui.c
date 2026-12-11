@@ -9,6 +9,9 @@
 #include <stdio.h>
 #include <string.h>
 #include "textvar_m.h"   // T006 2c: familia por tela (so Android)
+#ifdef NV_ANDROID
+#include "v7.h"
+#endif
 
 static float raioDe(GfxRect r, float px) {
   float m = r.h > 1.0f ? r.h : 1.0f, f = px / m;
@@ -168,15 +171,28 @@ static float dicas(const char *const *teclas, const char *const *rotulos, int n,
                    float x, float yc, int alinhaDir, float a, int video) {
   float tot = 0.0f, xx;
   int i, pass;
+#ifdef NV_ANDROID
+  int claro = video == 2;   // T009: sobre a pilula branca da gaveta (plrui_gv_dicas)
+  if (claro) video = 0;
+#endif
   for (pass = 0; pass < 2; pass++) {
     xx = pass == 0 ? 0.0f : (alinhaDir ? x - tot : x);
     for (i = 0; i < n; i++) {
+#ifdef NV_ANDROID
+      TxtLinha k = claro ? txt_linha(TXT_G14B, teclas[i], 34, 34, 34, 255) : txt_linha(TXT_G14B, teclas[i], 209, 207, 204, 255);
+      TxtLinha l = claro ? txt_linha(TXT_ILHA_APOIO, rotulos[i], 85, 85, 85, 255) : txt_linha(TXT_ILHA_APOIO, rotulos[i], 128, 128, 126, 255);
+#else
       TxtLinha k = txt_linha(TXT_G14B, teclas[i], 209, 207, 204, 255);
       TxtLinha l = txt_linha(TXT_ILHA_APOIO, rotulos[i], 128, 128, 126, 255);
+#endif
       float kw = (float)k.w + 18.0f;
       if (kw < 34.0f) kw = 34.0f;
       if (pass == 1) {
         GfxRect kr = { xx, yc - KBD_H * 0.5f, kw, KBD_H };
+#ifdef NV_ANDROID
+        if (claro) v7_cor(kr, KBD_H * 0.5f, 228.0f / 255.0f, 228.0f / 255.0f, 228.0f / 255.0f, a);
+        else
+#endif
         if (ajustes_vidro()) gfx_cor(kr, 0.5f, 1, 1, 1, 0.09f * a);
         else if (video) gfx_cor(kr, 0.5f, 0.082f, 0.086f, 0.102f,
                                 (0.30f + 0.45f * ajustes_vidro_opacidade()) * a);
@@ -391,3 +407,201 @@ void plrui_limpar_sep(char *s) {
   }
   (void)r; (void)w;
 }
+
+#ifdef NV_ANDROID
+// ---- GAVETA DO PLAYER NO PADRAO DO PROTOTIPO (T009 R1; ver plrui.h) -------------------------------------------
+// Tudo medido no redesign-v8 (g9.css/g9.js) renderizado a 1920x1080.
+static float gvFloat(int c) { return (float)c / 255.0f; }
+
+float plrui_gv_dicas(const char *const *teclas, const char *const *rotulos, int n, float x, float yc,
+                     int alinhaDir, float a) {
+  return dicas(teclas, rotulos, n, x, yc, alinhaDir, a, 2);
+}
+
+void plrui_gv_foco(GfxRect r, float a) {
+  if (a <= 0.002f) return;
+  v7_cor(r, GV_RAIO, 1, 1, 1, a);   // .rw.f { background:#fff }
+}
+
+void plrui_gv_face(GfxRect r, const char *sigla, const char *icone, int teal, int foco, float a) {
+  int cr, cg, cb;
+  if (a <= 0.002f) return;
+  // .lg: --sf3; .lg-l: rgba(111,209,193,.14); no foco: #000 (teal: #0f8a7a).
+  if (foco) {
+    if (teal) v7_cor(r, 12.0f, gvFloat(15), gvFloat(138), gvFloat(122), a);
+    else v7_cor(r, 12.0f, 0, 0, 0, a);
+    cr = cg = cb = 255;
+  } else if (teal) {
+    v7_cor(r, 12.0f, gvFloat(111), gvFloat(209), gvFloat(193), 0.14f * a);
+    cr = 159; cg = 230; cb = 218;
+  } else {
+    float sf[3];
+    v7_sup(V7_SF3, &sf[0], &sf[1], &sf[2]);
+    v7_cor(r, 12.0f, sf[0], sf[1], sf[2], a);
+    cr = 242; cg = 242; cb = 244;
+  }
+  if (icone) {
+    gfx_icone((GfxRect){ r.x + (r.w - 22.0f) * 0.5f, r.y + (r.h - 22.0f) * 0.5f, 22.0f, 22.0f }, icone,
+              gvFloat(cr), gvFloat(cg), gvFloat(cb), a);
+  } else if (sigla && sigla[0]) {
+    // 700 16; um codigo longo (mais de ~44 de largura) desce para o 600 15 dos chips.
+    TxtEstilo e = (float)txt_largura(TXT_GV_16B, sigla) > r.w - 4.0f ? TXT_EP_15S : TXT_GV_16B;
+    TxtLinha l = txt_linha(e, sigla, cr, cg, cb, 255);
+    txt_desenhar_alpha(l, r.x + (r.w - (float)l.w) * 0.5f, r.y + (r.h - (float)l.h) * 0.5f + 1.0f, a);   // +1: o glifo fica 1 abaixo do centro da caixa do SDL_ttf
+  }
+}
+
+void plrui_gv_secao(float x, float y, const char *rotulo, float a) {
+  char up[160];
+  if (a <= 0.002f || !rotulo) return;
+  idioma_maiusc(up, sizeof up, i18n(rotulo));
+  txt_tracking(TXT_EP_15S, up, 125, 125, 134, x, y - 1.0f, a, 2.4f);   // .sec: 600 15, 2.4px, #7d7d86 (-1: o glifo na caixa)
+}
+
+float plrui_gv_texto(GfxRect r, const char *nome, const char *sub, float xFim, int foco, float a,
+                     float subDesloc, float *ySub, float *hSub) {
+  float tx = r.x + 20.0f + GV_FACE + 18.0f, tw = xFim - tx, th, ty;
+  int cn = foco ? 0 : 242, cs = foco ? 85 : 169;
+  TxtLinha ln = txt_linha_corta(TXT_GV_24S, nome ? nome : "", cn, cn, foco ? 0 : 244, 255, tw);
+  TxtLinha ls = { 0, 0, 0, 0, 0 };
+  int temSub = sub && sub[0];
+  if (temSub) ls = txt_linha_corta(TXT_GV_19M, sub, cs, cs, foco ? 85 : 177, 255, tw - subDesloc);
+  // O bloco e o do CSS (nome, vao de 3, linha de baixo) centrado na linha. As caixas do SDL_ttf sao 1 px mais altas
+  // que as do navegador (30 e 24 contra 29 e 23): o vao de 2 devolve a linha de baixo ao lugar do prototipo.
+  th = (float)ln.h + (temSub ? 2.0f + (float)ls.h : 0.0f);
+  ty = r.y + (r.h - th) * 0.5f;
+  txt_desenhar_alpha(ln, tx, ty, a);
+  if (temSub) txt_desenhar_alpha(ls, tx + subDesloc, ty + (float)ln.h + 2.0f, a);
+  if (ySub) *ySub = ty + (float)ln.h + 2.0f;
+  if (hSub) *hSub = (float)ls.h;
+  return tx;
+}
+
+void plrui_gv_check(GfxRect r, int foco, float a) {
+  float ar, ag, ab;
+  ajustes_acento(&ar, &ag, &ab);
+  // Sobre a pilula branca um destaque quase branco some: cinza escuro (so o Branco).
+  if (foco && 0.299f * ar + 0.587f * ag + 0.114f * ab > 0.80f) ar = ag = ab = 0.13f;
+  gfx_icone((GfxRect){ r.x + r.w - 44.0f, r.y + (r.h - 26.0f) * 0.5f, 26.0f, 26.0f }, "pl_check", ar, ag, ab, a);
+}
+
+// Largura de cada item do segmentado: texto + padding 14 de cada lado.
+static void gvSegLarg(const char *r0, const char *r1, float *w0, float *w1) {
+  *w0 = (float)txt_largura(TXT_GV_18S, r0) + 28.0f;
+  *w1 = (float)txt_largura(TXT_GV_18S, r1) + 28.0f;
+}
+float plrui_gv_seg(const char *r0, const char *r1, int ativa, int foco, float xDir, float yc, float a) {
+  float w0, w1, tot, x, y;
+  const char *rot[2];
+  float ws[2];
+  int i;
+  gvSegLarg(r0, r1, &w0, &w1);
+  tot = w0 + w1 + 12.0f;   // padding 4 + item + vao 4 + item + padding 4
+  if (xDir < 0.0f || a <= 0.002f) return tot;
+  rot[0] = r0; rot[1] = r1; ws[0] = w0; ws[1] = w1;
+  x = xDir - tot; y = yc - 21.0f;
+  if (foco) v7_cor((GfxRect){ x, y, tot, 42.0f }, 12.0f, gvFloat(228), gvFloat(228), gvFloat(228), a);   // .rw.f .sg
+  else { float sf[3]; v7_sup(V7_SF3, &sf[0], &sf[1], &sf[2]);
+         v7_cor((GfxRect){ x, y, tot, 42.0f }, 12.0f, sf[0], sf[1], sf[2], a); }
+  x += 4.0f;
+  for (i = 0; i < 2; i++) {
+    GfxRect it = { x, y + 4.0f, ws[i], 34.0f };
+    int on = i == ativa, c = on ? 0 : 169;
+    TxtLinha l = txt_linha(TXT_GV_18S, rot[i], c, c, on ? 0 : 177, 255);
+    if (on) v7_cor(it, 9.0f, 1, 1, 1, a);
+    txt_desenhar_alpha(l, it.x + 14.0f, it.y + (it.h - (float)l.h) * 0.5f, a);
+    x += ws[i] + 4.0f;
+  }
+  return tot;
+}
+GfxRect plrui_gv_seg_item(const char *r0, const char *r1, float xDir, float yc, int i) {
+  float w0, w1, tot, x;
+  gvSegLarg(r0, r1, &w0, &w1);
+  tot = w0 + w1 + 12.0f;
+  x = xDir - tot + 4.0f;
+  return i ? (GfxRect){ x + w0 + 4.0f, yc - 17.0f, w1, 34.0f } : (GfxRect){ x, yc - 17.0f, w0, 34.0f };
+}
+
+float plrui_gv_passo(float xDir, float yc, const char *val, float anchoVal, int foco, int alerta, float a,
+                     GfxRect *esq, GfxRect *dir) {
+  // .stp: "‹ <b>1x</b> ›" em 600 22, cor herdada (#8d8d96; foco #000); o <b> tem margem de 6 de cada lado.
+  float wL = (float)txt_largura(TXT_GV_22S, "\xe2\x80\xb9"), wR = (float)txt_largura(TXT_GV_22S, "\xe2\x80\xba"),
+        wV = (float)txt_largura(TXT_GV_22B, val), wS,
+        sp = (float)txt_largura(TXT_GV_22S, "\xe2\x80\xb9 \xe2\x80\xba") - wL - wR, tot, x;
+  int c = foco ? 0 : 141;
+  TxtLinha l, v, rr;
+  wS = anchoVal > wV ? anchoVal : wV;
+  tot = wL + sp + 6.0f + wS + 6.0f + sp + wR;
+  if (a > 0.002f) {
+    l = txt_linha(TXT_GV_22S, "\xe2\x80\xb9", c, c, foco ? 0 : 150, 255);
+    rr = txt_linha(TXT_GV_22S, "\xe2\x80\xba", c, c, foco ? 0 : 150, 255);
+    v = alerta ? txt_linha(TXT_GV_22B, val, 255, 90, 82, 255) : txt_linha(TXT_GV_22B, val, c, c, foco ? 0 : 150, 255);
+    x = xDir - tot;
+    txt_desenhar_alpha(l, x, yc - (float)l.h * 0.5f - 2.0f, a);   // -2: o glifo do prototipo sobe 2 contra o centro da caixa
+    txt_desenhar_alpha(v, x + wL + sp + 6.0f + (wS - wV) * 0.5f, yc - (float)v.h * 0.5f - 2.0f, a);
+    txt_desenhar_alpha(rr, xDir - wR, yc - (float)rr.h * 0.5f - 2.0f, a);
+  }
+  if (esq) *esq = (GfxRect){ xDir - tot - 10.0f, yc - 27.0f, wL + 20.0f, 54.0f };
+  if (dir) *dir = (GfxRect){ xDir - wR - 10.0f, yc - 27.0f, wR + 20.0f, 54.0f };
+  return tot;
+}
+
+float plrui_gv_seta(float xDir, float yc, float a) {
+  float w = (float)txt_largura(TXT_GV_26S, "\xe2\x80\xba");
+  if (a > 0.002f) {
+    TxtLinha l = txt_linha(TXT_GV_26S, "\xe2\x80\xba", 141, 141, 150, 255);   // #8d8d96, tambem no foco (estilo inline)
+    txt_desenhar_alpha(l, xDir - w, yc - (float)l.h * 0.5f, a);
+  }
+  return w;
+}
+
+static int gvAbaPend = -1;
+void plrui_gv_abas(int ativa) { gvAbaPend = ativa; }
+int plrui_gv_abas_tomar(void) { int v = gvAbaPend; gvAbaPend = -1; return v; }
+
+void plrui_gv_kicker(const char *titulo, float xDir, float xEsq, float yc, float a) {
+  char up[256];
+  float max = xDir - xEsq - 24.0f, w, h;
+  size_t n;
+  if (!titulo || !titulo[0] || max < 80.0f || a <= 0.002f) return;
+  idioma_maiusc(up, sizeof up, titulo);
+  w = txt_tracking(TXT_GV_16B, up, 141, 141, 150, -1.0f, 0.0f, 0.0f, 2.4f);
+  n = strlen(up);
+  while (w > max && n > 1) {   // tira um caractere (fronteira UTF-8) e fecha com reticencias
+    char t[264];
+    n--;
+    while (n > 1 && ((unsigned char)up[n] & 0xC0) == 0x80) n--;
+    up[n] = 0;
+    snprintf(t, sizeof t, "%s\xe2\x80\xa6", up);
+    w = txt_tracking(TXT_GV_16B, t, 141, 141, 150, -1.0f, 0.0f, 0.0f, 2.4f);
+    if (w <= max) { snprintf(up, sizeof up, "%s", t); break; }
+  }
+  h = (float)txt_linha(TXT_GV_16B, "M", 255, 255, 255, 255).h;
+  txt_tracking(TXT_GV_16B, up, 141, 141, 150, xDir - w - 2.0f, yc - h * 0.5f, a, 2.4f);   // .kick: 700 16, 2.4px, #8d8d96 (o espacamento vai tambem depois da ultima letra)
+}
+
+float plrui_gv_hora(const char *h, float xEsq, float yc, float a) {
+  float cel = 0.0f, x = xEsq, tot = 0.0f;
+  const char *p;
+  int d;
+  for (d = 0; d < 10; d++) {
+    char c[2] = { (char)('0' + d), 0 };
+    float w = (float)txt_largura(TXT_GV_26B, c);
+    if (w > cel) cel = w;
+  }
+  for (p = h; *p; p++) {
+    char c[2] = { *p, 0 };
+    float w = (float)txt_largura(TXT_GV_26B, c), adv = (*p >= '0' && *p <= '9') ? cel : w;
+    if (xEsq >= 0.0f && a > 0.002f && *p != ' ') {
+      TxtLinha l = txt_linha(TXT_GV_26B, c, 242, 242, 244, 255);
+      txt_desenhar_alpha(l, x + (adv - w) * 0.5f, yc - (float)l.h * 0.5f - 1.0f, a);
+    }
+    x += adv; tot += adv;
+  }
+  return tot;
+}
+
+static char gvCont[96];
+void plrui_gv_cont_definir(const char *s) { snprintf(gvCont, sizeof gvCont, "%s", s ? s : ""); }
+const char *plrui_gv_cont(void) { return gvCont; }
+#endif

@@ -84,6 +84,7 @@
   T("%d erro", "%d greška"),
   T("%d erros", "%d grešaka"),
   T("%d escolhidos", "Izabrano: %d"),
+  T("%d faixa", "%d traka"),
   T("%d faixas", "%d traka"),
   T("%d fileiras", "%d redova"),
   T("%d fileiras abaixo do herói", "Redova ispod glavnog prikaza: %d"),

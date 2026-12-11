@@ -28,6 +28,9 @@
 #include "bidi.h"
 #include "layout.h"
 #include "textvar_m.h"   // T006 2c: familia por tela (so Android)
+#ifdef NV_ANDROID
+#include "v7.h"
+#endif
 
 // --- identity -------------------------------------------------------------------
 // FNV-1a 64 over the fields that identify a candidate within one media session.
@@ -697,7 +700,13 @@ static int luVis(void) {
   int n;
   // GAVETA WORLD (World 03/12): na TV, a altura da tela inteira (plrilha.h).
   if (!telefoneui_ativo()) {
+#ifdef NV_ANDROID
+    // T009 R1: as abas foram para o cabecalho. Da area (ate 14 acima do rodape) saem 68: a lista de "Todas as legendas"
+    // comeca em 18 e leva 50 do rotulo de secao antes da 1a legenda (a de Recomendadas comeca em 52, com folga).
+    n = (int)((NV_TELA_H - PLR_GAV_CAB - 1.0f - LU_PAD_Y - LU_PE_H - 14.0f - 68.0f + LU_LN_VAO) / (LU_LN_H + LU_LN_VAO));
+#else
     n = (int)((NV_TELA_H - PLR_GAV_CAB - LU_PAD_Y - 54.0f - 14.0f - 14.0f - LU_PE_H - LU_PAD_Y + LU_LN_VAO) / (LU_LN_H + LU_LN_VAO));
+#endif
     return n < 2 ? 2 : n;
   }
   n = (int)((NV_VTELA_H - 48.0f - 40.0f - 60.0f - 183.0f + 4.0f) / (LU_LN_H + LU_LN_VAO));
@@ -733,9 +742,18 @@ static void rosto(GfxRect r, const char *idioma, const char *icone, int sel, flo
 
 // Slot marker pill at the right edge; returns its width.
 static float pilulaSlot(int slot, float xDir, float yc, int sel, float a) {
+#ifdef NV_ANDROID
+  int claro = sel && plrilha_em_gaveta();   // T009 R1: sobre a pilula branca, chip claro e texto escuro
+  TxtLinha t = claro ? txt_linha(TXT_ILHA_APOIO, slot ? "Secundária" : "Principal", 34, 34, 34, 255)
+                     : txt_linha(TXT_ILHA_APOIO, slot ? "Secundária" : "Principal", 243, 242, 239, sel ? 230 : 150);
+#else
   TxtLinha t = txt_linha(TXT_ILHA_APOIO, slot ? "Secundária" : "Principal", 243, 242, 239, sel ? 230 : 150);
+#endif
   float w = (float)t.w + 24.0f, h = (float)t.h + 10.0f;
   GfxRect r = { xDir - w, yc - h * 0.5f, w, h };
+#ifdef NV_ANDROID
+  if (claro) gfx_cor(r, 0.5f, 0.894f, 0.894f, 0.894f, a); else
+#endif
   gfx_cor(r, 0.5f, 1, 1, 1, (slot ? 0.06f : 0.10f) * a);
   txt_desenhar_alpha(t, r.x + 12.0f, yc - (float)t.h * 0.5f, a);
   return w;
@@ -1004,6 +1022,136 @@ static void desenharLinha(const LuiLinha *l, int idx, int sel, float x, float y,
     } }
 }
 
+#ifdef NV_ANDROID
+// T009 R1 (redesign-v8 g9.js plL): a linha da gaveta de Legendas. Pilula branca no foco, sigla no quadrado de 48,
+// nome 600 24 e linha de baixo 500 19, ✓ na cor de destaque. Os controles da direita seguem as mesmas
+// funcoes de antes (Usar como, atraso, AutoSync, menu); no foco as tintas viram escuras.
+static void gvDesenharLinha(const LuiLinha *l, int idx, int sel, float x, float y, float w, float a) {
+  char nome[96], sub[256], sg[8];
+  const char *idioma, *icone, *sigla = NULL, *pref = ling_legenda();
+  int ativo, apagada, teal;
+  float dir = x + w - 20.0f, aL = a, yc = y + GV_LN_H * 0.5f;
+  GfxRect lr = { x, y, w, GV_LN_H };
+  textoLinha(l, nome, sizeof nome, sub, sizeof sub, &idioma, &icone, &ativo, &apagada);
+  if (apagada) aL = a * 0.55f;
+  if (sel) plrui_gv_foco(lr, a);
+  if (pont) ponteiro_alvo(x, y, w, GV_LN_H, ponteiroLinha, NULL, idx, 0);
+  if (l->tipo == LR_ALVO) { snprintf(sg, sizeof sg, "CC"); sigla = sg; icone = NULL; }   // `.lg` "CC" do "Usar como"
+  else if (!icone && !(idioma && idioma[0])) { snprintf(sg, sizeof sg, "CC"); sigla = sg; }
+  teal = !icone && !sigla && idioma && idioma[0] && pref && pref[0] && strcmp(pref, "none") && ling_casa(idioma, pref);
+  plrui_gv_face((GfxRect){ x + 20.0f, y + (GV_LN_H - GV_FACE) * 0.5f, GV_FACE, GV_FACE },
+                sigla ? sigla : (idioma && idioma[0] ? ling_selo(idioma) : NULL), icone, teal, sel, aL);
+  if (ativo) {
+    plrui_gv_check(lr, sel, aL);
+    dir = x + w - 56.0f;
+  }
+  if (l->tipo == LR_ALVO) {
+    float sw = plrui_gv_seg("Principal", "Secundária", alvo, sel, dir, yc, a);
+    if (pont) {
+      GfxRect i0 = plrui_gv_seg_item("Principal", "Secundária", dir, yc, 0), i1 = plrui_gv_seg_item("Principal", "Secundária", dir, yc, 1);
+      ponteiro_alvo(i0.x, i0.y, i0.w, i0.h, ponteiroLinha, ponteiroAlvoSeg, idx, 0);
+      ponteiro_alvo(i1.x, i1.y, i1.w, i1.h, ponteiroLinha, ponteiroAlvoSeg, idx, 1);
+    }
+    dir -= sw + 12.0f;
+  } else if (!mais && !ver && (l->tipo == LR_CAND || l->tipo == LR_NENHUMA)) {
+    if (ativo) dir -= pilulaSlot(l->slot, dir, yc, sel, aL) + 12.0f;
+  }
+  if (!mais && !ver && l->tipo == LR_MAIS) {
+    dir -= plrui_gv_seta(dir, yc, aL) + 10.0f;   // "›" 600 26 #8d8d96 (g9.js:254)
+  } else if (!mais && !ver && temMenu(l)) {
+    // O chevron diz "tem mais atras deste OK" (segure OK): cinza (#8d8d96) para valer sobre o claro e o escuro.
+    gfx_icone((GfxRect){ dir - 24.0f, y + (GV_LN_H - 24.0f) * 0.5f, 24.0f, 24.0f }, "pl_chevron-right",
+              0.553f, 0.553f, 0.588f, (sel ? 1.0f : 0.7f) * aL);
+    if (pont) ponteiro_alvo(dir - 40.0f, y, 40.0f, GV_LN_H, ponteiroLinha, ponteiroMenuAbrir, idx, 0);
+    dir -= 24.0f + 10.0f;
+    if (sel && !menu) {
+      const char *k[1] = { "Segure OK" }, *r[1] = { "Mais opções" };
+      dir -= plrui_gv_dicas(k, r, 1, dir, yc, 1, 0.8f * aL) + 12.0f;
+    }
+  } else if ((mais || ver) && sel && !menu && l->tipo == LR_CAND) {
+    const char *k[1] = { "Segure OK" }, *r[1] = { "Mais opções" };
+    dir -= plrui_gv_dicas(k, r, 1, dir, yc, 1, 0.8f * aL) + 12.0f;
+  }
+  if (l->tipo == LR_SYNC && sel) {
+    const char *rot[4];
+    int n = nAcoes(l->slot, rot, 4);
+    if (n == 1) {
+      TxtLinha t = txt_linha(TXT_G16B, rot[0], 34, 34, 34, 255);
+      float bw = (float)t.w + 28.0f;
+      dir -= bw;
+      gfx_cor((GfxRect){ dir, yc - 15.0f, bw, 30.0f }, 0.5f, 0, 0, 0, 0.10f * a);
+      txt_desenhar_alpha(t, dir + 14.0f, yc - (float)t.h * 0.5f, a);
+      dir -= 12.0f;
+    } else if (n > 1) {
+      int k = syncAcao < n ? syncAcao : 0;
+      TxtLinha t = txt_linha(TXT_G16B, rot[k], 34, 34, 34, 255);
+      float dw = 30.0f, ad = k < n - 1 ? 1.0f : 0.3f, ae = k > 0 ? 1.0f : 0.3f;
+      dir -= dw; gfx_cor((GfxRect){ dir, yc - 15.0f, dw, 30.0f }, 0.5f, 0, 0, 0, 0.10f * ad * a);
+      gfx_icone((GfxRect){ dir + 6.0f, yc - 9.0f, 18.0f, 18.0f }, "pl_chevron-right", 0.13f, 0.13f, 0.13f, ad * a);
+      if (pont) ponteiro_alvo(dir - 6.0f, yc - 21.0f, dw + 12.0f, 42.0f, ponteiroLinha, ponteiroSyncPasso, idx, 1);
+      dir -= 10.0f + (float)t.w;
+      txt_desenhar_alpha(t, dir, yc - (float)t.h * 0.5f, a);
+      dir -= 10.0f + dw; gfx_cor((GfxRect){ dir, yc - 15.0f, dw, 30.0f }, 0.5f, 0, 0, 0, 0.10f * ae * a);
+      gfx_icone((GfxRect){ dir + 6.0f, yc - 9.0f, 18.0f, 18.0f }, "pl_chevron-left", 0.13f, 0.13f, 0.13f, ae * a);
+      if (pont) ponteiro_alvo(dir - 6.0f, yc - 21.0f, dw + 12.0f, 42.0f, ponteiroLinha, ponteiroSyncPasso, idx, -1);
+      dir -= 12.0f;
+    }
+  }
+  if (l->tipo == LR_ATRASO) {
+    // `.sld`: trilho 200 x 4 (#34343b; no foco #ccc), marcador de 20 (#a9a9b1; no foco #000). A faixa preenchida e a
+    // marca do zero seguem como antes (mostram o sinal e o tamanho do atraso).
+    int v = l->slot ? legenda2_offset_manual() : player_leg_estilo()->atrasoMs;
+    float tw = 200.0f, tx = dir - tw, k = (float)v / (float)LU_ATRASO_MAX, px, ar, ag, ab, sf[3];
+    k = k < -1.0f ? -1.0f : k > 1.0f ? 1.0f : k;
+    px = tx + tw * 0.5f + k * tw * 0.5f;
+    ajustes_acento_marca(&ar, &ag, &ab);
+    v7_sup(V7_SFL, &sf[0], &sf[1], &sf[2]);
+    if (sel) v7_cor((GfxRect){ tx, yc - 2.0f, tw, 4.0f }, 2.0f, 0.8f, 0.8f, 0.8f, aL);
+    else v7_cor((GfxRect){ tx, yc - 2.0f, tw, 4.0f }, 2.0f, sf[0], sf[1], sf[2], aL);
+    if (v) v7_cor((GfxRect){ v > 0 ? tx + tw * 0.5f : px, yc - 2.0f, fabsf(px - (tx + tw * 0.5f)), 4.0f }, 2.0f, ar, ag, ab, aL);
+    if (sel) v7_cor((GfxRect){ px - 10.0f, yc - 10.0f, 20.0f, 20.0f }, 10.0f, 0, 0, 0, a);
+    else v7_cor((GfxRect){ px - 10.0f, yc - 10.0f, 20.0f, 20.0f }, 10.0f, 0.663f, 0.663f, 0.694f, aL);
+    if (pont) ponteiro_alvo(tx - 12.0f, y, tw + 24.0f, GV_LN_H, ponteiroLinha, ponteiroAtraso, idx,
+                            (int)((tx + tw * 0.5f) * gfx_escala()));
+    dir = tx - 18.0f;
+  }
+  { float lgw = 0.0f, ySub = 0.0f, hSub = 0.0f, tx;
+    // World 03/12: a legenda de addon leva o logo dele (ou a inicial) antes da linha de baixo.
+    const char *org = (l->tipo == LR_CAND || l->tipo == LR_PAR) && l->cand >= 0 && l->cand < nCand ? cand[l->cand].origem : "";
+    if (org[0] && sub[0]) lgw = addonlogo_desenhar(-9999.0f, 0, 22.0f, org, aL);
+    tx = plrui_gv_texto(lr, nome, sub, dir, sel, aL, lgw > 0.0f ? lgw + 8.0f : 0.0f, &ySub, &hSub);
+    if (lgw > 0.0f && sub[0]) addonlogo_desenhar(tx, ySub + (hSub - 22.0f) * 0.5f, 22.0f, org, aL);
+  }
+}
+
+// As linhas de Legendas > Faixas. O rotulo de secao "LEGENDAS" fica no alto (Recomendadas: 22, linhas a partir de
+// 52) ou entre "Atraso" e a primeira legenda ("Todas as legendas": Usar como em 18, Atraso em 106, rotulo em 214,
+// linhas em 244); rolada alem dele, o rotulo gruda no alto como em Recomendadas.
+static int gvRotuloIdx(void) {
+  int i;
+  if (!(mais || ver)) return 0;
+  for (i = 0; i < nLinhasV; i++) if (linhas[i].tipo == LR_NENHUMA) return i;
+  return 0;
+}
+static float gvLinhaY(float cy, int i) {
+  int li = gvRotuloIdx();
+  if (!(mais || ver) || rolagem >= li) return cy + 52.0f + (float)(i - rolagem) * GV_LN_PASSO;
+  return cy + 18.0f + (float)(i - rolagem) * GV_LN_PASSO + (i >= li ? 50.0f : 0.0f);
+}
+static void gvLinhas(GfxRect c, float a, int vis) {
+  int li = gvRotuloIdx(), fim, i;
+  float limite = c.y + c.h - LU_PAD_Y - LU_PE_H - 14.0f;
+  ajustarRolagem(vis);
+  fim = rolagem + vis; if (fim > nLinhasV) fim = nLinhasV;
+  plrui_gv_secao(c.x + 36.0f, (!(mais || ver) || rolagem >= li) ? c.y + 22.0f : gvLinhaY(c.y, li) - 30.0f, "Legendas", a);
+  for (i = rolagem; i < fim; i++) {
+    float ry = gvLinhaY(c.y, i);
+    if (ry + GV_LN_H > limite + 0.5f) break;
+    gvDesenharLinha(&linhas[i], i, i == foco, c.x + GV_PAD, ry, c.w - GV_PAD * 2.0f, a);
+  }
+}
+#endif
+
 static void ponteiroMenu(int i, int b) { (void)b; if (menu) menuFoco = i; }
 static void ponteiroMenuEscolher(int i, int b) { (void)b; if (menu) { menuFoco = i; menuEscolher(); } }
 static void ponteiroMenuAbrir(int i, int b) { (void)b; if (ponteiroAqui(i)) { focar(i); abrirMenu(); } }
@@ -1034,6 +1182,9 @@ static const char *menuIcone(int i) { return i == 1 && menuTiraSecundaria() ? "p
 static GfxRect menuGeo(GfxRect c) {
   CtxLinha l[3];
   float ry = c.y + LU_PAD_Y + LU_TIT_H + 14.0f + (foco - rolagem) * (LU_LN_H + LU_LN_VAO);
+#ifdef NV_ANDROID
+  if (plrilha_em_gaveta()) ry = gvLinhaY(c.y, foco);   // T009: a mesma conta das linhas (rotulo de secao)
+#endif
   float w = 0.0f, h = LU_MENU_PAD * 2.0f + 3 * ctx_menu_passo() - 4.0f, y;
   for (int i = 0; i < 3; i++) { l[i].rot = menuRot(i); l[i].icone = menuIcone(i); }
   w = ctx_menu_largura(l, 3);
@@ -1062,6 +1213,21 @@ void legendasui_corpo(GfxRect c, float a) {
   int vis = luVis(), fim, i;
   montarLinhas();
   pont = !menu && a > 0.99f && ponteiro_ativo();
+#ifdef NV_ANDROID
+  if (plrilha_em_gaveta()) {
+    // T009 R1: as abas Faixas | Estilo e a contagem moram no cabecalho (plrilha.c): aqui so o texto da contagem
+    // (Recomendadas: "N faixas"; a lista inteira e a de um idioma dizem onde se esta) e o alvo do ponteiro da aba.
+    char ct[64];
+    if (ver) snprintf(ct, sizeof ct, "%s", nomeIdioma(verIdioma));
+    else if (mais) snprintf(ct, sizeof ct, "%s", i18n("Todas as legendas"));
+    else snprintf(ct, sizeof ct, i18n(nCand == 1 ? "%d faixa" : "%d faixas"), nCand);
+    plrui_gv_cont_definir(ct);
+    if (pont) {
+      GfxRect ab = plrui_gv_seg_item("Faixas", "Estilo", c.x + c.w - 32.0f, PLR_GAV_CAB * 0.5f, 1);
+      ponteiro_alvo(ab.x, ab.y, ab.w, ab.h, NULL, ponteiroAbaEstilo, 0, 0);
+    }
+  } else
+#endif
   { TxtLinha t = txt_linha(TXT_ILHA_PERGUNTA, ver ? nomeIdioma(verIdioma) : mais ? "Todas as legendas" : "Recomendadas", 243, 242, 239, 255);
     float ty = y;
     const char *rot[2] = { "Faixas", "Estilo" };
@@ -1087,6 +1253,9 @@ void legendasui_corpo(GfxRect c, float a) {
     }
   segFeito:; }
   y += (plrilha_em_gaveta() ? 54.0f : LU_TIT_H) + 14.0f;
+#ifdef NV_ANDROID
+  if (plrilha_em_gaveta()) { gvLinhas(c, a, vis); } else
+#endif
 #ifdef NV_TOUCH_UI
   if (telefoneui_ativo()) {
     if (!toquerol_livre(&toqueLegendas)) {

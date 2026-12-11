@@ -55,6 +55,9 @@
 static PlrIlhaPedido gav;   // a gaveta World (gavetaDesenhar)
 static char gavT[200], gavD[80], gavI[32];
 static int temGav, gavQuer, emGaveta, gavAberta;
+#ifdef NV_ANDROID
+static int gavAba = -1;   // T009: abas "Faixas | Estilo" no cabecalho da gaveta (plrui_gv_abas); -1 = o titulo do filme
+#endif
 static PlrIlhaPedido ped, ult;      // o deste quadro e o ultimo com corpo
 static int temPed, temUlt, escondida;
 static char pedTexto[200], pedDir[80], pedIcone[32];
@@ -124,6 +127,9 @@ void plrilha_pedir(const PlrIlhaPedido *p) {
   if (p->gaveta) {   // a gaveta mora fora da ilha (gavetaDesenhar)
     copiar(&gav, p, gavT, gavD, gavI);
     temGav = 1; gavQuer = 1;
+#ifdef NV_ANDROID
+    gavAba = plrui_gv_abas_tomar();
+#endif
     return;
   }
   if (p->centro && p->w > 0.0f && p->h > 0.0f) {
@@ -395,7 +401,29 @@ static void gavetaDesenhar(Uint32 agora) {
     gfx_recorte(R.x, R.y, R.w, R.h);
     // O cabecalho: hora | nome  contagem ............ TITULO
     { float yc = PLR_GAV_CAB * 0.5f, xx = R.x + 32.0f, dirX = R.x + R.w - 32.0f;
+#ifndef NV_ANDROID
       TxtLinha lh;
+#endif
+#ifdef NV_ANDROID
+      // T009 R1 (redesign-v8 g9.js gavHTML): hora e nome 700 26 #f2f2f4, fio 1 x 24, vao 14, contagem 500 21
+      // #a9a9b1; a direita as abas Faixas | Estilo (Legendas) ou o titulo do filme (.kick 700 16, 2,4, #8d8d96).
+      horaAgora(h, sizeof h, fim, sizeof fim);
+      xx += plrui_gv_hora(h, xx, yc, ca) + 14.0f;   // numerais tabulares, como o prototipo
+      gfx_cor(v7_linha_px((GfxRect){ xx, yc - 12.0f, 1.0f, 24.0f }), 0.0f, sl[0], sl[1], sl[2], ca);
+      xx += 15.0f;
+      if (gav.texto && gav.texto[0]) {
+        TxtLinha ln = txt_linha(TXT_GV_26B, gav.texto, 242, 242, 244, 255);
+        txt_desenhar_alpha(ln, xx, yc - (float)ln.h * 0.5f - 1.0f, ca);
+        xx += (float)ln.w + 14.0f;
+      }
+      if (gav.direita && gav.direita[0]) {
+        TxtLinha ld = txt_linha(TXT_GV_21M, gav.direita, 169, 169, 177, 255);
+        txt_desenhar_alpha(ld, xx, yc - (float)ld.h * 0.5f - 1.0f, ca);
+        xx += (float)ld.w + 14.0f;
+      }
+      if (gavAba >= 0) plrui_gv_seg("Faixas", "Estilo", gavAba, 0, dirX, yc, ca);
+      else if (titulo[0]) plrui_gv_kicker(titulo, dirX, xx, yc, ca);
+#else
       horaAgora(h, sizeof h, fim, sizeof fim);
       lh = txt_linha(TXT_M_G23B_B, h, 243, 242, 239, 255);
       txt_desenhar_alpha(lh, xx, yc - (float)lh.h * 0.5f, ca);
@@ -421,6 +449,7 @@ static void gavetaDesenhar(Uint32 agora) {
         { TxtLinha lt = txt_linha_corta(TXT_G16B, up, 141, 141, 150, 255, dirX - xx - 24.0f);
           txt_desenhar_alpha(lt, dirX - (float)lt.w, yc - (float)lt.h * 0.5f, ca); }
       }
+#endif
 #ifdef NV_ANDROID
       gfx_cor(v7_linha_px((GfxRect){ R.x, PLR_GAV_CAB, R.w, 1.0f }), 0.0f, sl[0], sl[1], sl[2], ca); }
 #else

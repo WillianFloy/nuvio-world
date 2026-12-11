@@ -103,4 +103,63 @@ void plrui_limpar_sep(char *s);
 // Tinta do texto sobre a pilula de foco (0..255).
 int plrui_tinta(void);
 
+#ifdef NV_ANDROID
+// ---- GAVETA DO PLAYER NO PADRAO DO PROTOTIPO (T009 R1, so Android TV) --------------------------------------
+// redesign-v8 g9.css/g9.js (Audio e Legendas). Medidas em unidades de 1080p, lidas do prototipo renderizado a
+// 1920x1080: linha 84 de altura, passo 88, margem lateral 16, raio 16, padding 0 20, vao 18; quadrado de 48 (raio
+// 12) com a sigla; foco = pilula #fff, texto #000. `plrui_linha_foco` (vidro 12 %) NAO muda: Episodios e as demais
+// telas seguem nela ate a Rodada 2.
+#define GV_PAD       16.0f    // .rw left/right
+#define GV_LN_H      84.0f    // .rw height
+#define GV_LN_PASSO  88.0f    // 84 + 4
+#define GV_RAIO      16.0f    // .rw border-radius
+#define GV_FACE      48.0f    // .lg
+// Pilula branca do foco (.rw.f: #fff).
+void plrui_gv_foco(GfxRect r, float a);
+// O quadrado da sigla (.lg 48 x 48, raio 12, 700 16). `icone` != NULL desenha o icone no lugar do texto; `teal` =
+// idioma do perfil (.lg-l: verde-agua). Foco: quadrado #000 e texto #fff (teal: #0f8a7a).
+void plrui_gv_face(GfxRect r, const char *sigla, const char *icone, int teal, int foco, float a);
+// Rotulo de secao (.sec: 600 15, espacamento 2,4, #7d7d86, caixa alta). (x, y) = canto da caixa de 19 de altura.
+void plrui_gv_secao(float x, float y, const char *rotulo, float a);
+// Nome (.t 600 24) e linha de baixo (.s 500 19, vao 3), centrados na altura da linha `r` e cortados em `xFim`.
+// `sub` pode ser NULL/"". `subDesloc` empurra a linha de baixo para a direita (o logo do addon); `ySub`/`hSub`
+// (podem ser NULL) recebem o topo e a altura dela, para o chamador alinhar o logo. Devolve o x do texto.
+float plrui_gv_texto(GfxRect r, const char *nome, const char *sub, float xFim, int foco, float a,
+                     float subDesloc, float *ySub, float *hSub);
+// O check do item em uso (.chk: cor de destaque), na ponta direita da linha `r`. Sobre a pilula branca, um
+// destaque claro demais (Branco) vira cinza escuro para nao sumir.
+void plrui_gv_check(GfxRect r, int foco, float a);
+// Segmentado `.sg` (fundo #28282e, raio 12, padding 4, vao 4; item 600 18, padding 6 14, raio 9; ativo #fff/#000,
+// inativo #a9a9b1). `foco` = a linha com o foco (fundo #e4e4e4). xDir < 0 so mede. Devolve a largura.
+float plrui_gv_seg(const char *r0, const char *r1, int ativa, int foco, float xDir, float yc, float a);
+// A caixa do item i (0/1) do segmentado acima (para o ponteiro).
+GfxRect plrui_gv_seg_item(const char *r0, const char *r1, float xDir, float yc, int i);
+// "<  1x  >" (.stp 600 22, #8d8d96; foco #000), alinhado a direita em xDir. `alerta` = o valor em vermelho (volume
+// acima de 100 %). `anchoVal` > 0 reserva essa largura para o valor (centrado), para o que esta a esquerda nao andar
+// enquanto o valor muda; 0 = a largura do proprio valor. `esq`/`dir` (podem ser NULL) recebem as caixas clicaveis dos dois chevrons. Devolve a largura.
+float plrui_gv_passo(float xDir, float yc, const char *val, float anchoVal, int foco, int alerta, float a,
+                     GfxRect *esq, GfxRect *dir);
+// O chevron "›" de "Todas as legendas" (.stp 600 26, #8d8d96), alinhado a direita em xDir. Devolve a largura.
+float plrui_gv_seta(float xDir, float yc, float a);
+// Dica de tecla sobre a pilula branca (fundo #e4e4e4, tecla #222, rotulo #555), como `plrui_dicas`.
+float plrui_gv_dicas(const char *const *teclas, const char *const *rotulos, int n, float x, float yc,
+                     int alinhaDir, float a);
+
+// CABECALHO DA GAVETA (plrilha.c). Quem pede a gaveta (faixas.c) chama, antes de plrilha_pedir, uma destas:
+//   plrui_gv_abas(0|1) = abas "Faixas | Estilo" no lugar do titulo do filme (a ativa em pilula branca);
+//   nada = o titulo do filme, em caixa alta espacada.
+// plrilha_pedir leva o pedido para o seu estado (plrui_gv_abas_tomar devolve -1 | 0 | 1 e zera).
+void plrui_gv_abas(int ativa);
+int plrui_gv_abas_tomar(void);
+// O titulo do filme no canto direito do cabecalho (.kick: 700 16, espacamento 2,4, #8d8d96, caixa alta). `xEsq` = o
+// fim do que ja esta no cabecalho; devolve nada, corta com "..." se faltar largura.
+void plrui_gv_kicker(const char *titulo, float xDir, float xEsq, float yc, float a);
+// A hora do cabecalho (700 26) com NUMERAIS TABULARES (`font-variant-numeric: tabular-nums` do prototipo): cada digito
+// ocupa a largura do mais largo, centrado, como o recurso `tnum` da fonte. xEsq < 0 so mede. Devolve a largura.
+float plrui_gv_hora(const char *h, float xEsq, float yc, float a);
+// A contagem que a legendasui escreve no cabecalho ("Todas as legendas", o nome do idioma); "" = nenhuma.
+void plrui_gv_cont_definir(const char *s);
+const char *plrui_gv_cont(void);
+#endif
+
 #endif

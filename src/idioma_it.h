@@ -84,6 +84,7 @@
   T("%d erro", "%d errore"),
   T("%d erros", "%d errori"),
   T("%d escolhidos", "%d scelti"),
+  T("%d faixa", "%d traccia"),
   T("%d faixas", "%d tracce"),
   T("%d fileiras", "%d file"),
   T("%d fileiras abaixo do herói", "%d righe sotto l'hero"),

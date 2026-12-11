@@ -84,6 +84,7 @@
   T("%d erro", "%d fejl"),
   T("%d erros", "%d fejl"),
   T("%d escolhidos", "%d valgt"),
+  T("%d faixa", "%d spor"),
   T("%d faixas", "%d spor"),
   T("%d fileiras", "%d rækker"),
   T("%d fileiras abaixo do herói", "%d rækker under hovedbanneret"),

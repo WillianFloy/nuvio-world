@@ -700,6 +700,15 @@ static const struct { int corpo, peso, fam; } ESTILOS[TXT_NFONTES] = {
   { 15, PESO_SEMI, A_MONT },     // TXT_EP_15S (T016: chips de nota e teclas do painel de notas, v7 600 15)
   { 16, PESO_MEDIUM, A_MONT },   // TXT_EP_16M (T016 R2: data e rodape do cartao de comentario, v7 500 16)
   { 20, PESO_MONO_M },           // TXT_QR_END20 (T008 R3: endereco do QR compacto, qrp COMP `.end` 20, JetBrains Mono 500)
+  { 26, PESO_BOLD, A_MONT },     // TXT_GV_26B (T009 R1: hora e nome do cabecalho da gaveta, v8 700 26)
+  { 21, PESO_MEDIUM, A_MONT },   // TXT_GV_21M (T009 R1: contagem do cabecalho, v8 500 21)
+  { 16, PESO_BOLD, A_MONT },     // TXT_GV_16B (T009 R1: sigla `.lg` e titulo do filme `.kick`, v8 700 16)
+  { 24, PESO_SEMI, A_MONT },     // TXT_GV_24S (T009 R1: nome da linha `.rw .t`, v8 600 24)
+  { 19, PESO_MEDIUM, A_MONT },   // TXT_GV_19M (T009 R1: linha de baixo `.rw .s`, v8 500 19)
+  { 22, PESO_SEMI, A_MONT },     // TXT_GV_22S (T009 R1: velocidade `.stp`, v8 600 22)
+  { 18, PESO_SEMI, A_MONT },     // TXT_GV_18S (T009 R1: abas `.sg b`, v8 600 18)
+  { 26, PESO_SEMI, A_MONT },     // TXT_GV_26S (T009 R1: chevron de "Todas as legendas", v8 600 26)
+  { 22, PESO_BOLD, A_MONT },     // TXT_GV_22B (T009 R1: valor `<b>` do `.stp`, v8 700 22: o <b> do navegador e negrito)
 #endif
 };
 
@@ -719,6 +728,8 @@ static float corpoAtual(int style) {
   // abaixo de 100 %: o piso de 18 px (ui_size_text) os engordava de 8 a 22 % ("NOTA DO TRAKT" 187 px contra
   // 160, chips de nota largos demais). Fora desses estilos o piso continua como era.
   if (style >= TXT_EP_NOTA92 && style <= TXT_EP_16M) return ESTILOS[style].corpo;
+  // T009 (gaveta do player): os TXT_GV_* tambem seguem o corpo do v8 (15-26 px) sem o piso de 18 px.
+  if (style >= TXT_GV_26B && style <= TXT_GV_22B) return ESTILOS[style].corpo;
 #endif
   return pisoCam[camada] ? ui_size_text(ESTILOS[style].corpo, escCam) : ESTILOS[style].corpo;
 }

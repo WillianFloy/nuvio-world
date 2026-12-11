@@ -1496,10 +1496,18 @@ static int fxGaveta(void) { return !telefoneui_ativo(); }
 static int ilVisN(int extra) {
   int n;
   if (fxGaveta()) {
+#ifdef NV_ANDROID
+    // T009 R1: as abas foram para o cabecalho. O corpo comeca com o rotulo de secao (22) e a 1a linha em 52; com
+    // Volume/Velocidade (`extra` linhas de 88) a 1a faixa desce mais 56 (rotulo "Faixas": 30 acima + 26).
+    { float ini = 52.0f + (float)extra * GV_LN_PASSO + (extra > 0 ? 56.0f : 0.0f);
+      n = (int)((NV_TELA_H - PLR_GAV_CAB - 1.0f - 22.0f - 47.0f - 14.0f - ini + 4.0f) / GV_LN_PASSO);
+      return n < 2 ? 2 : n; }
+#else
     // Legendas tem a linha do segmentado (54 + 14); Audio nao tem titulo.
     float topo = extra == 0 ? 54.0f + 14.0f : 0.0f;
     n = (int)((NV_TELA_H - PLR_GAV_CAB - 22.0f - topo - 14.0f - 47.0f - 22.0f + 4.0f) / (IL_LN_H + 4.0f)) - extra;
     return n < 2 ? 2 : n;
+#endif
   }
   n = (int)((NV_TELA_H - 48.0f - 40.0f - 60.0f - 183.0f + 4.0f) / (88.0f + 4.0f)) - extra;
   return n > 6 ? 6 : n < 2 ? 2 : n;
@@ -1559,6 +1567,15 @@ static void rostoIdioma(GfxRect r, const char *idioma, const char *icone, int se
   }
 }
 
+#ifdef NV_ANDROID
+// T009 R1: o quadrado da sigla da gaveta (plrui_gv_face). Verde-agua so no idioma do perfil, como rostoIdioma.
+static void gvRosto(GfxRect r, const char *idioma, const char *icone, const char *sigla, int sel, float a) {
+  const char *pref = modo ? ling_legenda() : ling_audio();
+  int teal = !icone && !sigla && idioma && idioma[0] && pref && pref[0] && strcmp(pref, "none") && ling_casa(idioma, pref);
+  plrui_gv_face(r, sigla ? sigla : (idioma && idioma[0] ? ling_selo(idioma) : NULL), icone, teal, sel, a);
+}
+#endif
+
 // Uma linha da lista (audio ou legenda) em (x, y), largura w.
 static void linhaLista(int col, int i, float x, float y, float w, float a) {
   int sel = col == coluna && i == foco[col] && !(col == 0 && (volFoco || velFoco));
@@ -1584,6 +1601,22 @@ static void linhaLista(int col, int i, float x, float y, float w, float a) {
     if (k < emb) { const VideoFaixa *f = video_legenda(k); idioma = f ? f->idioma : NULL; }
     else { const Legenda *l = addons_legenda(k - emb); idioma = l ? l->idioma : NULL; }
   }
+#ifdef NV_ANDROID
+  if (plrilha_em_gaveta()) {   // T009 R1: pilula branca, sigla em quadrado de 48, nome 600 24 e linha de baixo 500 19
+    char sg[8];
+    const char *sigla = NULL;
+    ativo = col == 0 ? i == video_audio_atual() : legDaLinha(i - 1) == legendaAtiva();
+    if (!icone && !(idioma && idioma[0])) {   // sem idioma na faixa: "A1", "A2" (audio) ou "CC" (legenda)
+      if (col) snprintf(sg, sizeof sg, "CC"); else snprintf(sg, sizeof sg, "A%d", i + 1);
+      sigla = sg;
+    }
+    if (sel) plrui_gv_foco(lr, a);
+    gvRosto((GfxRect){ x + 20.0f, y + (GV_LN_H - GV_FACE) * 0.5f, GV_FACE, GV_FACE }, idioma, icone, sigla, sel, a);
+    plrui_gv_texto(lr, nome, sub, ativo ? x + w - 56.0f : x + w - 20.0f, sel, a, 0.0f, NULL, NULL);
+    if (ativo) plrui_gv_check(lr, sel, a);
+    return;
+  }
+#endif
   if (sel) plrui_linha_foco(lr, 22.0f, a);
   rostoIdioma((GfxRect){ x + 22.0f, y + (IL_LN_H - 52.0f) * 0.5f, 52.0f, 52.0f }, idioma, icone, sel, a);
   ativo = col == 0 ? i == video_audio_atual() : legDaLinha(i - 1) == legendaAtiva();
@@ -1638,10 +1671,55 @@ static void alvoDisco(GfxRect d, PonteiroFn focar, PonteiroFn ativar, int passo)
 #define VOL_BARRA_W 112.0f
 #define VOL_VAO     12.0f   // gap between the volume row and the track list
 
+#ifdef NV_ANDROID
+// T009 R1 (redesign-v8): Volume e Velocidade na gaveta. Sigla "VOL"/"VEL", foco em pilula branca, "<  100%  >".
+// Indisponivel = a linha inteira a .45 (`opacity:.45` do prototipo).
+static void gvLinhaVolume(float x, float y, float w, float a) {
+  int disp = volFocavel(), pt = cacheboost_ganho_estado() == CB_GANHO_PASSTHROUGH;
+  int sel = disp && volFoco && !modo, v = cacheboost_volume(), acima = v > CB_VOL_NORMAL;
+  float da = disp ? a : a * 0.45f, xr = x + w - 20.0f, yc = y + GV_LN_H * 0.5f;
+  GfxRect lr = { x, y, w, GV_LN_H };
+  int pont = a > 0.99f && ponteiro_ativo();   // so com a gaveta assentada
+  const char *sub = !disp ? "Não disponível nesta TV"
+                  : pt    ? "Passthrough: o receptor controla o volume"
+                  : acima ? "Reforço ativo, só neste vídeo" : "Só neste vídeo";
+  if (sel) plrui_gv_foco(lr, a);
+  if (pont && disp && !modo) ponteiro_alvo(x, y, w, GV_LN_H, ponteiroVol, ponteiroVol, 0, 0);
+  plrui_gv_face((GfxRect){ x + 20.0f, y + (GV_LN_H - GV_FACE) * 0.5f, GV_FACE, GV_FACE }, "VOL", NULL, 0, sel, da);
+  if (disp) {
+    char val[16];
+    GfxRect e, d;
+    float sw, fr = (float)v / (float)CB_VOL_MAX, bx, meio;
+    snprintf(val, sizeof val, "%d%%", v);
+    // O valor tem um espaco fixo ("200%"): a barra nao anda enquanto ele muda.
+    sw = plrui_gv_passo(xr, yc, val, (float)txt_largura(TXT_GV_22S, "200%"), sel, acima, da, &e, &d);
+    if (pont && !modo) { alvoDisco(e, ponteiroVol, ponteiroVolPasso, -1); alvoDisco(d, ponteiroVol, ponteiroVolPasso, 1); }
+    xr -= sw + 18.0f;
+    if (!pt) {   // sem barra no passthrough: nao ha reforco para mostrar
+      float cb = sel ? 0.0f : 1.0f;
+      bx = xr - VOL_BARRA_W;
+      meio = bx + VOL_BARRA_W * 0.5f;
+      gfx_cor((GfxRect){ bx, yc - 3.0f, VOL_BARRA_W, 6.0f }, 0.5f, cb, cb, cb, 0.16f * a);
+      if (fr > 0.0f) {
+        float fim = bx + VOL_BARRA_W * (fr > 1.0f ? 1.0f : fr);
+        gfx_cor((GfxRect){ bx, yc - 3.0f, (fim < meio ? fim : meio) - bx, 6.0f }, 0.5f, cb, cb, cb, 0.85f * a);
+        if (fim > meio) gfx_cor((GfxRect){ meio, yc - 3.0f, fim - meio, 6.0f }, 0.5f, VOL_VERMELHO, a);
+      }
+      gfx_cor((GfxRect){ meio - 1.0f, yc - 9.0f, 2.0f, 18.0f }, 0.0f, cb, cb, cb, 0.45f * a);   // o marco dos 100 %
+      xr = bx - 18.0f;
+    }
+  }
+  plrui_gv_texto(lr, "Volume", sub, xr, sel, da, 0.0f, NULL, NULL);
+}
+#endif
+
 // The volume row: the same anatomy as a track row (face, name, line below)
 // and, on the right, the 0-200% bar with the 100% tick and the value. Above
 // 100 the value and the part of the bar past the tick turn red.
 static void linhaVolume(float x, float y, float w, float a) {
+#ifdef NV_ANDROID
+  if (plrilha_em_gaveta()) { gvLinhaVolume(x, y, w, a); return; }
+#endif
   int disp = volFocavel(), pt = cacheboost_ganho_estado() == CB_GANHO_PASSTHROUGH;
   int sel = disp && volFoco && !modo, v = cacheboost_volume(), acima = v > CB_VOL_NORMAL;
   float da = disp ? a : a * 0.5f, dir = x + w - 22.0f, tx, tw;
@@ -1703,10 +1781,41 @@ static void linhaVolume(float x, float y, float w, float a) {
     txt_desenhar_alpha(ls, tx, ty + (float)ln.h + 5.0f, da); }
 }
 
+#ifdef NV_ANDROID
+// T009 R1: a linha de velocidade da gaveta: sigla "VEL", "Normal" embaixo e "<  1x  >" (com o multiplicador "×").
+static void gvLinhaVelocidade(float x, float y, float w, float a) {
+  int bloq = video_velocidade_bloqueada();
+  int sel = velFoco && !modo && !bloq, v = video_velocidade_atual();
+  float da = bloq ? a * 0.45f : a, xr = x + w - 20.0f, yc = y + GV_LN_H * 0.5f;
+  GfxRect lr = { x, y, w, GV_LN_H };
+  int pont = a > 0.99f && ponteiro_ativo() && !bloq && !modo;   // so com a gaveta assentada
+  char val[16];
+  size_t nv;
+  if (sel) plrui_gv_foco(lr, a);
+  if (pont) ponteiro_alvo(x, y, w, GV_LN_H, ponteiroVel, ponteiroVel, 0, 0);
+  plrui_gv_face((GfxRect){ x + 20.0f, y + (GV_LN_H - GV_FACE) * 0.5f, GV_FACE, GV_FACE }, "VEL", NULL, 0, sel, da);
+  vel_rotulo(val, sizeof val, v);
+  plrui_decimal(val);
+  nv = strlen(val);
+  if (nv > 0 && nv + 2 < sizeof val && val[nv - 1] == 'x') memcpy(val + nv - 1, "\xc3\x97", 3);   // "1x" -> "1×"
+  if (!bloq) {
+    GfxRect e, d;
+    float sw = plrui_gv_passo(xr, yc, val, 0.0f, sel, 0, da, &e, &d);
+    if (pont) { alvoDisco(e, ponteiroVel, ponteiroVelPasso, -1); alvoDisco(d, ponteiroVel, ponteiroVelPasso, 1); }
+    xr -= sw + 18.0f;
+  }
+  plrui_gv_texto(lr, "Velocidade", bloq ? "Indisponível com áudio pelo receptor"
+                 : v == VEL_NORMAL ? "Normal" : "Só neste vídeo", xr, sel, da, 0.0f, NULL, NULL);
+}
+#endif
+
 // #202: the speed row, the volume row's anatomy (face, name, line below) with
 // the value between the < > discs when focused. Away from 1x the value takes
 // the accent, as the island's pill does.
 static void linhaVelocidade(float x, float y, float w, float a) {
+#ifdef NV_ANDROID
+  if (plrilha_em_gaveta()) { gvLinhaVelocidade(x, y, w, a); return; }
+#endif
   int bloq = video_velocidade_bloqueada();
   int sel = velFoco && !modo && !bloq, v = video_velocidade_atual();
   float da = bloq ? a * 0.5f : a, dir = x + w - 22.0f, yc = y + IL_LN_H * 0.5f, tx, tw;
@@ -1778,6 +1887,9 @@ static void ponteiroFaixa(int i, int b) {
 static void corpoLista(GfxRect c, float a) {
   int col = modo ? 1 : 0, n = nLinhas(col), r, fim, i;
   float x0 = c.x + IL_PAD_X, w = c.w - IL_PAD_X * 2.0f, y = c.y + IL_PAD_Y;
+#ifdef NV_ANDROID
+  float fx0 = x0, fw = w;   // T009: as linhas vao a 16 da borda; o rodape segue no recuo de antes
+#endif
   // Titulo (o filme ja esta no cabecalho); a direita, a contagem (audio) ou o segmentado (legendas).
   // Na gaveta o nome e a contagem estao no cabecalho: sem linha de titulo.
   if (plrilha_em_gaveta()) y -= IL_TIT_H + 14.0f;
@@ -1797,6 +1909,19 @@ static void corpoLista(GfxRect c, float a) {
                 ty + (float)t.h - 54.0f, a);
     } }
   y += IL_TIT_H + 14.0f;
+#ifdef NV_ANDROID
+  if (plrilha_em_gaveta()) {
+    // T009 R1 (redesign-v8): rotulo "REPRODUCAO" em 22, Volume em 52, Velocidade em 140, rotulo "FAIXAS" 30 depois
+    // do fim da linha (254) e as faixas a 30 dele (284); linhas de 84, passo 88, a 16 da borda.
+    x0 = c.x + GV_PAD; w = c.w - GV_PAD * 2.0f;
+    plrui_gv_secao(c.x + 36.0f, c.y + 22.0f, "Reprodução", a);
+    y = c.y + 52.0f;
+    linhaVolume(x0, y, w, a); y += GV_LN_PASSO;
+    if (velVisivel()) { linhaVelocidade(x0, y, w, a); y += GV_LN_PASSO; }
+    plrui_gv_secao(c.x + 36.0f, y + 26.0f, "Faixas", a);
+    y += 56.0f;
+  } else
+#endif
   if (!modo) {
     if (velVisivel()) { linhaVolume(x0, y, w, a); y += IL_LN_H + IL_LN_VAO;
                         linhaVelocidade(x0, y, w, a); y += IL_LN_H + VOL_VAO; }
@@ -1839,6 +1964,9 @@ static void corpoLista(GfxRect c, float a) {
   if (!n) txt_bloco(TXT_ILHA_TEXTO, "Nenhuma faixa disponível nesta fonte.", 160, 160, 158, x0 + 10.0f, y + 12.0f, w - 20.0f, 28, a, 2);
   y += (n ? (fim - r) * IL_LN_H + (fim - r - 1) * IL_LN_VAO : 60.0f) + 14.0f;
   if (plrilha_em_gaveta()) y = c.y + c.h - IL_PAD_Y - IL_PE_H;   // o rodape no pe da gaveta
+#ifdef NV_ANDROID
+  x0 = fx0; w = fw;
+#endif
   // RODAPE: "2 de 4" e as dicas do codigo, sob um fio de 1 px.
   gfx_cor((GfxRect){ x0, y, w, 1.0f }, 0.0f, 1, 1, 1, 0.07f * a);
   { char q[32];
@@ -1928,18 +2056,36 @@ static void celulaEstilo(int i, GfxRect r, float a, int ativa) {
 #endif
   int sel = coluna == FX_COL_ESTILO && i == foco[FX_COL_ESTILO];
   int pres = estiloPreservadoAss(i);
+#ifdef NV_ANDROID
+  int claro = sel && plrilha_em_gaveta();   // T009 R1: pilula branca, texto escuro
+  if (claro) plrui_gv_foco(r, a);
+  else
+#endif
   if (sel) plrui_linha_foco(r, 22.0f, a);
   if (ativa) ponteiro_alvo(r.x, r.y, r.w, r.h, ponteiroEstilo, NULL, i, 0);
   if (i == EST_RESTAURAR) {
+#ifdef NV_ANDROID
+    TxtLinha l = claro ? txt_linha(TXT_G20B, EST_ROT[i], 0, 0, 0, 255) : txt_linha(TXT_G20B, EST_ROT[i], 243, 242, 239, sel ? 255 : 191);
+    { float ic = claro ? 0.0f : 1.0f;
+    gfx_icone((GfxRect){ r.x + 20.0f, r.y + (r.h - 22.0f) * 0.5f, 22.0f, 22.0f }, "pl_rotate-ccw", ic, ic, ic, (sel ? 1.0f : 0.75f) * a); }
+#else
     TxtLinha l = txt_linha(TXT_G20B, EST_ROT[i], 243, 242, 239, sel ? 255 : 191);
     gfx_icone((GfxRect){ r.x + 20.0f, r.y + (r.h - 22.0f) * 0.5f, 22.0f, 22.0f }, "pl_rotate-ccw", 1, 1, 1, (sel ? 1.0f : 0.75f) * a);
+#endif
     txt_desenhar_alpha(l, r.x + 20.0f + 22.0f + 12.0f, r.y + (r.h - (float)l.h) * 0.5f, a);
     return;
   }
   { char v[48];
+#ifdef NV_ANDROID
+    TxtLinha lr = claro ? txt_linha(TXT_G16B, EST_ROT[i], 85, 85, 85, 255) : txt_linha(TXT_G16B, EST_ROT[i], 243, 242, 239, 128), lv;
+#else
     TxtLinha lr = txt_linha(TXT_G16B, EST_ROT[i], 243, 242, 239, 128), lv;
+#endif
     float x = r.x + 20.0f, yv;
     int c = pres ? 120 : sel ? 255 : 217;
+#ifdef NV_ANDROID
+    if (claro) c = pres ? 120 : 2;   // escuro sobre o branco (o `c - 2` do azul fica em 0)
+#endif
     valorEstilo(i, v, sizeof v);
     lv = txt_linha_corta(TXT_ILHA_SECAO, v, c, c, c - 2, 255, r.w - 40.0f);
     yv = r.y + (r.h - ((float)lr.h + 6.0f + (float)lv.h)) * 0.5f;
@@ -2079,7 +2225,14 @@ static void fontesCtl(GfxRect r, float a, int ativo) {
     float ai = a * anim_clamp(ctlAnim * 1.7f - (float)i * 0.12f, 0.0f, 1.0f);
     int em = i == player_leg_estilo()->familia, sel = i == ctlSub;
     float tw = cw - 40.0f - 34.0f;
+#ifdef NV_ANDROID
+    int claro = sel && plrilha_em_gaveta();   // T009 R1: pilula branca, nome escuro
+    TxtLinha n = claro ? txt_linha_corta_familia(TXT_G30B_AMOSTRA, TXT_FAMILIAS_PT[i], 0, 0, 0, 255, tw, (TxtFamilia)i)
+                       : txt_linha_corta_familia(TXT_G30B_AMOSTRA, TXT_FAMILIAS_PT[i], 243, 242, 239, sel ? 255 : 220, tw, (TxtFamilia)i);
+    if (claro) plrui_gv_foco(c, ai); else
+#else
     TxtLinha n = txt_linha_corta_familia(TXT_G30B_AMOSTRA, TXT_FAMILIAS_PT[i], 243, 242, 239, sel ? 255 : 220, tw, (TxtFamilia)i);
+#endif
     if (sel) plrui_linha_foco(c, 22.0f, ai); else fundoCtl(c, ai);
     txt_desenhar_alpha(n, c.x + 22.0f, c.y + (c.h - (float)n.h) * 0.5f, ai);
     if (em) gfx_icone((GfxRect){ c.x + c.w - 22.0f - 26.0f, c.y + (c.h - 26.0f) * 0.5f, 26.0f, 26.0f }, "pl_check", ar, ag, ab, ai);
@@ -2105,11 +2258,20 @@ static float alturaEstilo(void) { return IL_PAD_Y + IL_EST_TOPO + 14.0f + IL_EST
 static void corpoEstiloGaveta(GfxRect c, float a, float x0, float w, float cw, int assentada) {
   float y = c.y + IL_PAD_Y;
   int i;
+#ifdef NV_ANDROID
+  // T009 R1: as abas moram no cabecalho (plrilha.c); aqui so o alvo do ponteiro da aba "Faixas".
+  if (assentada) {
+    GfxRect ab = plrui_gv_seg_item("Faixas", "Estilo", c.x + c.w - 32.0f, PLR_GAV_CAB * 0.5f, 0);
+    ponteiro_alvo(ab.x, ab.y, ab.w, ab.h, NULL, ponteiroAba, 0, 0);
+  }
+  y = c.y + 18.0f;
+#else
   { const char *rot[2] = { "Faixas", "Estilo" };
     int cont[2] = { nLinhas(1), -1 };
     plrui_seg(rot, cont, 2, 1, 0, x0 + 10.0f, y, a);
     if (assentada) ponteiro_alvo(x0 + 10.0f, y, plrui_seg(rot, cont, 1, 1, 0, -1.0f, 0, a), 54.0f, NULL, ponteiroAba, 0, 0); }
   y += 54.0f + 14.0f;
+#endif
   for (i = 0; i < FX_N_ESTILO; i++) {
     GfxRect r = { x0 + (i % FX_BARRA_COLS) * (cw + 6.0f), y + (i / FX_BARRA_COLS) * (IL_EST_CEL_H + 6.0f), cw, IL_EST_CEL_H };
     celulaEstilo(i, r, a, assentada && ctl < 0);
@@ -2210,6 +2372,17 @@ static void faixas_desenharCorpo_(Uint32 agora) {
       p.texto = (est || modo) ? i18n("Legendas") : i18n("\xc3\x81udio");
       if (!est && !modo) { snprintf(cont, sizeof cont, i18n("%d faixas"), nLinhas(0)); p.direita = cont; }
       p.corpo = corpoIlha;
+#ifdef NV_ANDROID
+      // T009 R1: 760 nas duas abas (o prototipo); as abas Faixas | Estilo moram no cabecalho; contagem no plural certo.
+      p.w = 760.0f;
+      if (modo) {
+        plrui_gv_abas(est ? 1 : 0);
+        p.direita = est ? i18n("Estilo") : plrui_gv_cont();
+      } else {
+        snprintf(cont, sizeof cont, i18n(nLinhas(0) == 1 ? "%d faixa" : "%d faixas"), nLinhas(0));
+        p.direita = cont;
+      }
+#endif
       plrilha_pedir(&p);
       return;
     }

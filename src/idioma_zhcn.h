@@ -84,6 +84,7 @@
   T("%d erro", "%d 个错误"),
   T("%d erros", "%d 个错误"),
   T("%d escolhidos", "已选 %d 项"),
+  T("%d faixa", "%d 条音轨"),
   T("%d faixas", "%d 条音轨"),
   T("%d fileiras", "%d 行"),
   T("%d fileiras abaixo do herói", "主视觉下方有 %d 行"),

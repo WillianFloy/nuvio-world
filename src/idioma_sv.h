@@ -84,6 +84,7 @@
   T("%d erro", "%d fel"),
   T("%d erros", "%d fel"),
   T("%d escolhidos", "%d valda"),
+  T("%d faixa", "%d spår"),
   T("%d faixas", "%d spår"),
   T("%d fileiras", "%d rader"),
   T("%d fileiras abaixo do herói", "%d rader under huvudbanern"),

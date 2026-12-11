@@ -84,6 +84,7 @@
   T("%d erro", "%d klaida"),
   T("%d erros", "%d klaidos"),
   T("%d escolhidos", "Pasirinkta: %d"),
+  T("%d faixa", "%d takelis"),
   T("%d faixas", "%d takeliai"),
   T("%d fileiras", "%d eilutės"),
   T("%d fileiras abaixo do herói", "Eilučių po pagrindiniu bloku: %d"),

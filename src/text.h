@@ -332,6 +332,13 @@ typedef enum {
   TXT_EP_16M,
   // T008 R3 (qrp `COMP`, index.html:450): endereco do QR compacto de leitura, `.end` com font-size 20: JetBrains Mono 500 20.
   TXT_QR_END20,
+  // T009 R1 (gaveta do player, redesign-v8 g9.js/g9.css): Montserrat nos pesos e corpos do CSS. GV_26B = hora e nome
+  // do cabecalho (700 26); GV_21M = contagem do cabecalho (500 21); GV_16B = sigla do quadrado e titulo do filme
+  // (700 16); GV_24S = nome da linha `.t` (600 24); GV_19M = linha de baixo `.s` (500 19); GV_22S = `.stp`
+  // "<  1x  >" (600 22); GV_22B = o valor `<b>` do `.stp` (700 22); GV_18S = abas `.sg b` (600 18); GV_26S = o chevron de
+  // "Todas as legendas" (600 26).
+  // Faixa contigua GV_26B..GV_22B: text.c os poe fora do piso de 18 px do Tamanho da interface (como os TXT_EP_*).
+  TXT_GV_26B, TXT_GV_21M, TXT_GV_16B, TXT_GV_24S, TXT_GV_19M, TXT_GV_22S, TXT_GV_18S, TXT_GV_26S, TXT_GV_22B,
 #endif
   TXT_NFONTES
 } TxtEstilo;

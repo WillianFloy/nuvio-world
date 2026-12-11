@@ -84,6 +84,7 @@
   T("%d erro", "%d chyba"),
   T("%d erros", "%d chýb"),
   T("%d escolhidos", "Vybrané: %d"),
+  T("%d faixa", "%d stopa"),
   T("%d faixas", "%d stôp"),
   T("%d fileiras", "%d radov"),
   T("%d fileiras abaixo do herói", "Riadkov pod hlavným bannerom: %d"),

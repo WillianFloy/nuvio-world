@@ -83,6 +83,7 @@
   { "%d erro", "%d error" },
   { "%d erros", "%d errors" },
   { "%d escolhidos", "%d chosen" },
+  { "%d faixa", "%d track" },
   { "%d faixas", "%d tracks" },
   { "%d fileiras", "%d rows" },
   { "%d fileiras abaixo do herói", "%d rows below the hero" },

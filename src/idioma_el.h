@@ -84,6 +84,7 @@
   T("%d erro", "%d σφάλμα"),
   T("%d erros", "%d σφάλματα"),
   T("%d escolhidos", "Επιλεγμένα: %d"),
+  T("%d faixa", "%d κομμάτι"),
   T("%d faixas", "%d κομμάτια"),
   T("%d fileiras", "%d σειρές"),
   T("%d fileiras abaixo do herói", "%d σειρές κάτω από το βασικό banner"),

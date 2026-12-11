@@ -84,6 +84,7 @@
   T("%d erro", "エラー %d 件"),
   T("%d erros", "エラー %d 件"),
   T("%d escolhidos", "%d 件を選択"),
+  T("%d faixa", "%d トラック"),
   T("%d faixas", "%d トラック"),
   T("%d fileiras", "%d 列"),
   T("%d fileiras abaixo do herói", "ヒーローの下に %d 行"),

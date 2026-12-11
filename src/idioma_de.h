@@ -83,6 +83,7 @@
   T("%d erro", "%d Fehler"),
   T("%d erros", "%d Fehler"),
   T("%d escolhidos", "%d gewählt"),
+  T("%d faixa", "%d Spur"),
   T("%d faixas", "%d Spuren"),
   T("%d fileiras", "%d Reihen"),
   T("%d fileiras abaixo do herói", "%d Reihen unter dem Highlight"),

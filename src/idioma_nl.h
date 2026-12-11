@@ -84,6 +84,7 @@
   T("%d erro", "%d fout"),
   T("%d erros", "%d fouten"),
   T("%d escolhidos", "%d gekozen"),
+  T("%d faixa", "%d spoor"),
   T("%d faixas", "%d sporen"),
   T("%d fileiras", "%d rijen"),
   T("%d fileiras abaixo do herói", "%d rijen onder de hero"),
