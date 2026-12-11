@@ -46,6 +46,7 @@
 #include "telefoneui.h"
 #ifdef NV_ANDROID
 #include "v7.h"
+#include "salvosorg.h"
 #endif
 #define NV_ESCALA_TELA   // o arquivo inteiro mede pela tela virtual (escala.h)
 #include "escala.h"
@@ -172,6 +173,9 @@ static int      pendExtra = -1;   // extra a soltar quando o historico confirmar
 // Removeu pelo painel: o menu sai sozinho quando a remocao CONFIRMA — a linha
 // ja nao existe mais atras dele, e o foco do painel foi para a seguinte.
 static int     fecharAoConfirmar;
+#ifdef NV_ANDROID
+static int     paraPainelTV;   // T015 R4: a remocao em curso e a do painel de Salvos (aviso proprio, com desfazer)
+#endif
 static float   dicaCx = -1.0f;   // centro da barra de "Segure OK"; <0 = tela
 // O POSTER DE ONDE O MENU SAIU (home_item_focado): a ilha nasce ao lado dele e
 // ele e redesenhado POR CIMA do veu, como no mockup — a pessoa ve de qual
@@ -562,6 +566,20 @@ static int inlinePreso(void);
 // T015: o relogio da abertura do menu preso (qrp `.abre`) e o do veu (`transition: opacity .3s`).
 static float presoMs, presoVeuP;
 static int presoAbertoAnt, presoRetoma;
+// O relogio do MENU (opcoes) em si: o do cartao (`presoMs`) segue; a volta do estado `cat` recomeca so o menu.
+static float presoMsM;
+// T015 R4 (qrp Q3 `cat`): "Mover para categoria" troca o conteudo do MESMO menu (sem gaveta).
+static int catAberta;
+#define CATSEL_MAX (SORG_CAT_MAX + 2)   // as categorias, "Sem categoria" e "Nova categoria"
+typedef struct { int id, atual; char rot[SORG_NOME_MAX + 40]; } CatLinha;   // id: -1 = Nova, 0 = Sem categoria
+static CatLinha catL[CATSEL_MAX];
+static int catN, catFoco, catTopo;
+static float catMs, catFocoA[CATSEL_MAX];   // catMs: o relogio da cascata `.stg` do `cat`
+static int pedMoverTem, pedMoverId;      // a escolha feita no `cat`, entregue ao painel (ctx_pediu_mover)
+static char pedMoverImdb[24];
+static void catAbrir(const CatItem *ci);
+static void catFechar(void);
+static void catEvento(SDL_Keycode k);
 #endif
 // O cartaz vem da HOME, em pixels da tela real; o menu e camada ampliada e
 // mede pela tela virtual (escala.h). Desenhado na virtual ele cai no mesmo
@@ -705,6 +723,9 @@ static void abrirComum(int indice) {
   memset(estAnim, 0, sizeof estAnim);
   temAncora = 0; estVivo = 0;
   fecharAoConfirmar = 0;
+#ifdef NV_ANDROID
+  catAberta = 0;
+#endif
   operacao = CTX_OP_NENHUMA; intencao = 0; estadoOperacao = 0;
   espelhoAplicado = 0;
   operacaoImdb[0] = 0;
@@ -766,6 +787,14 @@ int ctx_pediu_extra(void) { int v = extraPedido; extraPedido = -1; return v; }
 
 int ctx_do_painel(void) { return aberto && doPainel; }
 void ctx_centro_dica(float cx) { dicaCx = cx; }
+#ifdef NV_ANDROID
+static int dicaOculta;   // T015 R4: o estado `seg` do Q3 so tem o fio na linha; sem a barra "Segure OK"
+void ctx_dica_ocultar(int ocultar) { dicaOculta = ocultar; }
+// T015 R5: a escrita de lista do menu ainda espera a confirmacao (o espelho do 2xx roda no quadro em que a ve).
+int ctx_lista_pendente(void) { return operacao == CTX_OP_LISTA && estadoOperacao == CTX_PENDENTE; }
+// T015 R5: o menu aberto e o preso a linha dos Salvos (o unico que o CH+ do aviso "desfaz" respeita).
+int ctx_preso_aberto(void) { return aberto && modoInline() && inlinePreso(); }
+#endif
 
 int ctx_aberto(void) { return aberto; }
 int ctx_info_caixa(GfxRect *info, GfxRect *menu, int *lado) {
@@ -776,6 +805,17 @@ int ctx_info_caixa(GfxRect *info, GfxRect *menu, int *lado) {
   return 1;
 }
 const CatItem *ctx_titulo(void) { return aberto && !doLista && !soFileira ? itemAtual() : NULL; }
+#ifdef NV_ANDROID
+// T015 R4: a escolha do estado `cat` (id da categoria; 0 = sem categoria; -1 = nova). Consumida uma vez.
+const char *ctx_pediu_mover(int *id) {
+  static char s[24];
+  if (!pedMoverTem) return NULL;
+  pedMoverTem = 0;
+  snprintf(s, sizeof s, "%s", pedMoverImdb);
+  if (id) *id = pedMoverId;
+  return s;
+}
+#endif
 const char *ctx_pediu_categoria(void) {
   static char s[24];
   if (!pedCategoriaImdb[0]) return NULL;
@@ -1007,8 +1047,17 @@ static void aplicar(void) {
       // LOCAL PRIMEIRO E SEMPRE. E sincrono e nao pode falhar por rede, entao
       // acontece fora do jogo de estados abaixo; ver salvos.h para por que ele
       // e o unico destino que sobrevive ao fechamento do app.
+#ifdef NV_ANDROID
+      // T015 R4: remover pelo painel guarda posicao, data e categoria ANTES de sair; o aviso
+      // "Removido dos Salvos · CH+ desfaz" e do proprio painel (a ilha fica coberta por ele).
+      paraPainelTV = doPainel && !intencao && !doSocial && !telefoneui_ativo();
+      if (paraPainelTV) ilhasalvar_remocao_guardar(ci);
+#endif
       salvos_definir(ci, intencao);
       atividade_salvo(ci, intencao);   // ev=salvo para o Social (atividade.h)
+#ifdef NV_ANDROID
+      if (!paraPainelTV)
+#endif
       ilhasalvar_aviso(ci, intencao);  // voo da capa + "Salvo em ..." / "Removido da lista"
 
       // TRAKT ESCOLHIDO E SEM VINCULO cai no ramo local, como o Simkl sem
@@ -1052,6 +1101,10 @@ static void aplicar(void) {
       montar();
       break;
     case OP_CATEGORIA:
+#ifdef NV_ANDROID
+      // T015 R4: no menu preso a linha as categorias entram no proprio menu.
+      if (modoInline() && inlinePreso() && pagina == 0) { catAbrir(ci); break; }
+#endif
       snprintf(pedCategoriaImdb, sizeof pedCategoriaImdb, "%s", ci->imdb);
       aberto = 0;
       break;
@@ -1151,6 +1204,9 @@ void ctx_evento(const SDL_Event *e) {
       e->key.keysym.scancode == NV_SCANCODE_BACK) {
     // Da pagina de estilos, Voltar volta ao menu do titulo — com o foco na
     // entrada de onde a pessoa veio. Sem titulo por tras (colecao), fecha.
+#ifdef NV_ANDROID
+    if (catAberta) { catFechar(); return; }   // T015 R4: Voltar do `cat` volta ao menu
+#endif
     // Voltar CANCELA: devolve a forma e a ordem de quando abriu.
     if (pagina == 1) estRestaurar();
     if (pagina == 2) { pagina = 0; confExtra = -1; return; }   // Voltar = Cancelar
@@ -1198,6 +1254,7 @@ void ctx_evento(const SDL_Event *e) {
   // era a metade visivel do "nao faz nada" no botao de desmarcar.
   if (operacao != CTX_OP_NENHUMA && estadoOperacao == CTX_PENDENTE) return;
 #ifdef NV_ANDROID
+  if (catAberta) { catEvento(k); return; }
   // T015: o menu preso a linha e vertical; esquerda/direita nao andam nas opcoes.
   if (modoInline() && inlinePreso() && (k == SDLK_LEFT || k == SDLK_RIGHT)) return;
 #endif
@@ -1228,7 +1285,7 @@ void ctx_atualizar(float dt, Uint32 agora) {
     anim = anim_mola(anim, aberto ? 1.0f : 0.0f, dt, NV_MOLA_TELA);
 #ifdef NV_ANDROID
   { int preso = aberto && modoInline() && inlinePreso() && pagina == 0;
-    if (!preso && presoAbertoAnt) presoMs = 0.0f;   // fechou: a proxima abertura recomeca do zero
+    if (!preso && presoAbertoAnt) presoMs = presoMsM = 0.0f;   // fechou: a proxima abertura recomeca do zero
     if (preso && !presoAbertoAnt) {
       // Reaberto durante o fade de saida: a abertura continua de onde o menu esta (sem salto de
       // opacidade/escala) e as opcoes, que seguiam todas visiveis, ficam no lugar (`presoRetoma`).
@@ -1242,9 +1299,18 @@ void ctx_atualizar(float dt, Uint32 agora) {
         }
         presoMs = 0.5f * (lo + hi) * 420.0f; presoRetoma = 1;
       }
+      presoMsM = presoMs;
     }
     presoAbertoAnt = preso;
-    if (preso) presoMs += dt * 1000.0f;
+    if (preso) { presoMs += dt * 1000.0f; presoMsM += dt * 1000.0f; }
+    // O `cat` fica desenhado enquanto o menu some (a escolha fecha o menu); zera quando termina.
+    if (catAberta && !aberto && anim < 0.01f) catAberta = 0;
+    if (catAberta) catMs += dt * 1000.0f;
+    { int ci;
+      for (ci = 0; ci < catN; ci++)
+        catFocoA[ci] = ajustes_animacoes_reduzidas()
+          ? (aberto && catAberta && catFoco == ci ? 1.0f : 0.0f)
+          : anim_mola(catFocoA[ci], aberto && catAberta && catFoco == ci ? 1.0f : 0.0f, dt, NV_MOLA_FOCO); }
     presoVeuP += (preso ? dt : -dt) / 0.3f;
     if (presoVeuP < 0.0f) presoVeuP = 0.0f;
     if (presoVeuP > 1.0f) presoVeuP = 1.0f; }
@@ -1299,8 +1365,16 @@ void ctx_atualizar(float dt, Uint32 agora) {
         const CatItem *ci = itemAtual();
         if (ci && novo == CTX_CONFIRMADA) {
           if (operacao == CTX_OP_LISTA) {
+#ifdef NV_ANDROID
+            // T015 R5: remocao pelo painel ja desfeita (o titulo esta salvo de novo): o espelho do 2xx
+            // nao pode tirar a marca do catalogo de um titulo salvo.
+            if (!(paraPainelTV && !intencao && salvos_tem(operacaoImdb))) {
+#endif
             cat_definir_na_lista(atual, intencao);
             cat_definir_na_lista_imdb(operacaoImdb, intencao);
+#ifdef NV_ANDROID
+            }
+#endif
           } else {
             espelharAssistido(atual, ci, intencao);
             anunciarAssistido(intencao);
@@ -1909,15 +1983,22 @@ static const char *pilulaRot(int i, const CatItem *ci) {
 // extensao de informacoes a ESQUERDA do painel (ctxinfo_salvo). Nada empurra as outras linhas.
 // No celular (telefoneui) fica o cartao antigo. Medidas em px reais (1920 x 1080):
 //   menu     raio 22, fundo #1d1d22, padding 10, sombra 0 24 60 -16 #000 e contorno de 1 px a 7 %;
-//   opcao    62 de altura, padding 0 16, raio 14, vao 16, Inter 600 24 #e6e6ea, 8 entre opcoes;
+//   opcao    62 de altura, padding 0 16, raio 14, vao 16, Inter 600 24 #e6e6ea, COLADAS (cada `.mo`
+//            e filho unico de `.stg`, entao o `margin-bottom: 8` some: menu de 10 + 3 x 62 + 10 = 206);
 //   icone    caixa 38 x 38 de raio 10 (#26262c), glifo de 22; a seta de "Categoria" 20 #8d8d96;
 //   foco     opcao #f2f2f4, texto #111, caixa #dcdad5, glifo #111, seta #555.
 #define SM_PAD     10.0f
 #define SM_OPC_H   62.0f
-#define SM_OPC_GAP  8.0f
+#define SM_OPC_GAP  0.0f
 #define SM_RAIO    22.0f
 static int inlinePreso(void) { return !telefoneui_ativo(); }
+// O estado `cat` (qrp `app.js:248`): cabecalho `padding 8 16 12` + linha de 19 / 600 (43) e as
+// categorias; passam de CAT_VIS, a lista anda em janela (o protótipo mostra 4 linhas).
+#define CAT_CAB_H   43.0f
+#define CAT_VIS      5
+static int catVis(void) { return catN < CAT_VIS ? catN : CAT_VIS; }
 static float smAltura(void) {
+  if (catAberta) return 2.0f * SM_PAD + CAT_CAB_H + (float)catVis() * SM_OPC_H;
   return 2.0f * SM_PAD + (float)nOps * SM_OPC_H + (float)(nOps > 1 ? nOps - 1 : 0) * SM_OPC_GAP;
 }
 static float smMix(float a, float b, float t) { return a + (b - a) * t; }
@@ -1934,54 +2015,161 @@ static const char *smIcone(int i, const CatItem *ci) {
 // depois (`.stg`: .3 s, mesma curva, atraso 60 + 40 x i ms, subindo de 8 px). Fechando, so o
 // fade (mola do acordeao). Animacoes reduzidas: tudo ja no lugar.
 static float smClamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
-static float smAbreT(void) {
+static float smAbreT(float ms) {
   if (!aberto || ajustes_animacoes_reduzidas()) return smClamp01(anim);
-  return v7_bezier(0.2f, 0.0f, 0.0f, 1.0f, smClamp01(presoMs / 420.0f));
+  return v7_bezier(0.2f, 0.0f, 0.0f, 1.0f, smClamp01(ms / 420.0f));
 }
 static float smAbreEsc(float t) { return (aberto && !ajustes_animacoes_reduzidas()) ? 0.9f + 0.1f * t : 1.0f; }
 static float smStg(int i) {
   if (!aberto || presoRetoma || ajustes_animacoes_reduzidas()) return 1.0f;
-  return v7_bezier(0.2f, 0.0f, 0.0f, 1.0f, smClamp01((presoMs - (60.0f + 40.0f * (float)i)) / 300.0f));
+  return v7_bezier(0.2f, 0.0f, 0.0f, 1.0f, smClamp01((presoMsM - (60.0f + 40.0f * (float)i)) / 300.0f));
 }
 // O veu do resto do painel: `transition: opacity .3s` (ease), de 0 a 1.
 float ctx_inline_veu_t(void) {
   if (ajustes_animacoes_reduzidas()) return (aberto && modoInline() && inlinePreso()) ? 1.0f : 0.0f;
   return v7_ease(presoVeuP);
 }
+// Uma opcao `.mo` em `r` (62 de altura): fundo de foco #f2f2f4 (raio 14), caixa do icone 38 x 38 de raio
+// 10 (#26262c; no foco #dcdad5), glifo de 22, rotulo 600 24 e, a direita, a seta de 20 ou o `small`
+// (500 19, #8d8d96, #555 no foco). `f` = foco 0..1, `oa` = alfa. `ponteiro`/`pi`: alvo do Magic Remote.
+static void smOpcao(GfxRect r, float f, float oa, const char *icone, const char *rot, const char *peq, int seta,
+                    void (*ponteiro)(int, int), int pi, float esc) {
+  GfxRect cx = { r.x + 16.0f, r.y + (SM_OPC_H - 38.0f) * 0.5f, 38.0f, 38.0f };
+  float tx = cx.x + 38.0f + 16.0f, maxW = r.x + r.w - 16.0f - tx;
+  TxtLinha tn, tf, pn, pf;
+  if (f < 0.0f) f = 0.0f;
+  if (f > 1.0f) f = 1.0f;
+  if (oa <= 0.0f) return;
+  if (seta) maxW -= 20.0f + 16.0f;
+  pn.w = pn.h = pf.w = pf.h = 0; pn.tex = pf.tex = 0;
+  if (peq && peq[0]) {
+    pn = txt_linha(TXT_R8_19M, peq, 0x8d, 0x8d, 0x96, 255);
+    pf = txt_linha(TXT_R8_19M, peq, 0x55, 0x55, 0x55, 255);
+    maxW -= (float)pn.w + 16.0f;
+  }
+  if (aberto && oa > 0.5f && esc > 0.999f) ponteiro_alvo(r.x, r.y, r.w, r.h, ponteiro, NULL, pi, 0);
+  if (f > 0.003f) v7_cor(r, 14.0f, 0xf2 / 255.0f, 0xf2 / 255.0f, 0xf4 / 255.0f, f * oa);
+  v7_cor(cx, 10.0f, smMix(0x26, 0xdc, f) / 255.0f, smMix(0x26, 0xda, f) / 255.0f, smMix(0x2c, 0xd5, f) / 255.0f, oa);
+  { float g = smMix(0xc9, 0x11, f) / 255.0f, b = smMix(0xcf, 0x11, f) / 255.0f;
+    gfx_icone((GfxRect){ cx.x + 8.0f, cx.y + 8.0f, 22.0f, 22.0f }, icone, g, g, b, oa); }
+  tn = txt_linha_corta(TXT_R8_24S, rot, 0xe6, 0xe6, 0xea, 255, maxW);
+  tf = txt_linha_corta(TXT_R8_24S, rot, 0x11, 0x11, 0x11, 255, maxW);
+  txt_desenhar_alpha(tn, tx, r.y + (r.h - (float)tn.h) * 0.5f, oa * (1.0f - f));
+  if (f > 0.003f) txt_desenhar_alpha(tf, tx, r.y + (r.h - (float)tf.h) * 0.5f, oa * f);
+  if (seta) {
+    float g = smMix(0x8d, 0x55, f) / 255.0f, b = smMix(0x96, 0x55, f) / 255.0f;
+    gfx_icone((GfxRect){ r.x + r.w - 16.0f - 20.0f, r.y + (r.h - 20.0f) * 0.5f, 20.0f, 20.0f }, "q3_seta", g, g, b, oa);
+  }
+  if (pn.w > 0) {
+    float px = r.x + r.w - 16.0f - (float)pn.w, py = r.y + (r.h - (float)pn.h) * 0.5f;
+    txt_desenhar_alpha(pn, px, py, oa * (1.0f - f));
+    if (f > 0.003f) txt_desenhar_alpha(pf, px, py, oa * f);
+  }
+}
+// ---- o estado `cat` (qrp `app.js:248`): o MESMO menu, com o cabecalho "MOVER PARA" (padding 8 16 12,
+// gap 10, 600 19 #8d8d96, seta de 18) e uma opcao por categoria (pasta; a atual com o check e `small`
+// "atual"), mais "Sem categoria" (se o titulo esta numa) e "Nova categoria" (mais). Sem a animacao de
+// abertura do menu (o prototipo o troca sem `.abre`): so a cascata `.stg` (40 + 40 x i ms).
+static void ponteiroCatOpcao(int i, int b) { (void)b; if (i >= 0 && i < catN) { catFoco = i; } }
+static float smStgT(float atraso) {
+  if (!aberto || ajustes_animacoes_reduzidas()) return 1.0f;
+  return v7_bezier(0.2f, 0.0f, 0.0f, 1.0f, smClamp01((catMs - atraso) / 300.0f));
+}
+static void catJanela(void) {
+  if (catFoco < catTopo) catTopo = catFoco;
+  if (catFoco >= catTopo + CAT_VIS) catTopo = catFoco - CAT_VIS + 1;
+  if (catTopo < 0) catTopo = 0;
+}
+static void catAbrir(const CatItem *ci) {
+  int n = sorg_n_categorias(), atual = ci ? sorg_categoria_de(ci->imdb) : 0, i;
+  CatLinha *l;
+  catN = 0;
+  for (i = 0; i < n && catN < SORG_CAT_MAX; i++) {
+    int id = sorg_categoria_id(i);
+    const char *nome = sorg_categoria_nome_id(id);
+    l = &catL[catN++];
+    l->id = id; l->atual = id == atual;
+    snprintf(l->rot, sizeof l->rot, "%s", nome ? nome : "");
+  }
+  if (atual != 0) {   // quem esta numa categoria pode sair dela (a gaveta de antes ja oferecia)
+    l = &catL[catN++];
+    l->id = 0; l->atual = 0;
+    snprintf(l->rot, sizeof l->rot, "%s", i18n("Sem categoria"));
+  }
+  l = &catL[catN++];
+  l->id = -1; l->atual = 0;
+  snprintf(l->rot, sizeof l->rot, "%s", i18n("Nova categoria"));
+  catFoco = 0;   // a primeira que nao e a atual (a ultima nunca e)
+  while (catFoco < catN - 1 && catL[catFoco].atual) catFoco++;
+  catTopo = 0; catJanela();
+  memset(catFocoA, 0, sizeof catFocoA);
+  catFocoA[catFoco] = 1.0f;
+  catMs = 0.0f;
+  catAberta = 1;
+}
+static void catFechar(void) {   // ← / Voltar: de volta ao menu, que reabre com a animacao dele
+  catAberta = 0;
+  presoMsM = 0.0f; presoRetoma = 0;
+}
+static void catEscolher(void) {
+  const CatItem *ci = itemAtual();
+  if (!ci || catFoco < 0 || catFoco >= catN) return;
+  snprintf(pedMoverImdb, sizeof pedMoverImdb, "%s", ci->imdb);
+  pedMoverId = catL[catFoco].id;
+  pedMoverTem = 1;
+  aberto = 0;   // o painel recebe o pedido (ctx_pediu_mover) e segue o titulo
+}
+static void catEvento(SDL_Keycode k) {
+  if (k == SDLK_UP)   { if (catFoco > 0) catFoco--; catJanela(); return; }
+  if (k == SDLK_DOWN) { if (catFoco + 1 < catN) catFoco++; catJanela(); return; }
+  if (k == SDLK_LEFT) { catFechar(); return; }
+  if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) catEscolher();
+}
+static void smDesenharCat(float x, float y, float w, float a) {
+  GfxRect m = { x, y, w, smAltura() };
+  float t = aberto ? 1.0f : smClamp01(anim), s0 = smStgT(0.0f), oa0 = a * t * s0;
+  int k;
+  if (!itemAtual() || a <= 0.0f || t <= 0.0f) return;
+  v7_sombra(m, SM_RAIO, 24.0f, 60.0f, -16.0f, a * t);
+  v7_cor(m, SM_RAIO, 0x1d / 255.0f, 0x1d / 255.0f, 0x22 / 255.0f, a * t);
+  v7_anel(m, SM_RAIO, 1.0f, 1.0f, 1.0f, 1.0f, 0.07f * a * t);
+  if (oa0 > 0.0f) {   // o cabecalho (`.stg`, sem atraso)
+    char cap[96];
+    TxtLinha th;
+    float cy = m.y + SM_PAD + 8.0f + 11.5f + 8.0f * (1.0f - s0);
+    idioma_maiusc_em(ajustes_idioma(), cap, sizeof cap, i18n("Mover para"));
+    th = txt_linha_corta(TXT_R8_19S, cap, 0x8d, 0x8d, 0x96, 255, m.w - 2.0f * SM_PAD - 32.0f - 28.0f - 10.0f);
+    gfx_icone((GfxRect){ m.x + SM_PAD + 16.0f, cy - 9.0f, 18.0f, 18.0f }, "q3_seta", 0x8d / 255.0f, 0x8d / 255.0f, 0x96 / 255.0f, oa0);
+    // o <span> vazio do prototipo (`app.js:248`) e um item flex a mais: 2o vao de 10, texto em x = 64
+    txt_desenhar_alpha(th, m.x + SM_PAD + 16.0f + 18.0f + 10.0f + 10.0f, cy - (float)th.h * 0.5f, oa0);
+  }
+  for (k = 0; k < catVis(); k++) {
+    int i = catTopo + k;
+    const CatLinha *l = &catL[i];
+    float sg = smStgT(40.0f + 40.0f * (float)k);
+    GfxRect r = { m.x + SM_PAD, m.y + SM_PAD + CAT_CAB_H + (float)k * SM_OPC_H + 8.0f * (1.0f - sg), m.w - 2.0f * SM_PAD, SM_OPC_H };
+    smOpcao(r, catFocoA[i], a * t * sg, l->id < 0 ? "q3_mais" : l->atual ? "q3_check" : "q3_pasta", l->rot,
+            l->atual ? i18n("atual") : NULL, 0, ponteiroCatOpcao, i, 1.0f);
+  }
+}
 // (x, y) e o canto de cima do MENU (a linha termina 15 px acima); w = 680; `a` e o alfa do painel.
 static void smDesenhar(float x, float y, float w, float a) {
   const CatItem *ci = itemAtual();
   GfxRect m = { x, y, w, smAltura() };
-  float t = smAbreT(), esc = smAbreEsc(t);
+  float t, esc;
   int i;
+  if (catAberta) { smDesenharCat(x, y, w, a); return; }
+  t = smAbreT(presoMsM); esc = smAbreEsc(t);
   if (!ci || a <= 0.0f || t <= 0.0f) return;
   if (esc != 1.0f) gfx_transformar(m.x + m.w * 0.5f, m.y, esc, 0.0f, 0.0f);
   v7_sombra(m, SM_RAIO, 24.0f, 60.0f, -16.0f, a * t);
   v7_cor(m, SM_RAIO, 0x1d / 255.0f, 0x1d / 255.0f, 0x22 / 255.0f, a * t);
   v7_anel(m, SM_RAIO, 1.0f, 1.0f, 1.0f, 1.0f, 0.07f * a * t);
   for (i = 0; i < nOps; i++) {
-    float sg = smStg(i), oa = a * t * sg;
+    float sg = smStg(i);
     GfxRect r = { m.x + SM_PAD, m.y + SM_PAD + (float)i * (SM_OPC_H + SM_OPC_GAP) + 8.0f * (1.0f - sg), m.w - 2.0f * SM_PAD, SM_OPC_H };
-    GfxRect cx = { r.x + 16.0f, r.y + (SM_OPC_H - 38.0f) * 0.5f, 38.0f, 38.0f };
-    float f = focoAnim[i] < 0.0f ? 0.0f : focoAnim[i] > 1.0f ? 1.0f : focoAnim[i];
-    float tx = cx.x + 38.0f + 16.0f, maxW = r.x + r.w - 16.0f - tx;
-    int seta = ops[i].acao == OP_CATEGORIA;
-    TxtLinha tn, tf;
-    if (seta) maxW -= 20.0f + 16.0f;
-    if (oa <= 0.0f) continue;
-    if (aberto && oa > 0.5f && esc > 0.999f) ponteiro_alvo(r.x, r.y, r.w, r.h, ponteiroCtxOpcao, NULL, i, 0);
-    if (f > 0.003f) v7_cor(r, 14.0f, 0xf2 / 255.0f, 0xf2 / 255.0f, 0xf4 / 255.0f, f * oa);
-    v7_cor(cx, 10.0f, smMix(0x26, 0xdc, f) / 255.0f, smMix(0x26, 0xda, f) / 255.0f, smMix(0x2c, 0xd5, f) / 255.0f, oa);
-    { float g = smMix(0xc9, 0x11, f) / 255.0f, b = smMix(0xcf, 0x11, f) / 255.0f;
-      gfx_icone((GfxRect){ cx.x + 8.0f, cx.y + 8.0f, 22.0f, 22.0f }, smIcone(i, ci), g, g, b, oa); }
-    tn = txt_linha_corta(TXT_R8_24S, ops[i].rot, 0xe6, 0xe6, 0xea, 255, maxW);
-    tf = txt_linha_corta(TXT_R8_24S, ops[i].rot, 0x11, 0x11, 0x11, 255, maxW);
-    txt_desenhar_alpha(tn, tx, r.y + (r.h - (float)tn.h) * 0.5f, oa * (1.0f - f));
-    if (f > 0.003f) txt_desenhar_alpha(tf, tx, r.y + (r.h - (float)tf.h) * 0.5f, oa * f);
-    if (seta) {
-      float g = smMix(0x8d, 0x55, f) / 255.0f, b = smMix(0x96, 0x55, f) / 255.0f;
-      gfx_icone((GfxRect){ r.x + r.w - 16.0f - 20.0f, r.y + (r.h - 20.0f) * 0.5f, 20.0f, 20.0f }, "q3_seta", g, g, b, oa);
-    }
+    smOpcao(r, focoAnim[i], a * t * sg, smIcone(i, ci), ops[i].rot, NULL, ops[i].acao == OP_CATEGORIA,
+            ponteiroCtxOpcao, i, esc);
   }
   if (esc != 1.0f) gfx_sem_transformar();
 }
@@ -1992,7 +2180,7 @@ void ctx_inline_extensao_desenhar(float a) {
   CtxInfoEstado e;
   float t, esc, h;
   if (!ci || !modoInline() || !inlinePreso() || a <= 0.0f) return;
-  t = smAbreT();
+  t = smAbreT(presoMs);
   if (t <= 0.0f) return;
   esc = smAbreEsc(t);
   e = estInline(ci);
@@ -2149,6 +2337,9 @@ static void ctx_desenharCorpo_(Uint32 agora) {
   infoDesenhada = 0;
   // So no painel de Salvos (dicaCx): na home o cartao pressionado ja tem a
   // propria barra (home.c), e esta, no meio da tela, era a sobra duplicada.
+#ifdef NV_ANDROID
+  if (!dicaOculta)
+#endif
   if (!aberto && holdAtivo && dicaCx >= 0.0f) {
     float p = (float)(SDL_GetTicks() - holdDesde) / (float)NV_HOLD_MS;
     TxtLinha t;
@@ -2431,6 +2622,9 @@ void ctx_abrir_sessao(void) {
   nExtras = 0;
   extraPedido = confExtra = pendExtra = -1;
   pedCategoriaImdb[0] = 0;
+#ifdef NV_ANDROID
+  pedMoverTem = 0; catAberta = 0;
+#endif
   detalhesOk = detalhesPend = deOutraTela = 0;
   dispensarPend = dispensarOp = 0;
   filChave[0] = filTitulo[0] = 0;

@@ -275,6 +275,10 @@ void salvos_migracao_conta_feita(void) {
 static void (*aoDefinir)(const CatItem *ci, int salvo);
 void salvos_ao_definir(void (*f)(const CatItem *ci, int salvo)) { aoDefinir = f; }
 
+#ifdef NV_ANDROID
+static int reinserirPos = -1;
+static long long reinserirQuando;
+#endif
 static int definir(const CatItem *ci, int salvo, int gesto) {
   int k;
   if (!ci || !ci->imdb[0]) return 0;
@@ -311,6 +315,16 @@ static int definir(const CatItem *ci, int salvo, int gesto) {
       snprintf(s->meta, sizeof s->meta, "%s", ci->meta);
       s->nota = ci->nota;
       s->quandoS = (long long)time(NULL); }
+#ifdef NV_ANDROID
+    // T015 (desfazer a remocao pelo painel): o titulo volta na POSICAO e com a data de antes.
+    if (reinserirQuando > 0) itens[nItens - 1].quandoS = reinserirQuando;
+    if (reinserirPos >= 0 && reinserirPos < nItens - 1) {
+      SalvoItem volta = itens[nItens - 1];
+      memmove(&itens[reinserirPos + 1], &itens[reinserirPos],
+              sizeof(SalvoItem) * (size_t)(nItens - 1 - reinserirPos));
+      itens[reinserirPos] = volta;
+    }
+#endif
   } else {
     if (k < 0) return 0;
     // Ordem preservada na remocao: a lista e desenhada na ordem de insercao e
@@ -326,6 +340,22 @@ static int definir(const CatItem *ci, int salvo, int gesto) {
 }
 
 int salvos_definir(const CatItem *ci, int salvo) { return definir(ci, salvo, 1); }
+#ifdef NV_ANDROID
+// T015: indice do titulo na lista LOCAL (-1 = so a conta/o catalogo o tem).
+int salvos_indice(const char *imdb) {
+  if (!carregado) salvos_iniciar();
+  return acharLocal(imdb);
+}
+// Poe o titulo de volta em `indice` (fora da faixa = no fim) com a data `quandoS` (0 = agora). O
+// gesto vai para a conta como em salvos_definir.
+int salvos_definir_em(const CatItem *ci, int indice, long long quandoS) {
+  int r;
+  reinserirPos = indice; reinserirQuando = quandoS;
+  r = definir(ci, 1, 1);
+  reinserirPos = -1; reinserirQuando = 0;
+  return r;
+}
+#endif
 void salvos_remover_remoto(const char *id) {
   CatItem ci = {0};
   snprintf(ci.imdb, sizeof ci.imdb, "%s", id);

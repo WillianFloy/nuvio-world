@@ -92,6 +92,13 @@ int  salvos_tem(const char *imdb);
 // no arranque seguinte o painel abre antes de existir catalogo nenhum, e uma
 // lista de ids nus desenharia oito retangulos cinza sem nome.
 int  salvos_definir(const CatItem *ci, int salvo);
+#ifdef NV_ANDROID
+// T015 (Salvos, desfazer a remocao pelo painel; so a TV): posicao do titulo na lista LOCAL (-1 =
+// nao esta nela) e o gesto inverso, que o poe de volta em `indice` com a data `quandoS` (0 = agora).
+// O gesto chega a conta (salvos_ao_definir) como o de salvos_definir.
+int  salvos_indice(const char *imdb);
+int  salvos_definir_em(const CatItem *ci, int indice, long long quandoS);
+#endif
 void salvos_remover_remoto(const char *id); // No outbound gesture.
 // Quem quer saber de CADA gesto de salvar/tirar (app.c liga o jornal da conta,
 // contapend.h). Chamado antes da lista local mudar, mesmo quando ela nao muda.

@@ -87,6 +87,16 @@ void  ctx_inline_desenhar(float x, float y, float w, float faixaH, float a);
 // `opacity .3s`) o painel multiplica por 0,6.
 void  ctx_inline_extensao_desenhar(float a);
 float ctx_inline_veu_t(void);
+// T015 R4 (qrp Q3 `cat`): "Mover para categoria" troca o conteudo do MESMO menu preso; a escolha sai
+// aqui, uma vez, com o IMDb do titulo e o id da categoria (0 = sem categoria, -1 = "Nova categoria",
+// que o painel resolve com o teclado). NULL = nada pedido.
+const char *ctx_pediu_mover(int *id);
+// 1 = nao desenha a barra "Segure OK para opcoes" (o estado `seg` do Q3 tem so o fio na linha).
+void ctx_dica_ocultar(int ocultar);
+// R5: 1 enquanto a escrita de lista do menu espera confirmar (Trakt/Simkl); 1 se o menu aberto e o preso
+// a linha dos Salvos.
+int  ctx_lista_pendente(void);
+int  ctx_preso_aberto(void);
 #endif
 #ifdef NV_TOUCH_UI
 int ctx_inline_painel_ativo(void);

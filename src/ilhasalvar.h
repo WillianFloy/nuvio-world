@@ -42,6 +42,26 @@ void ilhasalvar_passo(Uint32 agora);
 // marca do catalogo) e anima. E o caminho do salvar adiado.
 void ilhasalvar_executar(const CatItem *ci, int entrar);
 
+#ifdef NV_ANDROID
+// T015 (Salvos, qrp Q3 `rem`; so a TV): desfazer a remocao feita pelo painel. `guardar` ANTES de
+// remover (posicao na lista local, data, categoria); `ativa` devolve o numero da remocao (cresce a
+// cada `guardar`; 0 = nada a desfazer); `imdb` o titulo dela; `desfazer` poe o titulo de volta na
+// mesma posicao e categoria, pelo mesmo caminho de gravacao da remocao (conta, Trakt/Simkl), e
+// devolve 1; `soltar` abandona o registro (o aviso).
+// R5: com a remocao ainda no ar (Trakt/Simkl/menu pendente) o CH+ e ACEITO e GUARDADO: `desfazer`
+// devolve 1 e o titulo volta so quando a remocao terminou em todos os lados (`passo`, a cada
+// quadro, chamado por ilhasalvar_passo); `pedida` = 1 enquanto ha CH+ aceito esperando;
+// `voltou` devolve uma vez o IMDb do titulo que acabou de voltar (NULL = nenhum).
+void ilhasalvar_remocao_guardar(const CatItem *ci);
+unsigned ilhasalvar_remocao_ativa(void);
+const char *ilhasalvar_remocao_imdb(void);
+int  ilhasalvar_remocao_desfazer(void);
+void ilhasalvar_remocao_soltar(void);
+int  ilhasalvar_remocao_pedida(void);
+void ilhasalvar_remocao_passo(void);
+const char *ilhasalvar_remocao_voltou(void);
+#endif
+
 // 1 enquanto a pergunta esta na tela (testes).
 int  ilhasalvar_pergunta_aberta(void);
 // Troca de perfil: abandona a escolha de destino ainda nao confirmada.

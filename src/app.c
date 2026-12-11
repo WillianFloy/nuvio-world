@@ -3978,8 +3978,13 @@ static int azulPodeAbrirSalvos(const SDL_Event *e) {
 
 // Abre/fecha o painel de Salvos+Avisos pelo caminho da AZUL. `comModal` 0 e o
 // "Cima na pagina do titulo": abre direto, sem o modal de cartao da ilha.
+#ifdef NV_ANDROID
+static Uint32 ultimoToque;   // T015 R5: o CH+ do "desfaz" (app_evento) tambem marca o repouso
+#endif
 static void alternarSalvos(int comModal) {
+#ifndef NV_ANDROID
   static Uint32 ultimoToque;
+#endif
   Uint32 agoraTecla = SDL_GetTicks();
   float ix, iy, iw, ih;
   if (agoraTecla - ultimoToque < 400) return;   // repeticao do firmware
@@ -4354,6 +4359,17 @@ void app_evento(const SDL_Event *e) {
   // abre o MODAL — e ai o CH+ tambem, como no toast da central —; sem cartao
   // o painel NASCE da pilula (spainel_abrir_de) em vez de entrar pela borda.
   // Relogio desligado: o de sempre.
+#ifdef NV_ANDROID
+  // T015 R4: o aviso "Removido dos Salvos · CH+ desfaz" (salvospainel.c) e dono do CH+ enquanto esta
+  // na tela do painel: desfaz a remocao em vez de fechar o painel.
+  if(e->type==SDL_KEYDOWN && !e->key.repeat && spainel_aberto() &&
+     (e->key.keysym.sym==SDLK_s || e->key.keysym.scancode==NV_SCANCODE_BLUE ||
+      e->key.keysym.scancode==NV_SCANCODE_CH_UP || e->key.keysym.sym==SDLK_PAGEUP) &&
+     spainel_remocao_desfazer()) {
+    ultimoToque = SDL_GetTicks();   // o CH+ segurado que repete nao fecha o painel (alternarSalvos)
+    return;
+  }
+#endif
   if(e->type==SDL_KEYDOWN && !e->key.repeat &&
      (e->key.keysym.sym==SDLK_s || e->key.keysym.scancode==NV_SCANCODE_BLUE ||
       e->key.keysym.scancode==NV_SCANCODE_CH_UP || e->key.keysym.sym==SDLK_PAGEUP) &&

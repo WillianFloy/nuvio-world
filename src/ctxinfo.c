@@ -593,10 +593,13 @@ static float svLayout(const CatItem *ci, const CtxInfoEstado *st, float x, float
   { char nota[24], ano[8];
     const char *tipo = serie ? i18n("Série") : !strcmp(ci->tipo, "movie") ? i18n("Filme") : "";
     float px = cx;
-    int n = m.cru[EX_IMDB] > 0 && ajustes_nota_titulo(EX_IMDB), a4 = svAno(ci), algum;
+    // A nota e a mesma que a linha da lista mostra: sem a do resumo (o MDBList desligado nao a traz),
+    // vale a do proprio titulo (`ci->nota`, a que a linha le); o interruptor da nota IMDb manda.
+    int imdb = m.cru[EX_IMDB] > 0 ? m.cru[EX_IMDB] : ci->nota;
+    int n = imdb > 0 && ajustes_nota_titulo(EX_IMDB), a4 = svAno(ci), algum;
     nota[0] = ano[0] = 0;
     if (n) snprintf(nota, sizeof nota, idioma_ponto_decimal(ajustes_idioma()) ? "IMDb %d.%d" : "IMDb %d,%d",
-                    m.cru[EX_IMDB] / 10, m.cru[EX_IMDB] % 10);
+                    imdb / 10, imdb % 10);
     if (a4 > 0) snprintf(ano, sizeof ano, "%d", a4);
     algum = nota[0] || ano[0] || tipo[0];
     if (algum) {

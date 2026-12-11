@@ -55,6 +55,9 @@
 #include "v7.h"
 #include "horafmt.h"
 #include "ilha.h"
+#ifdef NV_ANDROID
+#include "ilhasalvar.h"
+#endif
 #include "extras.h"
 #include "perfis.h"
 #include "dados.h"
@@ -618,6 +621,39 @@ static int scPilulaVolta(Uint32 t);
 static Uint32 scT(void);
 static Uint32 scRelogioAvancar(float dt);
 int spainel_visivel(void) { return aberto || entrada > 0.002f || scPilulaVolta(0); }
+#ifdef NV_ANDROID
+// ---- T015 R4: o aviso "Removido dos Salvos · CH+ desfaz" (qrp Q3 `rem`, `.toast`) ----
+// Remover pelo painel guarda o que saiu (ilhasalvar_remocao_guardar). O aviso mora aqui, a esquerda
+// da gaveta (right 800, top 30 do prototipo): a ilha fica coberta pelo painel. CH+ enquanto ele esta
+// na tela poe o titulo de volta (app.c chama spainel_remocao_desfazer antes do CH+ que fecha o painel).
+#define SP_TOAST_MS 6000u
+static unsigned toastSerie;
+static Uint32 toastDesde;
+static void toastAtualizar(void) {
+  unsigned s = ilhasalvar_remocao_ativa();
+  const char *voltou = ilhasalvar_remocao_voltou();   // o desfazer rodou: o foco vai para o titulo que voltou
+  if (voltou) snprintf(seguirId, sizeof seguirId, "%s", voltou);
+  if (!aberto || telefoneui_ativo()) {   // painel fechado: o aviso e o registro de desfazer se vao
+    if (s) ilhasalvar_remocao_soltar();
+    toastSerie = 0;
+    return;
+  }
+  if (!s) { toastSerie = 0; return; }
+  if (s != toastSerie) { toastSerie = s; toastDesde = SDL_GetTicks(); }
+  if (SDL_GetTicks() - toastDesde >= SP_TOAST_MS) { ilhasalvar_remocao_soltar(); toastSerie = 0; }
+}
+int spainel_remocao_desfazer(void) {
+  if (!aberto || telefoneui_ativo()) return 0;
+  // Teclado de nome aberto, ou um menu de contexto que nao e o preso a linha: o CH+ nao e do aviso.
+  if (teclado_aberto() || (ctx_aberto() && !ctx_preso_aberto())) return 0;
+  // Aceito e esperando a remocao confirmar (Trakt/Simkl): a tecla e consumida, nao fecha o painel.
+  if (ilhasalvar_remocao_pedida()) return 1;
+  if (!toastSerie) return 0;
+  if (!ilhasalvar_remocao_desfazer()) return 0;
+  toastSerie = 0;
+  return 1;
+}
+#endif
 
 const char *spainel_pediu_abrir(void) {
   if (!temPedido) return NULL;
@@ -2704,6 +2740,11 @@ void spainel_atualizar(float dt, Uint32 agora) {
                              aba == SP_ABA_AVISOS ||
                              aba == SP_ABA_AGENDA)
                   ? SP_X + SP_W * 0.5f : -1.0f);
+#ifdef NV_ANDROID
+  // T015 R4: o estado `seg` do Q3 so tem o fio na linha; a barra "Segure OK" nao se desenha nos Salvos.
+  ctx_dica_ocultar(aba == SP_ABA_SALVOS && !telefoneui_ativo());
+  toastAtualizar();
+#endif
   reacao_painel_atualizar(dt, agora);
   if (!aberto && reacao_painel_aberta()) reacao_fechar();
   if (!aberto) okDesde = 0;
@@ -2726,6 +2767,16 @@ void spainel_atualizar(float dt, Uint32 agora) {
   // do painel, com as categorias da pessoa.
   { const char *id = ctx_pediu_categoria();
     if (id && aberto) popAbrirMover(id); }
+#ifdef NV_ANDROID
+  // T015 R4 (qrp Q3 `cat`): a escolha do proprio menu preso. Categoria (ou 0 = sem): move e o foco
+  // segue o titulo, como a gaveta de antes. -1 = "Nova categoria": o teclado cria e move.
+  { int cid = 0;
+    const char *im = ctx_pediu_mover(&cid);
+    if (im && aberto) {
+      if (cid < 0) { snprintf(popItem, sizeof popItem, "%s", im); tecladoNome(TK_MOVER, NULL); }
+      else { sorg_mover(im, cid); snprintf(seguirId, sizeof seguirId, "%s", im); }
+    } }
+#endif
   // A barra some quando deixa de fazer sentido (a lista esvaziou, a Social
   // ficou com uma recomendacao so): o foco nao pode ficar num lugar que nao
   // e mais desenhado.
@@ -5146,6 +5197,45 @@ static void relogioVeu(void) {
   if (va > 0.0f) v7_cor(h, 0.0f, 0, 0, 0, va);
 }
 #endif
+#ifdef NV_ANDROID
+// O `.toast` do prototipo (app.css:93): 64 de altura, raio 32, #1c1c20, padding 0 26, gap 14, sombra
+// `0 20 50 -14 #000` e contorno interno de 1 px a 8 %; o check de 24 (#93C98F, traco 2,4), o texto
+// 600 24 #f2f2f4 e a dica `.tk` (margin-left 8): a tecla `b` (700 16 #111 em #dcdad5, raio 7, padding
+// 4 x 9), vao 10 e "desfaz" 500 21 #9a9aa3. Right 800 / top 30: borda direita em SP_X - 40. Entra
+// como `.abre` (.42 s, curva .2,0,0,1: opacidade e escala .9 a 1, em torno do centro).
+static void desenhaToast(void) {
+  Uint32 d;
+  float e, esc, a, w, h = 64.0f, capW, capH, x, y = 30.0f, bx;
+  TxtLinha tt, tk, td;
+  GfxRect r;
+  if (!toastSerie || entrada < 0.002f) return;
+  d = SDL_GetTicks() - toastDesde;
+  e = ajustes_animacoes_reduzidas() ? 1.0f : v7_bezier(0.2f, 0.0f, 0.0f, 1.0f, anim_clamp((float)d / 420.0f, 0.0f, 1.0f));
+  esc = ajustes_animacoes_reduzidas() ? 1.0f : 0.9f + 0.1f * e;
+  a = e * (entrada > 1.0f ? 1.0f : entrada);
+  if (d + 250u > SP_TOAST_MS) a *= anim_clamp((float)(SP_TOAST_MS - d) / 250.0f, 0.0f, 1.0f);   // some sem salto
+  tt = txt_linha(TXT_R8_24S, i18n("Removido dos Salvos"), 0xf2, 0xf2, 0xf4, 255);
+  tk = txt_linha(TXT_R8_16B, "CH+", 0x11, 0x11, 0x11, 255);
+  td = txt_linha(TXT_R8_21MI, i18n("desfaz"), 0x9a, 0x9a, 0xa3, 255);
+  capW = (float)tk.w + 18.0f; capH = (float)tk.h + 8.0f;
+  w = 26.0f + 24.0f + 14.0f + (float)tt.w + 14.0f + 8.0f + capW + 10.0f + (float)td.w + 26.0f;
+  x = SP_X - 40.0f - w;
+  r = (GfxRect){ x, y, w, h };
+  if (esc != 1.0f) gfx_transformar(r.x + r.w * 0.5f, r.y + r.h * 0.5f, esc, 0.0f, 0.0f);
+  v7_sombra(r, 32.0f, 20.0f, 50.0f, -14.0f, a);
+  v7_cor(r, 32.0f, 0x1c / 255.0f, 0x1c / 255.0f, 0x20 / 255.0f, a);
+  v7_anel(r, 32.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.08f * a);
+  gfx_icone((GfxRect){ r.x + 26.0f, r.y + (h - 24.0f) * 0.5f, 24.0f, 24.0f }, "q3_check24",
+            0x93 / 255.0f, 0xc9 / 255.0f, 0x8f / 255.0f, a);
+  bx = r.x + 26.0f + 24.0f + 14.0f;
+  txt_desenhar_alpha(tt, bx, r.y + (h - (float)tt.h) * 0.5f, a);
+  bx += (float)tt.w + 14.0f + 8.0f;
+  v7_cor((GfxRect){ bx, r.y + (h - capH) * 0.5f, capW, capH }, 7.0f, 0xdc / 255.0f, 0xda / 255.0f, 0xd5 / 255.0f, a);
+  txt_desenhar_alpha(tk, bx + 9.0f, r.y + (h - (float)tk.h) * 0.5f, a);
+  txt_desenhar_alpha(td, bx + capW + 10.0f, r.y + (h - (float)td.h) * 0.5f, a);
+  if (esc != 1.0f) gfx_sem_transformar();
+}
+#endif
 static void spainel_desenharCorpo_(Uint32 agora) {
 #ifdef NV_ANDROID
   veuRelogioOk = 0;
@@ -5161,6 +5251,9 @@ static void spainel_desenharCorpo_(Uint32 agora) {
 #ifdef NV_ANDROID
   // A extensao de informacoes mora FORA da gaveta (left 620): so aqui o corte da gaveta ja caiu.
   if (aba == SP_ABA_SALVOS && !editando && menuPreso() && expIdx() >= 0) ctx_inline_extensao_desenhar(entrada > 1.0f ? 1.0f : entrada);
+#endif
+#ifdef NV_ANDROID
+  desenhaToast();
 #endif
   // POR CIMA DE TUDO DO PAINEL: a escolha aberta e o teclado de nome.
   desenhaPop(entrada);

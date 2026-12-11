@@ -9,6 +9,10 @@
 #include "descoberta.h"
 #include "idioma.h"
 #include "salvos.h"
+#ifdef NV_ANDROID
+#include "salvosorg.h"
+#include "ctxmenu.h"
+#endif
 #include "simkl.h"
 #include "trakt.h"
 #include <stdio.h>
@@ -20,6 +24,9 @@
 #define CHAVE_ONDE     "salvar:onde"
 
 extern int trakt_watchlist_tipo(const char *imdb, const char *tipo, int adicionar);
+#ifdef NV_ANDROID
+extern int trakt_operacao_estado(int tipo);   // 1 = a lista (TK_OP_LISTA); devolve 1 = pendente (trakt.c)
+#endif
 
 static int perguntaAberta;
 static Uint32 perguntaDesde;
@@ -30,9 +37,23 @@ static int pendenteEntrar;
 
 int ilhasalvar_pergunta_aberta(void) { return perguntaAberta; }
 
+#ifdef NV_ANDROID
+// T015 (desfazer a remocao feita pelo painel). `rem`: o que saiu, enquanto o aviso esta na tela.
+// `ped`: o CH+ ja foi aceito e espera a remocao confirmar (ou falhar) no Nuvio, Trakt e Simkl.
+static struct { int ativo; CatItem ci; int indice, cat; long long quandoS; } rem;
+static struct { int ativo, localFeito; CatItem ci; int indice, cat; long long quandoS; Uint32 desde; } ped;
+static char voltouImdb[24];
+static unsigned remSerie;
+#endif
+
 void ilhasalvar_abrir_sessao(void) {
   perguntaAberta = pendenteEntrar = nOpcao = 0;
   perguntaDesde = 0;
+#ifdef NV_ANDROID
+  memset(&rem, 0, sizeof rem);   // outro perfil: nada do anterior volta
+  memset(&ped, 0, sizeof ped);
+  voltouImdb[0] = 0;
+#endif
   memset(opcao, 0, sizeof opcao); memset(&pendente, 0, sizeof pendente);
 }
 
@@ -52,6 +73,29 @@ const char *ilhasalvar_destino(void) {
 
 typedef struct { CatItem ci; int entrou; } SalvarCtx;
 
+#ifdef NV_ANDROID
+// Trakt/Simkl conforme Ajustes. 1 = o pedido saiu (ou nao ha servico); 0 = o servico recusou (escrita
+// anterior ainda viva, sem sessao...). Quem desfaz a remocao do painel confere este retorno.
+static int gravarRede(const CatItem *ci, int entrar) {
+  if (ajustes_fonte_biblioteca() == AJ_SALVOS_TRAKT) return trakt_watchlist_tipo(ci->imdb, ci->tipo, entrar) != 0;
+  if (ajustes_fonte_biblioteca() == AJ_SALVOS_SIMKL) return simkl_lista_tipo(ci->imdb, ci->tipo, entrar) != 0;
+  return 1;
+}
+// `indice` >= 0 (so ao entrar): o titulo volta a essa posicao da lista local, com a data `quandoS`
+// (T015, desfazer a remocao pelo painel). -1 / 0 = no fim, agora: o gesto de sempre. Devolve o
+// retorno da rede (gravarRede).
+static int gravarListaEm(const CatItem *ci, int entrar, int indice, long long quandoS) {
+  int rede;
+  if (entrar && indice >= 0) salvos_definir_em(ci, indice, quandoS);
+  else salvos_definir(ci, entrar);
+  atividade_salvo(ci, entrar);
+  rede = gravarRede(ci, entrar);
+  cat_definir_na_lista_imdb(ci->imdb, entrar);
+  desc_remontar_fileiras();
+  return rede;
+}
+static void gravarLista(const CatItem *ci, int entrar) { (void)gravarListaEm(ci, entrar, -1, 0); }
+#else
 static void gravarLista(const CatItem *ci, int entrar) {
   salvos_definir(ci, entrar);
   atividade_salvo(ci, entrar);
@@ -60,6 +104,7 @@ static void gravarLista(const CatItem *ci, int entrar) {
   cat_definir_na_lista_imdb(ci->imdb, entrar);
   desc_remontar_fileiras();
 }
+#endif
 
 // DESFAZER do salvar/remover: o inverso exato, pelo mesmo caminho de gravacao.
 static void desfazerSalvar(const void *p) {
@@ -163,4 +208,118 @@ void ilhasalvar_passo(Uint32 agora) {
   if (perguntaAberta && agora - perguntaDesde > 600u && !ilha_tem(CHAVE_ONDE) &&
       !ilha_modal_aberto() && !ilha_modal_visivel())
     concluir(-1);
+#ifdef NV_ANDROID
+  ilhasalvar_remocao_passo();
+#endif
 }
+
+#ifdef NV_ANDROID
+// ---- T015 (Salvos, qrp Q3 estado `rem`): o DESFAZER da remocao feita pelo painel ----
+// O menu preso guarda o que vai sair ANTES de remover (posicao na lista local, data, categoria);
+// o painel mostra o aviso "Removido dos Salvos · CH+ desfaz" enquanto `ilhasalvar_remocao_ativa`
+// e CH+ chama `ilhasalvar_remocao_desfazer`: o titulo volta pelo MESMO caminho de gravacao da
+// remocao (lista local e conta, Trakt/Simkl, marca do catalogo), na mesma posicao e categoria.
+//
+// Com Trakt/Simkl a remocao ainda esta no ar (pendente) quando o CH+ chega: a escrita seguinte seria
+// recusada (uma por vez) e o espelho do 2xx da remocao tiraria a marca de um titulo ja salvo. Entao o
+// CH+ e ACEITO e GUARDADO (`ped`) e o desfazer so roda quando a remocao terminou em todos os lados
+// (confirmou ou falhou): `ilhasalvar_remocao_passo`, a cada quadro.
+
+void ilhasalvar_remocao_guardar(const CatItem *ci) {
+  const SalvoItem *s;
+  memset(&rem, 0, sizeof rem);
+  if (!ci || !ci->imdb[0]) return;
+  // O mesmo titulo removido de novo enquanto um desfazer espera: o dono mudou de ideia, o pedido cai
+  // (senao ele voltaria a salvar um titulo que acabou de sair).
+  if (ped.ativo && !strcmp(ped.ci.imdb, ci->imdb)) {
+    printf("[ilhasalvar] desfazer cancelado: %s foi removido de novo\n", ci->imdb);
+    fflush(stdout);
+    ped.ativo = 0;
+  }
+  rem.ci = *ci;
+  rem.indice = salvos_indice(ci->imdb);
+  s = salvos_item(rem.indice);
+  rem.quandoS = s ? s->quandoS : 0;
+  rem.cat = sorg_categoria_de(ci->imdb);
+  rem.ativo = 1;
+  remSerie++;
+}
+
+unsigned ilhasalvar_remocao_ativa(void) { return rem.ativo ? remSerie : 0; }
+const char *ilhasalvar_remocao_imdb(void) { return rem.ativo ? rem.ci.imdb : ""; }
+
+void ilhasalvar_remocao_soltar(void) { rem.ativo = 0; }   // o aviso; um CH+ ja aceito (`ped`) segue
+
+int ilhasalvar_remocao_pedida(void) { return ped.ativo; }
+
+// Alguma escrita de lista ainda no ar: a do menu (que espelha o 2xx no quadro em que a ve), Trakt, Simkl.
+static int redeViva(void) { return trakt_operacao_estado(1) == 1 || simkl_lista_estado() == SMK_OP_PENDENTE; }
+static int escritaViva(void) { return redeViva() || ctx_lista_pendente(); }
+
+static void remExecutar(void) {
+  // Ja de volta (outro caminho o salvou de novo): so a categoria, sem repetir a gravacao.
+  if (!ped.localFeito) {
+    int jaTem = salvos_tem(ped.ci.imdb), rede = 1;
+    if (!jaTem) rede = gravarListaEm(&ped.ci, 1, ped.indice, ped.quandoS);
+    ped.localFeito = 1;
+    if (ped.cat) sorg_mover(ped.ci.imdb, ped.cat);
+    snprintf(voltouImdb, sizeof voltouImdb, "%s", ped.ci.imdb);
+    if (!rede) {
+      if (redeViva()) { ped.localFeito = 2; return; }   // recusado por escrita viva: tenta de novo quando liberar
+      printf("[ilhasalvar] desfazer: o servico recusou o pedido de %s\n", ped.ci.imdb);
+    }
+  } else if (ped.localFeito == 2) {
+    // So a rede: o local, a conta e a marca ja voltaram. Se o titulo saiu de novo nesse meio tempo,
+    // nao ha o que repetir.
+    if (!salvos_tem(ped.ci.imdb)) {
+      printf("[ilhasalvar] desfazer cancelado: %s nao esta mais salvo\n", ped.ci.imdb);
+      fflush(stdout);
+      ped.ativo = 0;
+      return;
+    }
+    if (!gravarRede(&ped.ci, 1)) {
+      if (redeViva()) return;
+      printf("[ilhasalvar] desfazer: o servico recusou o pedido de %s\n", ped.ci.imdb);
+    }
+  }
+  printf("[ilhasalvar] remocao desfeita: %s (posicao %d, categoria %d)\n", ped.ci.imdb, ped.indice, ped.cat);
+  fflush(stdout);
+  ped.ativo = 0;
+}
+
+void ilhasalvar_remocao_passo(void) {
+  if (!ped.ativo) return;
+  // Teto absoluto: nada fica guardado para sempre; o CH+ volta a fechar o painel normalmente.
+  if (SDL_GetTicks() - ped.desde > 90000u) {
+    printf("[ilhasalvar] desfazer desistiu: %s (mais de 90 s sem a escrita terminar)\n", ped.ci.imdb);
+    fflush(stdout);
+    ped.ativo = 0;
+    return;
+  }
+  // Uma escrita presa nao segura o desfazer para sempre (o pedido de rede tem 20 s de limite).
+  if (escritaViva() && SDL_GetTicks() - ped.desde < 45000u) return;
+  remExecutar();
+}
+
+int ilhasalvar_remocao_desfazer(void) {
+  if (ped.ativo) return 1;   // ja aceito
+  if (!rem.ativo) return 0;
+  ped.ativo = 1; ped.localFeito = 0; ped.desde = SDL_GetTicks();
+  ped.ci = rem.ci; ped.indice = rem.indice; ped.cat = rem.cat; ped.quandoS = rem.quandoS;
+  rem.ativo = 0;
+  if (escritaViva()) {
+    printf("[ilhasalvar] desfazer aceito: espera a remocao de %s confirmar\n", ped.ci.imdb);
+    fflush(stdout);
+  } else remExecutar();
+  return 1;
+}
+
+// O titulo que acabou de voltar (uma vez); o painel leva o foco a ele.
+const char *ilhasalvar_remocao_voltou(void) {
+  static char s[24];
+  if (!voltouImdb[0]) return NULL;
+  snprintf(s, sizeof s, "%s", voltouImdb);
+  voltouImdb[0] = 0;
+  return s;
+}
+#endif

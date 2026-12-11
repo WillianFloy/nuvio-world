@@ -27,6 +27,11 @@ void spainel_abrir_de(float x, float y, float w, float h);
 void spainel_recolher_para(int ok, float x, float y, float w, float h);
 // 1 enquanto o painel visivel nasceu da ilha (a pilula fica coberta por ele).
 int  spainel_da_ilha(void);
+#ifdef NV_ANDROID
+// T015 R4 (Salvos, qrp Q3 `rem`; so a TV): 1 se o aviso "Removido dos Salvos · CH+ desfaz" esta na tela
+// e o desfazer foi feito (o titulo volta na mesma posicao e categoria). 0 = nada a desfazer.
+int  spainel_remocao_desfazer(void);
+#endif
 // 1 enquanto a camada e dona do D-pad. Cai para 0 no instante da escolha, com a
 // animacao de saida ainda rodando — e esse o sinal para o conteudo voltar a
 // responder as teclas, senao o D-pad fica morto durante o recolhimento (a mesma

@@ -687,6 +687,8 @@ static const struct { int corpo, peso, fam; } ESTILOS[TXT_NFONTES] = {
   { NV_FT_CAPTION2, PESO_MEDIUM, A_MONT },   // TXT_VM_CAPTION2_M (Central C1 .toc 500)
   { NV_FT_BODY, PESO_MEDIUM, A_MONT },   // TXT_VM_ILHA_FORTE_M (nome da linha .s 500)
   { 22, PESO_SEMI, A_MONT },   // TXT_VM_CARTAO_T (T013: titulo do cartao da sessao, 600)
+  { 16, PESO_BOLD, A_INTER },   // TXT_R8_16B (T015: tecla "CH+" do aviso de desfazer, qrp `.tk b` 700 16)
+  { 21, PESO_MEDIUM, A_INTER },   // TXT_R8_21MI (T015 R5: "desfaz" do aviso, qrp `.tk` 500 21 Inter)
 #endif
 #ifdef NV_ANDROID
   { 19, PESO_BOLD, A_MONT },   // TXT_RB_19 (T022: valor do painel Grande do medidor, Montserrat 700 19)

@@ -310,6 +310,11 @@ typedef enum {
   TXT_VI_ILHA_INICIAL, TXT_VI_ILHA_NUM,   // salvospainel.c (Inter)
   TXT_VM_G23B_B, TXT_VM_G21B_B, TXT_VM_CAPTION2_M, TXT_VM_ILHA_FORTE_M,   // 2d: pesos do CSS por elemento (Montserrat)
   TXT_VM_CARTAO_T,   // T013: titulo do cartao da sessao (redesign-v3 :281), Montserrat 600 22
+  // T015 (qrp `.tk b`, a tecla do aviso "CH+ desfaz"): Inter 700 16. Dentro de NV_TXT_TELAS (como o
+  // harness Linux o liga) para o valor do enum ser o mesmo nos arquivos com e sem NV_ANDROID.
+  TXT_R8_16B,
+  // T015 R5 (qrp `.tk`, "desfaz" do aviso): Inter 500 21 (TXT_R8_21M e Montserrat; nao mexer nele).
+  TXT_R8_21MI,
 #endif
 #ifdef NV_ANDROID
   // T022: valor `<b>` do painel Grande do medidor (redesign-v3 :261): Montserrat 700 19, com o mesmo plano
