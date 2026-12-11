@@ -750,6 +750,14 @@ void traktauth_cancelar(void) {
 }
 
 TraEstado   traktauth_estado(void) { return estado; }
+#ifdef NV_ANDROID
+int traktauth_restante_s(void) {
+  long rest;
+  if (estado != TRA_AGUARDANDO || !expiraEm) return -1;
+  rest = expiraEm - (long)time(NULL);
+  return rest < 0 ? 0 : (int)rest;
+}
+#endif
 const char *traktauth_codigo(void) { return userCode; }
 const char *traktauth_url(void)    { return url; }
 int traktauth_aguardando(void) { return esperaMs || esperaArmada; }

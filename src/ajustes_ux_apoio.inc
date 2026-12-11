@@ -68,7 +68,14 @@ static void apoioDesenharTelefone(void) {
 #endif
 static void apoioDesenhar(void) {
 #ifdef NV_TOUCH_UI
+#ifdef NV_ANDROID
+  // T008 R5: no APK ajTelaCheia() vale 1 em QUALQUER aparelho (NV_AJUSTES_CHEIA), entao a TV
+  // caia aqui e nunca via o bloco compacto. O discriminador que o app ja tem e o modo de
+  // interface (Auto/Celular/TV -> layout_modo_mobile): celular e tablet seguem no desenho deles.
+  if (layout_modo_mobile()) { apoioDesenharTelefone(); return; }
+#else
   if (ajTelaCheia()) { apoioDesenharTelefone(); return; }
+#endif
 #endif
 #ifdef NV_ANDROID
   const float lado = 354.0f, gap = 100.0f, pad = 44.0f;   // qrp: o QR tem 300; o ladrilho 300 + 2*27 (pad = 300*.09)

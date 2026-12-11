@@ -822,6 +822,14 @@ static void desenhaVinculo(const char *servico, const char *codigo,
     memset(&qb, 0, sizeof qb);
     qb.texto = endereco; qb.semPassos = 1; qb.validade = -1.0f; qb.largura = 356;
     if (!strcmp(servico, "Simkl") && simklauth_restante_s() >= 0) qb.validade = (float)simklauth_restante_s() / 900.0f;
+#ifdef NV_ANDROID
+    // T008 R5b: o anel tambem no Trakt; prazo real de traktauth_restante_s() (expiraEm, relogio de
+    // parede, vale para pedido retomado do disco) sobre os 600 s do `expires_in` do device code.
+    if (!strcmp(servico, "Trakt") && esperando && traktauth_restante_s() >= 0) {
+      float v = (float)traktauth_restante_s() / 600.0f;
+      qb.validade = v > 1.0f ? 1.0f : v;
+    }
+#endif
     qrbloco_desenhar(&qb, tile.x, tile.y, 356, 1.0f); }
   y += 30;
   { TxtLinha l = ajTxt(TXT_AJ_TEXTO, "Aponte a câmera do celular, ou abra:"); txt_desenhar_alpha(l, x, y, 0.6f); y += l.h + 6; }

@@ -39,6 +39,11 @@ void traktauth_passo(unsigned agoraMs);
 
 TraEstado   traktauth_estado(void);
 const char *traktauth_codigo(void);    // user_code, para exibir
+#ifdef NV_ANDROID
+// T008 R5b: segundos que faltam para o codigo expirar (relogio de parede: vale tambem para o
+// pedido retomado do disco), ou -1 quando nao ha codigo esperando. Como simklauth_restante_s.
+int traktauth_restante_s(void);
+#endif
 const char *traktauth_url(void);       // verification_url
 const char *traktauth_erro(void);
 int traktauth_aguardando(void);
