@@ -3378,6 +3378,7 @@
   T("Nota do IMDb nos cartazes", "Nota do IMDb nos cartazes"),
   T("Nota do IMDb, ano, classificação e a seta de tendência (subiu, caiu ou é novo na fileira) no card que se abre ao parar sobre ele.", "Classificação do IMDb, ano, classificação etária e a seta de tendência (subiu, desceu ou é novo na fila) no cartão que se abre ao parar sobre ele."),
   T("Nota do MDBList", "Nota do MDBList"),
+  T("Nota do Trakt", "Nota do Trakt"),
   T("Nota do Trakt por episódio — não é o IMDb", "Classificação do Trakt por episódio — não é o IMDb"),
   T("Nota nos créditos", "Nota nos créditos"),
   T("Nota nos episódios", "Nota dos episódios"),

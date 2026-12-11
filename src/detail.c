@@ -92,6 +92,9 @@ static TituloTempo detalheTempo;
 #include "amigostitulo_ui.h"
 #include "temporadas_grafico.h"
 #include "detrotulo.h"
+#ifdef NV_ANDROID
+#include "v7.h"        // T016: superficies do tom (v7_sup) para o cartao colado ao menu do episodio
+#endif
 static void ponteiroDetalhe(int r, int c);   // ponteiro do Magic Remote (#99)
 static int moverFileira(int dy);
 static void heroReiniciar(void);
@@ -5607,26 +5610,77 @@ static void desenhaAssistidoEpisodio(GfxRect th, float a) {
                      selo.y + (h - texto.h) * .5f, a);
 }
 
+#ifdef NV_ANDROID
+// T016 (v7 :1170): com o menu do episodio aberto o `.ecard` ganha fundo #141416 (sf3) e contorno de 1 px
+// `--sfl`, e, quando o menu encosta nele (sem vao), perde os cantos da direita. Nao ha raio por canto no gfx:
+// a imagem e o painel do cartao ficam NV_DETP_EP_RAIO mais largos a direita e um recorte na borda direita do
+// cartao tira os cantos. `epMenuK` (0..1, a mola do menu) liga fundo/contorno; `epAlarga` (px) o alargamento.
+// Os dois sao ligados por epMenuMarcar() logo antes de desenhaEpisodio(), que os consome e zera.
+static float epMenuK, epAlarga;
+static void epMenuMarcar(GfxRect b) {
+  GfxRect c;
+  epMenuK = anim_clamp(episodios_menu_anim(), 0, 1);
+  epAlarga = 0.0f;
+  if (episodios_menu_caixa(&c)) {
+    float e = gfx_escala() / gfx_escala_ui();
+    // Mesma tolerancia de episodios.c (peca unica so quando o menu esta mesmo a direita do cartao).
+    if (fabsf(c.x - (b.x + b.w) * e) <= 17.0f && fabsf(c.y - b.y * e) <= 1.5f)
+      epAlarga = NV_DETP_EP_RAIO * epMenuK;
+  }
+}
+#endif
 static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agora);
 static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
   float ft=anim_clamp(f,0,1);
   // Reuse the focus spring and transform the complete card, including its text.
   gfx_transformar(r.x+r.w*.5f,r.y+r.h*.5f,1+.035f*ft,0,-8*ft);
+#ifdef NV_ANDROID
+  if (epAlarga > 0.0f) {   // cantos da direita retos: recorta na borda direita do cartao
+    gfx_recorte_empilhar();
+    gfx_recorte_cruzar(r.x - 200.0f, r.y - 200.0f, r.w + 200.0f, r.h + 400.0f);
+  }
+#endif
   desenhaEpisodioCorpo(r,c,f,a,agora);
+#ifdef NV_ANDROID
+  if (epAlarga > 0.0f) gfx_recorte_desempilhar();
+  epMenuK = 0.0f; epAlarga = 0.0f;
+#endif
   gfx_sem_transformar();
 }
 static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agora) {
   const CatEp *ep = cat_episodio(idx, epAbsoluto(c));
   GfxRect th = { r.x, r.y, r.w, epThumbH() };
   float raioTh = NV_DETP_EP_RAIO / epThumbH();
+#ifdef NV_ANDROID
+  // T016: th continua sendo a caixa do cartao (selo "Assistido", aro); so o que pinta a imagem usa thD.
+  const float alarga = epAlarga;
+  GfxRect thD = th;
+  thD.w += alarga;
+#else
+#define thD th
+#endif
 
   const float ft = anim_clamp(f, 0.0f, 1.0f);
   const CatItem *serie = cat_item(idx);
   const char *arte = (ep && ep->thumb[0]) ? ep->thumb
                      : (serie && serie->backdrop[0] ? serie->backdrop : NULL);
   // Extend behind the image's bottom corners: no gap or separator at the join.
+#ifdef NV_ANDROID
+  const GfxRect epTile = { r.x, r.y + th.h - NV_DETP_EP_RAIO, r.w + alarga,
+                           r.h - th.h + NV_DETP_EP_RAIO };
+  if (epMenuK > 0.005f) {   // T016 (v7 :1170): fundo sf3 e contorno 1 px sfl por tras de tudo
+    float sf3[3], sfl[3];
+    GfxRect cart = { r.x, r.y, r.w + alarga, r.h };
+    v7_sup(V7_SF3, &sf3[0], &sf3[1], &sf3[2]);
+    v7_sup(V7_SFL, &sfl[0], &sfl[1], &sfl[2]);
+    v7_anel((GfxRect){ cart.x - 1.0f, cart.y - 1.0f, cart.w + 2.0f, cart.h + 2.0f }, NV_DETP_EP_RAIO + 1.0f, 1.0f,
+            sfl[0], sfl[1], sfl[2], epMenuK * a);
+    v7_cor(cart, NV_DETP_EP_RAIO, sf3[0], sf3[1], sf3[2], epMenuK * a);
+  }
+#else
   const GfxRect epTile = { r.x, r.y + th.h - NV_DETP_EP_RAIO, r.w,
                            r.h - th.h + NV_DETP_EP_RAIO };
+#endif
   // The old Apple TV thumbnail stays fixed; focus lives on the text card.
   const float texW = r.w;
   GLuint t2 = arte ? tex_obter_larg(arte, texW) : 0;
@@ -5671,24 +5725,24 @@ static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agor
     gfx_veu_card_atual[2] = watched ? .12f : 0.0f;
   }
   if (t2) {
-    if (!mergedVeil && aArte < 0.999f) gfx_cor(th, raioTh, 0.133f, 0.133f, 0.133f, a);
+    if (!mergedVeil && aArte < 0.999f) gfx_cor(thD, raioTh, 0.133f, 0.133f, 0.133f, a);
     gfx_tex_aspect_atual = tex_aspecto(arte);
     gfx_varre_atual = foco.fileira==SEC_EPISODIOS && c==foco.coluna ? epSheen : 0;
-    gfx_rect(th, t2, GFX_CARD, f, 0, 0, raioTh,
+    gfx_rect(thD, t2, GFX_CARD, f, 0, 0, raioTh,
              0, 0, 0, mergedVeil ? a : a * aArte);
     gfx_varre_atual = 0;
     gfx_tex_aspect_atual = 0.0f;
   } else if (arte && !tex_falhou(arte))
-    gfx_esqueleto(th, raioTh, 0.133f, 0.133f, 0.133f, a);
-  else gfx_cor(th, raioTh, 0.133f, 0.133f, 0.133f, a);
+    gfx_esqueleto(thD, raioTh, 0.133f, 0.133f, 0.133f, a);
+  else gfx_cor(thD, raioTh, 0.133f, 0.133f, 0.133f, a);
   if (mergedVeil) gfx_veu_card_limpar();
-  else veuEpisodio(th, a);
-  if (!epModerna() && ajustes_vidro()) gfx_vidro_aro(th, raioTh, 1.5f, 1, 1, 1, 0.14f * a);
+  else veuEpisodio(thD, a);
+  if (!epModerna() && ajustes_vidro()) gfx_vidro_aro(thD, raioTh, 1.5f, 1, 1, 1, 0.14f * a);
 
   // A mesma fonte que o menu modifica: desconhecido (-1) nao recebe selo.
   // A lavagem e leve para preservar a arte; texto e estado sao desenhados depois.
   if (watched) {
-    if (!mergedVeil) gfx_cor(th, raioTh, 0, 0, 0, .12f * a);
+    if (!mergedVeil) gfx_cor(thD, raioTh, 0, 0, 0, .12f * a);
     desenhaAssistidoEpisodio(th, a);
   }
 
@@ -5719,6 +5773,9 @@ static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agor
     float textX = r.x + 18.0f, textW = epTextoW();
     float textY = r.y + epThumbH() + 18.0f;
     GfxRect info = {r.x,textY-8,r.w,epCardH()-epThumbH()-18};
+#ifdef NV_ANDROID
+    info.w += alarga;
+#endif
     // Same Glass/solid surface as the context menu, in the old text-card box.
     float radius = 20.0f / info.h;
     if (ajustes_vidro()) gfx_vidro_folha(info, radius, a);
@@ -5959,6 +6016,9 @@ static void desenhaEpisodioCorpo(GfxRect r, int c, float f, float a, Uint32 agor
           gfx_cor(at, 0.5f, 0.62f, 0.62f, 0.62f, a); }
     } }
 }
+#ifndef NV_ANDROID
+#undef thD
+#endif
 
 // Abas de informacao: texto puro, sem pilula. Escolhida (ou focada) em branco,
 // as outras em #808080; o divisor "|" e 32/700 #808080. O foco no web e
@@ -7319,8 +7379,16 @@ static void menuDeVisto(Uint32 agora) {
   if (menuOrigem.w <= 8.0f) return;
   if (episodios_menu_painel()) desenhaTemporada(menuOrigem, menuOrigemCol, menuOrigemF, menuOrigemA);
   else if (foco.fileira == SEC_EPISODIOS) {
+#ifdef NV_ANDROID
+    // T016 (v7 :1170): com o menu aberto o cartao perde o zoom e o aro de foco (so o contorno de 1 px) e
+    // fica encostado no menu; a mola do menu leva o foco a zero junto com a abertura.
+    epMenuMarcar(menuOrigem);
+    desenhaEpisodio(menuOrigem, menuOrigemCol, menuOrigemF * (1.0f - anim_clamp(episodios_menu_anim(),0,1)),
+                    menuOrigemA * anim_clamp(episodios_menu_anim(),0,1), agora);
+#else
     desenhaEpisodio(menuOrigem, menuOrigemCol, menuOrigemF,
                     menuOrigemA * anim_clamp(episodios_menu_anim(),0,1), agora);
+#endif
   }
   menuOrigem.w = 0.0f;   // so vale a caixa do quadro em que a peca foi desenhada
 }
@@ -7468,6 +7536,11 @@ static void desenhaSecao(int r, float a, Uint32 agora) {
         if (foco.fileira == r && c == foco.coluna) { menuOrigem = b; menuOrigemCol = c; menuOrigemF = f; menuOrigemA = a; }
         int clip = gfx_cortar_invisiveis;
         gfx_cortar_invisiveis = 1;
+#ifdef NV_ANDROID
+        // T016: o cartao em foco com o menu do episodio aberto sai do zoom junto com o da menuDeVisto.
+        if (foco.fileira == r && c == foco.coluna && episodios_menu_visivel() && !episodios_menu_painel())
+          { f *= 1.0f - anim_clamp(episodios_menu_anim(),0,1); epMenuMarcar(b); }
+#endif
         desenhaEpisodio(b, c, f, a, agora);
         gfx_cortar_invisiveis = clip;
         break;

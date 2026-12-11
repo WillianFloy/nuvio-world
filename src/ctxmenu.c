@@ -1025,7 +1025,13 @@ static void aplicar(void) {
   // Tirar so depois da confirmacao: o primeiro OK abre a pagina 2, e e ela
   // que chama aplicar() de novo, com a pagina ainda em 2.
   if (acao == OP_TIRAR_CONTINUAR && pagina != 2) {
+#ifdef NV_ANDROID
+    // T016: acao destrutiva = o foco inicial em Cancelar (redesign-v4: "foco inicial em Cancelar so
+    // nas acoes destrutivas"). Tirar ponto de retomada nao se desfaz com um Voltar.
+    pagina = 2; confFoco = 1;
+#else
     pagina = 2; confFoco = 0;
+#endif
     confAnim[0] = confAnim[1] = 0.0f;
     return;
   }

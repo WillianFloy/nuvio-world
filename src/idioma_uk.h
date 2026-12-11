@@ -3377,6 +3377,7 @@
   T("Nota do IMDb nos cartazes", "Оцінка IMDb на постерах"),
   T("Nota do IMDb, ano, classificação e a seta de tendência (subiu, caiu ou é novo na fileira) no card que se abre ao parar sobre ele.", "Оцінка IMDb, рік, віковий рейтинг і стрілка тренду (піднялося, опустилося чи нове в ряду) на картці, що відкривається, коли ви на ній зупиняєтеся."),
   T("Nota do MDBList", "Оцінка MDBList"),
+  T("Nota do Trakt", "Оцінка Trakt"),
   T("Nota do Trakt por episódio — não é o IMDb", "Оцінка Trakt за епізод — це не IMDb"),
   T("Nota nos créditos", "Оцінка на титрах"),
   T("Nota nos episódios", "Оцінка епізодів"),

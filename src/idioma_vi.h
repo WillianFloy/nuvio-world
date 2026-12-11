@@ -3378,6 +3378,7 @@
   T("Nota do IMDb nos cartazes", "Điểm IMDb trên áp phích"),
   T("Nota do IMDb, ano, classificação e a seta de tendência (subiu, caiu ou é novo na fileira) no card que se abre ao parar sobre ele.", "Điểm IMDb, năm, phân loại độ tuổi và mũi tên xu hướng (lên, xuống hoặc mới trong hàng) trên thẻ mở ra khi bạn dừng lại ở đó."),
   T("Nota do MDBList", "Điểm MDBList"),
+  T("Nota do Trakt", "Điểm Trakt"),
   T("Nota do Trakt por episódio — não é o IMDb", "Điểm Trakt theo từng tập — không phải IMDb"),
   T("Nota nos créditos", "Chấm điểm khi hết phim"),
   T("Nota nos episódios", "Điểm của tập"),

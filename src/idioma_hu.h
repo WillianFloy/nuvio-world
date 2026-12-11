@@ -3378,6 +3378,7 @@
   T("Nota do IMDb nos cartazes", "IMDb-értékelés a plakátokon"),
   T("Nota do IMDb, ano, classificação e a seta de tendência (subiu, caiu ou é novo na fileira) no card que se abre ao parar sobre ele.", "IMDb-értékelés, év, korhatár és trendnyíl (fel, le vagy új a sorban) a kártyán, amely megnyílik, ha egy ideig rajta pihensz."),
   T("Nota do MDBList", "MDBList-értékelés"),
+  T("Nota do Trakt", "Trakt-értékelés"),
   T("Nota do Trakt por episódio — não é o IMDb", "Epizódonkénti Trakt-értékelés — nem IMDb"),
   T("Nota nos créditos", "Értékelés a stáblistánál"),
   T("Nota nos episódios", "Epizódok értékelése"),

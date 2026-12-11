@@ -3377,6 +3377,7 @@
   T("Nota do IMDb nos cartazes", "Nota IMDb pe postere"),
   T("Nota do IMDb, ano, classificação e a seta de tendência (subiu, caiu ou é novo na fileira) no card que se abre ao parar sobre ele.", "Nota IMDb, anul, clasificarea de vârstă și o săgeată de tendință (a urcat, a coborât sau e nou în rând) pe cardul care se deschide când te oprești pe el."),
   T("Nota do MDBList", "Nota MDBList"),
+  T("Nota do Trakt", "Nota Trakt"),
   T("Nota do Trakt por episódio — não é o IMDb", "Nota Trakt pe episod — nu este IMDb"),
   T("Nota nos créditos", "Notă la generic"),
   T("Nota nos episódios", "Nota episoadelor"),

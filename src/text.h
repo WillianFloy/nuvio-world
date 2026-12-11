@@ -323,6 +323,13 @@ typedef enum {
   // T022: rotulo do painel Grande (redesign-v3 :261): Montserrat 500 19, plano de referencia com o
   // kerning (GPOS) do Chromium ("Te" de "Texturas"). O TXT_RM_19M nao muda.
   TXT_RL_19,
+  // T016 (menu do episodio e painel de notas, v7 `pendentes/v7/index.html`): Montserrat nos pesos do
+  // CSS. EP_NOTA92 = `.nbig` 800 92 (:1149); EP_16S = rotulo "NOTA DO TRAKT" e linhas das barras 600 16
+  // (:1149, :1150); EP_17M = linha de apoio `.mnm` 500 17 (:1144); EP_14S = contagem `.cnt` 600 14 (:199);
+  // EP_15S = chips `.sl` e teclas `.kch` 600 15 (:136, :202).
+  TXT_EP_NOTA92, TXT_EP_16S, TXT_EP_17M, TXT_EP_14S, TXT_EP_15S,
+  // T016 rodada 2 (cartao de comentario do painel de notas, v7 :1155-1157): EP_16M = "ha N dias" e rodape 500 16.
+  TXT_EP_16M,
 #endif
   TXT_NFONTES
 } TxtEstilo;

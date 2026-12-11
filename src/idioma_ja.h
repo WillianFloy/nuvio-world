@@ -3378,6 +3378,7 @@
   T("Nota do IMDb nos cartazes", "ポスターに IMDb 評価"),
   T("Nota do IMDb, ano, classificação e a seta de tendência (subiu, caiu ou é novo na fileira) no card que se abre ao parar sobre ele.", "カードにフォーカスを置いたときに開くカードに、IMDb の評価、年、年齢区分、順位の矢印（上昇、下降、行内で新登場）を表示します。"),
   T("Nota do MDBList", "MDBList の評価"),
+  T("Nota do Trakt", "Trakt 評価"),
   T("Nota do Trakt por episódio — não é o IMDb", "エピソードごとの Trakt 評価 — IMDb ではありません"),
   T("Nota nos créditos", "エンドロールで評価"),
   T("Nota nos episódios", "エピソードの評価"),

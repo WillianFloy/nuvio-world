@@ -3378,6 +3378,7 @@
   T("Nota do IMDb nos cartazes", "IMDb-vurdering på plakater"),
   T("Nota do IMDb, ano, classificação e a seta de tendência (subiu, caiu ou é novo na fileira) no card que se abre ao parar sobre ele.", "IMDb-vurdering, år, aldersgrense og en trendpil (opp, ned eller ny i raden) på kortet som åpnes når du hviler på det."),
   T("Nota do MDBList", "MDBList-vurdering"),
+  T("Nota do Trakt", "Trakt-vurdering"),
   T("Nota do Trakt por episódio — não é o IMDb", "Trakt-vurdering per episode — ikke IMDb"),
   T("Nota nos créditos", "Vurdering ved rulleteksten"),
   T("Nota nos episódios", "Episodevurdering"),

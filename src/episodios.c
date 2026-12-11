@@ -30,6 +30,9 @@
 #define NV_ESCALA_TELA   // o arquivo inteiro mede pela tela virtual (escala.h)
 #include "escala.h"
 #include "textvar_m.h"   // T006 2c: familia por tela (so Android)
+#ifdef NV_ANDROID
+#include "v7.h"        // T016: superficies do tom (v7_sup) para o menu do episodio
+#endif
 
 // OS EPISODIOS NO PLAYER NASCEM DA ILHA DO RELOGIO (pedido do dono, 03/10),
 // como Audio e Legendas (faixas.c, plrilha.h): a pilula da hora cresce ate a
@@ -205,6 +208,74 @@ static char vmComentContagem[24];
 #define VM_LN_H   58.0f
 #define VM_LN_VAO 10.0f
 static Uint32 vmAbriu;
+#ifdef NV_ANDROID
+// T016 (v7 `pendentes/v7/index.html`, menu do episodio, tom Preto puro): painel 420x640, cabecalho de 96
+// com divisor, linhas de 58 a cada 68, foco branco com texto preto, icone em quadrado de 34 com a cor so no
+// traco, contagem em contorno. As cores das superficies vem do tom (v7_sup); v7_cor/v7_anel desenham sem a
+// conversao do tema preto para o pixel sair o da tabela.
+#define VM7_LARG    420.0f   // `.mn` (:1143)
+#define VM7_ALT     640.0f
+#define VM7_NOTAS_L 624.0f   // `.np` (:1148)
+#define VM7_NOTAS_A 640.0f
+static int vmColado;     // o menu do episodio encosta no cartao (sem vao): ver vm7Painel
+// `colado` (v7 :1143): o menu do episodio encosta no cartao e tem raio `0 24 24 0`. Nao ha raio por canto no
+// gfx: o painel e desenhado 24 px mais largo para a esquerda, com raio 24, e o recorte corta tudo a esquerda
+// de `p.x` (cantos da esquerda retos; o ponto onde o cartao encosta fica sem sombra nem aro).
+static void vm7Painel(GfxRect p, float a, int colado) {
+  float sf[3], sl[3];
+  GfxRect q = p;
+  v7_sup(V7_SF, &sf[0], &sf[1], &sf[2]);
+  v7_sup(V7_SFL, &sl[0], &sl[1], &sl[2]);
+  if (colado) { q.x -= 24.0f; q.w += 24.0f; gfx_recorte(p.x, 0.0f, 8192.0f, 8192.0f); }
+  gfx_sombra_sob((GfxRect){ q.x - 18.0f, q.y - 8.0f, q.w + 36.0f, q.h + 40.0f }, 1.0f, 0, 0.5f,
+                 0, 0, 0, .42f * a, q, 24.0f, .98f * a);
+  v7_cor(q, 24.0f, sf[0], sf[1], sf[2], a);
+  v7_anel(q, 24.0f, 1.0f, sl[0], sl[1], sl[2], a);
+  if (colado) gfx_sem_recorte();
+}
+// A cor do traco do icone: `.slot.sk-eye` #6FD1C1 (marcar/desmarcar/ate aqui/daqui/temporada), `.sk-src`
+// #7FC3D6 (fontes), `.sk-com` #e3a0ae (comentarios); sinopse sem classe = a tinta da linha (#f2f2f4).
+static void vm7CorIcone(int modo, float *r, float *g, float *b) {
+  int c = 0xf2f2f4;
+  switch (modo) {
+    case VM_ESTE: case VM_ATE: case VM_DAQUI: case VM_TEMP: c = 0x6FD1C1; break;
+    case VM_FONTES: c = 0x7FC3D6; break;
+    case VM_COMENT: c = 0xe3a0ae; break;
+    default: break;
+  }
+  *r = (float)((c >> 16) & 255) / 255.0f; *g = (float)((c >> 8) & 255) / 255.0f; *b = (float)(c & 255) / 255.0f;
+}
+// Uma linha `.mr` (:196-198): foco = fundo #fff, texto #000, quadro do icone #111; rotulo 600 20, ate duas
+// linhas (o v7 quebra "Temporada inteira (10 / episodios)"); `cnt` = a contagem `.cnt` (600 14, contorno 1,5).
+static void vm7Linha(GfxRect r, const char *rot, const char *icone, int modo, float f, float a, const char *cnt) {
+  float k = f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f, cr, cg, cb, tom = 242.0f / 255.0f * (1.0f - k), tx, tw, cw = 0.0f;
+  GfxRect q = { r.x + 14.0f, r.y + (r.h - 34.0f) * 0.5f, 34.0f, 34.0f };
+  if (k > 0.01f) v7_cor(r, 13.0f, 1, 1, 1, k * a);
+  v7_cor(q, 10.0f, 1, 1, 1, .06f * (1.0f - k) * a);
+  if (k > 0.01f) v7_cor(q, 10.0f, 17.0f / 255.0f, 17.0f / 255.0f, 17.0f / 255.0f, k * a);
+  vm7CorIcone(modo, &cr, &cg, &cb);
+  if (icone && icone[0]) gfx_icone((GfxRect){ q.x + 7.0f, q.y + 7.0f, 20.0f, 20.0f }, icone, cr, cg, cb, a);
+  if (cnt && cnt[0]) {
+    TxtLinha v = txt_linha(TXT_EP_14S, cnt, 255, 255, 255, 255);
+    float ch = (float)v.h + 4.0f, cx;
+    cw = (float)v.w + 18.0f;
+    cx = r.x + r.w - 14.0f - cw;
+    v7_anel((GfxRect){ cx, r.y + (r.h - ch) * 0.5f, cw, ch }, ch * 0.5f, 1.5f, 1.0f - k, 1.0f - k, 1.0f - k, .25f * a);
+    { float c2 = (226.0f / 255.0f) * (1.0f - k);
+      txt_desenhar_tom(v, cx + 9.0f, r.y + (r.h - (float)v.h) * 0.5f, c2, c2, c2, a); }
+  }
+  tx = r.x + 14.0f + 34.0f + 14.0f;
+  tw = r.x + r.w - 14.0f - tx - (cw > 0.0f ? cw + 14.0f : 0.0f);
+  if ((float)txt_largura(TXT_VM_G20B, rot) <= tw) {
+    TxtLinha t = txt_linha(TXT_VM_G20B, rot, 255, 255, 255, 255);
+    txt_desenhar_tom(t, tx, r.y + (r.h - (float)t.h) * 0.5f, tom, tom, tom, a);
+  } else {
+    int c = k > 0.5f ? 0 : 242;
+    float lh = 24.4f, h = txt_bloco_corta(TXT_VM_G20B, rot, c, c, c, tx, 0, tw, lh, 0.0f, 2);
+    txt_bloco_corta(TXT_VM_G20B, rot, c, c, c, tx, r.y + (r.h - h) * 0.5f, tw, lh, a, 2);
+  }
+}
+#else
 static void vmCorCategoria(int modo, float *r, float *g, float *b) {
   switch (modo) {
     case VM_ESTE: case VM_ATE: *r = 0.43f; *g = 0.86f; *b = 0.61f; break;   // marcar: verde
@@ -225,6 +296,7 @@ static void vmLinhaFina(GfxRect r, const char *rot, const char *icone, int modo,
   { TxtLinha t = txt_linha_corta(TXT_PG_ROTULO, rot, c, c, c - 2, 255, r.w - 14.0f - 34.0f - 16.0f - 20.0f);
     txt_desenhar_alpha(t, r.x + 14.0f + 34.0f + 16.0f, r.y + (r.h - (float)t.h) * 0.5f, a); }
 }
+#endif
 static float    vmLarg;
 static float vmTituloEscala=1, vmTituloLarg;
 static float    vmAnim, vmAnimV, vmFocoAnim[VM_N];
@@ -281,6 +353,9 @@ static void montarRotulos(void) {
   if (vmModoTemp) snprintf(vmCab, sizeof vmCab, i18n("Temporada %d"), vmT);
   else snprintf(vmCab, sizeof vmCab, i18n("T%dE%d · %s"), vmT, vmE, vmNome);
   vmLarg = ctx_menu_largura(vmLin, n);
+#ifdef NV_ANDROID
+  if (vmSo && !vmModoTemp) vmLarg = VM7_LARG;   // T016: `.mn` 420 fixo
+#endif
   vmTituloLarg=0;
 }
 
@@ -535,6 +610,9 @@ static void ponteiroVmFora(int a, int b) { (void)a; (void)b; vmAberto = 0; if (v
 #define VM_TOPO_ILHA 104.0f   // do topo da ilha ao modal: o cabecalho (64) + 40
 #define VM_BORDA      48.0f   // margem minima da tela, a do menu do cartaz
 static float menuAltura(void) {
+#ifdef NV_ANDROID
+  if (vmSo && !vmModoTemp) return VM7_ALT;   // T016: `.mn` 420x640 (v7 :1143)
+#endif
   if (vmSo && !vmModoTemp) return 123.0f + (float)vmOpcoes() * (VM_LN_H + VM_LN_VAO) + 14.0f;   // World 03/12
   return ctx_menu_altura(vmOpcoes());
 }
@@ -654,6 +732,9 @@ static void menuDesenhar(GfxRect area, float a0) {
   float a = a0 * anim_clamp(vmAnim, 0.0f, 1.0f), mh, MW;
   const char *meta;
   GfxRect m;
+#ifdef NV_ANDROID
+  vmColado = 0;
+#endif
   vmTemCaixa = 0;
   if (!menuVisivel()) return;
   if (vmFeito && SDL_GetTicks() >= vmFeitoAte) { vmAberto = 0; vmFeito = 0; }
@@ -667,6 +748,13 @@ static void menuDesenhar(GfxRect area, float a0) {
     // AO LADO DO CARD, alinhada ao topo dele, e inteira dentro da tela.
     if (vmTemAncora) {
       m.x = area.w > NV_TELA_W ? vmAncora.x + vmAncora.w + 24.0f : ctx_menu_ao_lado(vmAncora, MW);
+#ifdef NV_ANDROID
+      // T016 (v7 :1143, :1170): o cartao termina onde o menu comeca, sem vao. So quando o menu cabe a direita
+      // do cartao e nao e o painel da temporada; se nao couber, fica como antes (ao lado, com o vao).
+      if (!vmModoTemp && vmAncora.x + vmAncora.w + MW <= (area.w > NV_TELA_W ? area.w : (float)NV_TELA_W) - VM_BORDA) {
+        m.x = vmAncora.x + vmAncora.w; vmColado = 1;
+      }
+#endif
       m.y = vmAncora.y;
       if (m.y + mh > area.h - VM_BORDA) m.y = area.h - VM_BORDA - mh;
       if (m.y < VM_BORDA) m.y = VM_BORDA;
@@ -677,7 +765,11 @@ static void menuDesenhar(GfxRect area, float a0) {
   GfxRect comentarios = {0};
   if (vmSo && !vmModoTemp) {
     // Keep panel on the right even when the anchor sits at the screen edge.
+#ifdef NV_ANDROID
+    float pw = VM7_NOTAS_L, ph = VM7_NOTAS_A;   // T016: `.np` 624x640 (v7 :1148)
+#else
     float pw = 676.0f, ph = 624.0f;
+#endif
     if (pw + MW + 24 > area.w - 2 * VM_BORDA) pw = area.w - 2 * VM_BORDA - MW - 24;
     if (ph > area.h - 2 * VM_BORDA) ph = area.h - 2 * VM_BORDA;
     if (m.x + MW + 24 + pw > area.w - VM_BORDA) m.x = area.w - VM_BORDA - MW - 24 - pw;
@@ -686,6 +778,10 @@ static void menuDesenhar(GfxRect area, float a0) {
     if (panelY+ph>area.h-VM_BORDA) panelY=area.h-VM_BORDA-ph;
     if (panelY<VM_BORDA) panelY=VM_BORDA;
     comentarios = (GfxRect){m.x + MW + 24, panelY, pw, ph};
+#ifdef NV_ANDROID
+    // Se o painel de notas empurrou o menu para longe do cartao (ou para outra altura), nao ha peca unica.
+    if (vmColado && (fabsf(m.x - (vmAncora.x + vmAncora.w)) > 17.0f || fabsf(m.y - vmAncora.y) > 0.5f)) vmColado = 0;
+#endif
   }
   if (vmAberto && ponteiro_ativo() && a > .5f) {
     ponteiro_camada();
@@ -707,6 +803,48 @@ static void menuDesenhar(GfxRect area, float a0) {
   if (vmSo && !vmModoTemp) {
     float fade=fabsf(2*vmTransicao-1);
     content*=fade*fade*(3-2*fade);
+#ifdef NV_ANDROID
+    vm7Painel(m, a, vmColado);
+    { float sf3[3], sfl[3], slide=vmDirecao*8*(1-fade);
+      GfxRect h = { m.x + 14.0f, m.y + 14.0f, m.w - 28.0f, 96.0f };
+      float tx = h.x + 14.0f + 36.0f + 10.0f + slide, tw = h.w - 28.0f - 72.0f - 20.0f, th, ty;
+      TxtLinha ml;
+      v7_sup(V7_SF3, &sf3[0], &sf3[1], &sf3[2]);
+      v7_sup(V7_SFL, &sfl[0], &sfl[1], &sfl[2]);
+      // Cabecalho `.mnh` (:1144): bloco de 96 (raio 14; --sf3 com o foco nele), as setas `.nv` 36x36 redondas
+      // (600 22; #55555c, branco com o foco), titulo 700 23/1.25 e o apoio 500 17 #a9a9b1, 4 abaixo.
+      if (vmFoco<0) v7_cor(h, 14.0f, sf3[0], sf3[1], sf3[2], content);
+      { float g = vmFoco<0 ? 1.0f : 85.0f / 255.0f, gb = vmFoco<0 ? 1.0f : 92.0f / 255.0f;
+        for (int s2=0;s2<2;s2++) {
+          GfxRect b = { s2 ? h.x + h.w - 14.0f - 36.0f : h.x + 14.0f, h.y + 30.0f, 36.0f, 36.0f };
+          TxtLinha sg = txt_linha(TXT_VM_CARTAO_T, s2 ? "\xE2\x80\xBA" : "\xE2\x80\xB9", 255, 255, 255, 255);
+          v7_cor(b, 18.0f, 1, 1, 1, .06f * content);
+          txt_desenhar_tom(sg, b.x + (36.0f - (float)sg.w) * 0.5f, b.y + (36.0f - (float)sg.h) * 0.5f, g, g, gb, content);
+        } }
+      if (vmTituloLarg!=m.w) {
+        vmTituloLarg=m.w; vmTituloEscala=1;
+        while (txt_bloco(TXT_VM_G23B_B,vmCab,242,242,244,0,0,tw/vmTituloEscala,28.75f,0,0)*vmTituloEscala>57.6f)
+          vmTituloEscala*=.95f;
+      }
+      th = txt_bloco(TXT_VM_G23B_B,vmCab,242,242,244,0,0,tw/vmTituloEscala,28.75f,0,0)*vmTituloEscala;
+      ml = txt_linha_corta(TXT_EP_17M, vmFoco<0?meta:i18n(meta), 169, 169, 177, 255, tw);
+      ty = h.y + (h.h - (th + 4.0f + (float)ml.h)) * 0.5f;
+      gfx_transformar(tx,ty,vmTituloEscala,0,0);
+      txt_bloco(TXT_VM_G23B_B,vmCab,242,242,244,tx,ty,tw/vmTituloEscala,28.75f,content,2);
+      gfx_sem_transformar();
+      txt_desenhar_alpha(ml, tx, ty + th + 4.0f, content);
+      // O divisor `--sfl` de 1 px em top 118 (:1145).
+      v7_cor(v7_linha_px((GfxRect){ m.x + 14.0f, m.y + 118.0f, m.w - 28.0f, 1.0f }), 0, sfl[0], sfl[1], sfl[2], content);
+      // As linhas de top 128, passo 68 (58 + 10), entrando uma apos a outra (40 ms, 200 ms cada).
+      for (int i=0;i<vmOpcoes();i++) {
+        GfxRect line={m.x+14,m.y+128+i*(VM_LN_H+VM_LN_VAO),m.w-28,VM_LN_H};
+        float en=ajustes_animacoes_reduzidas()?1.0f:anim_clamp(((float)(SDL_GetTicks()-vmAbriu)-40.0f*(float)i)/200.0f,0.0f,1.0f);
+        if (vmAberto && !vmFeito && a>.5f) ponteiro_alvo(line.x,line.y,line.w,line.h,ponteiroVmOpcao,NULL,i,0);
+        line.x+=slide; line.y+=(1-en)*10;
+        vm7Linha(line,vmLin[i].rot,vmLin[i].icone,vmAcoes[i],vmFocoAnim[i],content*en*(vmFeito?.25f:1),   // `.mno` a .25 apos a acao (:1177)
+                 vmAcoes[i]==VM_COMENT?vmComentContagem:NULL);
+      } }
+#else
     ctx_menu_ilha(m,24,a);
     if (vmFoco<0) gfx_cor((GfxRect){m.x+14,m.y+14,m.w-28,96},.22f,1,1,1,.12f*content);
     // As setas do cabecalho como botoes redondos (← → trocam de episodio).
@@ -735,9 +873,11 @@ static void menuDesenhar(GfxRect area, float a0) {
       line.x+=slide; line.y+=(1-en)*10;
       vmLinhaFina(line,vmLin[i].rot,vmLin[i].icone,vmAcoes[i],vmFocoAnim[i],content*en*(vmFeito?.35f:1));
     }
+#endif
   } else ctx_menu_desenhar(m, vmCab, i18n(meta), vmFeito ? 0.8f : 0.5f, vmLin, vmOpcoes(), vmFocoAnim,
                     vmFeito ? 0.35f : 1.0f, a, vmAberto && !vmFeito ? ponteiroVmOpcao : NULL);
   if (comentarios.w > 0) {
+#ifndef NV_ANDROID
     if (vmN && vmAcoes[vmN - 1] == VM_COMENT) {
       // A contagem em contorno (pilula vazada).
       TxtLinha v = txt_linha(TXT_G18R, vmComentContagem, 200, 201, 207, 255);
@@ -746,8 +886,13 @@ static void menuDesenhar(GfxRect area, float a0) {
       if (v.w > 0) gfx_anel(cp, .5f, 1.5f, 1, 1, 1, .35f * content);
       txt_desenhar_alpha(v, cp.x + 14, cy - v.h * .5f, content);
     }
+#endif
     if (vmAberto && ponteiro_ativo()) ponteiro_alvo(comentarios.x, comentarios.y, comentarios.w, comentarios.h, NULL, NULL, 0, 0);
+#ifdef NV_ANDROID
+    vm7Painel(comentarios, a, 0);
+#else
     ctx_menu_ilha(comentarios,24,a);
+#endif
     epcoment_desenhar(comentarios, content);
   }
 }
@@ -1350,8 +1495,13 @@ static void episodios_menu_desenharCorpo_(void) {
       float right = vmTemAncora ? (anchor.x + anchor.w) * scale + 24.0f : 48.0f;
       // An anchor near the right edge cannot reserve a right-hand column.
       if (right > NV_LAYOUT_REAL_W * .5f) right = 48.0f;
+#ifdef NV_ANDROID
+      fitted = fminf(fitted, (NV_LAYOUT_REAL_W - 48.0f - right) / (vmLarg + 24.0f + VM7_NOTAS_L));
+      fitted = fminf(fitted, (NV_LAYOUT_REAL_H - 96.0f) / fmaxf(menuAltura(), VM7_NOTAS_A));
+#else
       fitted = fminf(fitted, (NV_LAYOUT_REAL_W - 48.0f - right) / (vmLarg + 24.0f + 676.0f));
       fitted = fminf(fitted, (NV_LAYOUT_REAL_H - 96.0f) / fmaxf(menuAltura(), 624.0f));
+#endif
       gfx_escala_sair(fitted);
       vmAncora = (GfxRect){anchor.x * scale / fitted, anchor.y * scale / fitted,
                            anchor.w * scale / fitted, anchor.h * scale / fitted};

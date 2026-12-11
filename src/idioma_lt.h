@@ -3378,6 +3378,7 @@
   T("Nota do IMDb nos cartazes", "IMDb įvertinimas ant plakatų"),
   T("Nota do IMDb, ano, classificação e a seta de tendência (subiu, caiu ou é novo na fileira) no card que se abre ao parar sobre ele.", "IMDb įvertinimas, metai, amžiaus cenzas ir tendencijos rodyklė (aukštyn, žemyn arba nauja eilutėje) kortelėje, kuri atsidaro, kai ties ja sustojate."),
   T("Nota do MDBList", "MDBList įvertinimas"),
+  T("Nota do Trakt", "Trakt įvertinimas"),
   T("Nota do Trakt por episódio — não é o IMDb", "Trakt įvertinimas kiekvienam epizodui — ne IMDb"),
   T("Nota nos créditos", "Įvertinimas titruose"),
   T("Nota nos episódios", "Epizodų įvertinimas"),

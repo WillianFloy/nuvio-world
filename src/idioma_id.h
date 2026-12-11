@@ -3378,6 +3378,7 @@
   T("Nota do IMDb nos cartazes", "Rating IMDb di poster"),
   T("Nota do IMDb, ano, classificação e a seta de tendência (subiu, caiu ou é novo na fileira) no card que se abre ao parar sobre ele.", "Rating IMDb, tahun, klasifikasi usia, dan panah tren (naik, turun, atau baru di baris) pada kartu yang terbuka saat kamu berhenti di atasnya."),
   T("Nota do MDBList", "Skor MDBList"),
+  T("Nota do Trakt", "Skor Trakt"),
   T("Nota do Trakt por episódio — não é o IMDb", "Rating Trakt per episode — bukan IMDb"),
   T("Nota nos créditos", "Rating di kredit"),
   T("Nota nos episódios", "Rating episode"),

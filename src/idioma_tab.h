@@ -3377,6 +3377,7 @@
   { "Nota do IMDb nos cartazes", "IMDb rating on posters" },
   { "Nota do IMDb, ano, classificação e a seta de tendência (subiu, caiu ou é novo na fileira) no card que se abre ao parar sobre ele.", "IMDb rating, year, age rating and a trend arrow (up, down or new in the row) on the card that opens when you rest on it." },
   { "Nota do MDBList", "MDBList score" },
+  { "Nota do Trakt", "Trakt rating" },
   { "Nota do Trakt por episódio — não é o IMDb", "Trakt rating per episode — not IMDb" },
   { "Nota nos créditos", "Rating at the credits" },
   { "Nota nos episódios", "Episode rating" },

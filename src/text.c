@@ -693,6 +693,12 @@ static const struct { int corpo, peso, fam; } ESTILOS[TXT_NFONTES] = {
 #ifdef NV_ANDROID
   { 19, PESO_BOLD, A_MONT },   // TXT_RB_19 (T022: valor do painel Grande do medidor, Montserrat 700 19)
   { 19, PESO_MEDIUM, A_MONT },   // TXT_RL_19 (T022: rotulo do painel Grande, Montserrat 500 19, com kerning GPOS)
+  { 92, PESO_EXTRA, A_MONT },    // TXT_EP_NOTA92 (T016: nota do painel de notas do episodio, v7 `.nbig` 800 92)
+  { 16, PESO_SEMI, A_MONT },     // TXT_EP_16S (T016: "NOTA DO TRAKT" e barras, v7 600 16)
+  { 17, PESO_MEDIUM, A_MONT },   // TXT_EP_17M (T016: apoio do cabecalho do menu do episodio, v7 `.mnm` 500 17)
+  { 14, PESO_SEMI, A_MONT },     // TXT_EP_14S (T016: contagem de comentarios, v7 `.cnt` 600 14)
+  { 15, PESO_SEMI, A_MONT },     // TXT_EP_15S (T016: chips de nota e teclas do painel de notas, v7 600 15)
+  { 16, PESO_MEDIUM, A_MONT },   // TXT_EP_16M (T016 R2: data e rodape do cartao de comentario, v7 500 16)
 #endif
 };
 

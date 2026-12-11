@@ -3378,6 +3378,7 @@
   T("Nota do IMDb nos cartazes", "Βαθμολογία IMDb στις αφίσες"),
   T("Nota do IMDb, ano, classificação e a seta de tendência (subiu, caiu ou é novo na fileira) no card que se abre ao parar sobre ele.", "Βαθμολογία IMDb, έτος, ηλικιακός χαρακτηρισμός και βέλος τάσης (πάνω, κάτω ή νέο στη σειρά) στην κάρτα που ανοίγει όταν σταματάς πάνω της."),
   T("Nota do MDBList", "Βαθμολογία MDBList"),
+  T("Nota do Trakt", "Βαθμολογία Trakt"),
   T("Nota do Trakt por episódio — não é o IMDb", "Βαθμολογία Trakt ανά επεισόδιο — όχι IMDb"),
   T("Nota nos créditos", "Βαθμολογία στους τίτλους τέλους"),
   T("Nota nos episódios", "Βαθμολογία επεισοδίων"),

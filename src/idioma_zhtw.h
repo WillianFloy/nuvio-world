@@ -3378,6 +3378,7 @@
   T("Nota do IMDb nos cartazes", "海報上的 IMDb 評分"),
   T("Nota do IMDb, ano, classificação e a seta de tendência (subiu, caiu ou é novo na fileira) no card que se abre ao parar sobre ele.", "停留在卡片上時展開的卡片會顯示 IMDb 評分、年份、年齡分級和趨勢箭頭（上升、下降或在該列中為新）。"),
   T("Nota do MDBList", "MDBList 評分"),
+  T("Nota do Trakt", "Trakt 評分"),
   T("Nota do Trakt por episódio — não é o IMDb", "每一集的 Trakt 評分 — 不是 IMDb"),
   T("Nota nos créditos", "片尾評分"),
   T("Nota nos episódios", "劇集評分"),

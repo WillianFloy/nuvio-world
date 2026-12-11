@@ -3378,6 +3378,7 @@
   T("Nota do IMDb nos cartazes", "Afişlerde IMDb puanı"),
   T("Nota do IMDb, ano, classificação e a seta de tendência (subiu, caiu ou é novo na fileira) no card que se abre ao parar sobre ele.", "IMDb puanı, yıl, yaş sınırı ve üzerinde durunca açılan kartta bir eğilim oku (satırda yukarı, aşağı ya da yeni)."),
   T("Nota do MDBList", "MDBList puanı"),
+  T("Nota do Trakt", "Trakt puanı"),
   T("Nota do Trakt por episódio — não é o IMDb", "Bölüm başına Trakt puanı — IMDb değil"),
   T("Nota nos créditos", "Jenerikte puan"),
   T("Nota nos episódios", "Bölüm puanı"),

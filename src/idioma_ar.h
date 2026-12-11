@@ -3378,6 +3378,7 @@
   T("Nota do IMDb nos cartazes", "تقييم IMDb على الملصقات"),
   T("Nota do IMDb, ano, classificação e a seta de tendência (subiu, caiu ou é novo na fileira) no card que se abre ao parar sobre ele.", "تقييم IMDb والسنة والتصنيف العمري وسهم الاتجاه (صعود أو هبوط أو جديد في الصف) على البطاقة التي تُفتح عند التوقف عليها."),
   T("Nota do MDBList", "درجة MDBList"),
+  T("Nota do Trakt", "تقييم Trakt"),
   T("Nota do Trakt por episódio — não é o IMDb", "تقييم Trakt لكل حلقة — ليس IMDb"),
   T("Nota nos créditos", "التقييم عند الشارة"),
   T("Nota nos episódios", "تقييم الحلقة"),
