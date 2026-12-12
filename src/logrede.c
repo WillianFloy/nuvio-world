@@ -131,6 +131,12 @@ int logrede_ativo(void) { return 0; }
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef NV_ANDROID
+#include "idioma.h"
+int ajustes_idioma(void);   // ajustes.h puxa SDL; so o idioma interessa aqui (como celular.c)
+#include "idiomacod.h"
+#include "celular.h"   // celular_site_peca: o CSS/JS/logo do template (sem duplicar o .inc)
+#endif
 
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
@@ -292,6 +298,301 @@ static const char ENCERRADA[] =
 "<b>Sess\xc3\xa3o encerrada &middot; Session ended</b><span>Este endere\xc3\xa7o n\xc3\xa3o est\xc3\xa1 mais ativo. Inicie uma nova sess\xc3\xa3o na TV."
 "<br>This address is no longer active. Start a new session on the TV.</span></div></body></html>";
 
+#ifdef NV_ANDROID
+// T010 (Android TV) - O SITE DOS LOGS NO TEMPLATE V2 (o mesmo de celular.c: Inter e
+// logo embutidos em data:, fundo da grade, cabecalho World; as pecas vem de
+// celular_site_peca, sem copiar o celular_site.inc para ca). As duas paginas abaixo sao as fontes; lgMontar troca os
+// @@CSS@@/@@JS@@/@@LOGO_H@@ e os {{...}} como celular.c (montar): {{T:frase}} na lingua da
+// TV. O i18n nao e seguro fora do fio do app: as paginas sao montadas em subir() e
+// logrede_servidor (fio do app), nunca no fio do servidor, que so le o ponteiro pronto.
+// A pagina de hoje (PAGINA, ENCERRADA) fica como reserva se a montagem falhar.
+static const char LG_PAGINA[] =
+"<!doctype html>\n"
+"<html lang=\"{{LANG}}\">\n"
+"<head>\n"
+"<meta charset=\"utf-8\">\n"
+"<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n"
+"<meta name=\"theme-color\" content=\"#08080a\">\n"
+"<meta name=\"robots\" content=\"noindex\">\n"
+"<title>{{TITULO_PAGINA}}</title>\n"
+"<style>\n"
+"@@CSS@@\n"
+"main{flex:1;width:100%;max-width:620px;margin:0 auto;padding:22px 22px max(30px,env(safe-area-inset-bottom))}\n"
+".info{animation:sobe .55s var(--e) both}\n"
+".info p{color:var(--t2);margin:0 0 22px;max-width:30em}\n"
+".info p.k{color:var(--t3);margin:0 0 10px}\n"
+".card{position:relative;border-radius:26px;background:rgba(14,14,17,.84);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 30px 60px -30px #000;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);padding:22px;animation:sobe .6s .1s var(--e) both}\n"
+".est{display:flex;align-items:center;gap:10px;min-height:20px;font-size:14px;color:var(--t2)}\n"
+"#dot{width:10px;height:10px;border-radius:50%;background:var(--t3);flex:none}\n"
+"#big{font:700 clamp(56px,18vw,88px)/1.05 Inter,-apple-system,\"Segoe UI\",Roboto,system-ui,sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:12px 0 0}\n"
+".ok{display:flex;align-items:center;justify-content:center;min-height:54px;padding:0 22px;margin-top:20px;border-radius:999px;background:var(--a);color:var(--at);font-weight:600;text-decoration:none;transition:transform .12s,opacity .25s}\n"
+".ok:active{transform:scale(.98)}.ok:focus-visible{outline:0;box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--a)}\n"
+".ok.off{opacity:.4;pointer-events:none}\n"
+"#meta{color:var(--t3);font-size:13px;margin:14px 6px 0;min-height:1.45em;word-break:break-word}\n"
+".s-rec #dot{background:var(--er);animation:pulsa 1.4s ease-in-out infinite}.s-sv #dot,.s-fim #dot{background:var(--av)}.s-ok #dot{background:var(--ok)}.s-er #dot{background:var(--er)}\n"
+"@keyframes pulsa{50%{opacity:.35}}\n"
+".s-rec .tv i{background:var(--er);box-shadow:0 0 0 4px rgba(229,103,95,.2)}\n"
+".s-sv .tv i,.s-fim .tv i{background:var(--av);box-shadow:0 0 0 4px rgba(230,195,106,.18)}\n"
+".s-er .tv i{background:var(--er);box-shadow:0 0 0 4px rgba(229,103,95,.2)}\n"
+".s-fim .tv i,.s-er .tv i{animation:none}\n"
+".s-fim .grade,.s-er .grade{opacity:.12}\n"
+"@media (min-width:720px){\n"
+" main{max-width:1160px;display:grid;grid-template-columns:1fr 1fr;gap:72px;align-items:center;padding:7vh 56px 56px}\n"
+" .info p{font-size:19px}.info p.k{font-size:12px}\n"
+" .card{padding:30px}\n"
+"}\n"
+"</style>\n"
+"</head>\n"
+"<body>\n"
+"<div class=\"fundo\" aria-hidden=\"true\"><div class=\"grade\" id=\"grade\"></div><div class=\"halo\" id=\"halo\"></div></div>\n"
+"<div class=\"cena\">\n"
+"<header><span class=\"marca\"><img src=\"data:image/png;base64,@@LOGO_H@@\" alt=\"Nuvio World\"></span><span class=\"tv\"><i></i><span id=\"tvn\">{{T:Sua TV}}</span></span></header>\n"
+"<main>\n"
+"<section class=\"info\">\n"
+"<p class=\"k\" data-evita>{{TITULO_PAGINA}}</p>\n"
+"<h1 class=\"sh\" data-evita id=\"tt\">&hellip;</h1>\n"
+"<p class=\"sh\" data-evita id=\"sub\"></p>\n"
+"</section>\n"
+"<section>\n"
+"<div class=\"card\" role=\"status\">\n"
+"<div class=\"est\"><i id=\"dot\"></i><span id=\"lbl\"></span></div>\n"
+"<div id=\"big\">--:--</div>\n"
+"<a id=\"dl\" class=\"ok off\" href=\"log.txt\" download aria-disabled=\"true\">{{T:Baixar log.txt}}</a>\n"
+"<p id=\"meta\"></p>\n"
+"</div>\n"
+"</section>\n"
+"</main>\n"
+"</div>\n"
+"<div id=\"tx\" hidden>\n"
+"<span data-k=\"g\">{{T:Gravando}}</span>\n"
+"<span data-k=\"gl\">{{T:tempo de gravação}}</span>\n"
+"<span data-k=\"gs\">{{T:Os logs ainda estão sendo coletados na TV. Use o app normalmente e escolha “Finalizar logs” na TV quando terminar.}}</span>\n"
+"<span data-k=\"sv\">{{T:Salvando}}</span>\n"
+"<span data-k=\"svs\">{{T:A TV está salvando o arquivo…}}</span>\n"
+"<span data-k=\"p\">{{T:Pronto para baixar}}</span>\n"
+"<span data-k=\"pl\">{{T:o endereço fecha em}}</span>\n"
+"<span data-k=\"ps\">{{T:Toque em “Baixar log.txt” antes de a contagem chegar a zero.}}</span>\n"
+"<span data-k=\"e\">{{T:Sessão encerrada}}</span>\n"
+"<span data-k=\"es\">{{T:Este endereço não está mais ativo. Para gravar de novo, inicie uma nova sessão na TV.}}</span>\n"
+"<span data-k=\"x\">{{T:Sem resposta da TV}}</span>\n"
+"<span data-k=\"xs\">{{T:Tentando de novo… Confira se este aparelho está na mesma rede da TV.}}</span>\n"
+"<span data-k=\"dlw\">{{T:Disponível depois de finalizar na TV}}</span>\n"
+"<span data-k=\"ln\">{{T:linhas}}</span>\n"
+"<span data-k=\"fim\">{{T:O download já iniciado continua até o fim.}}</span>\n"
+"</div>\n"
+"<script>\n"
+"@@JS@@\n"
+"(function(){\n"
+"var b=document.body,L={},ns=document.querySelectorAll('#tx [data-k]'),i;\n"
+"for(i=0;i<ns.length;i++)L[ns[i].getAttribute('data-k')]=ns[i].textContent;\n"
+"function $(x){return document.getElementById(x)}\n"
+"var NORMAL=[{topo:210,faixa:110},[70,62,54,46,40]],QUENTE=[{topo:20,faixa:30},[66,58,50,44]];\n"
+"var HX=['#08080a','#3a0d0b','#E5675F','#FF6D00','#7a1f1a','#2a0b0a'],HE=['#08080a','#2b1a03','#E6C36A','#FF6D00','#8a2b0a','#1c0d05'];\n"
+"var g=NV.grade($('grade'),{pal:NORMAL[0],tons:NORMAL[1],cel:26,amb:3}),h=null;\n"
+"var s=null,em=0,falhas=0,baixou=0,fimLocal=0,ult='';\n"
+"function mmss(ms){ms=Math.max(0,ms);var t=Math.floor(ms/1000),m=Math.floor(t/60),x=t%60;return (m<10?'0':'')+m+':'+(x<10?'0':'')+x}\n"
+"function cd(ms){var t=Math.max(0,Math.ceil(ms/1000)),m=Math.floor(t/60),x=t%60;return m+':'+(x<10?'0':'')+x}\n"
+"function kb(n){return n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB'}\n"
+"function pinta(){\n"
+" var st=s?s.estado:'',agora=Date.now()-em,dl=$('dl'),cls='',t='',sub='',lbl='',big='--:--',meta='',on=0;\n"
+" if(st==='pronto'&&s.restante-agora<=0){fimLocal=1;st='encerrada'}\n"
+" if(!s&&falhas)st='x';\n"
+" if(st==='gravando'){cls='s-rec';t=L.g;lbl=L.gl;big=mmss(s.decorrido+agora);sub=falhas>2?L.xs:L.gs;meta=L.dlw+(s.linhas?' · '+s.linhas+' '+L.ln:'')}\n"
+" else if(st==='salvando'){cls='s-sv';t=L.sv;lbl=L.gl;big=mmss(s.decorrido);sub=L.svs}\n"
+" else if(st==='pronto'){cls='s-ok';t=L.p;lbl=L.pl;big=cd(s.restante-agora);sub=L.ps;on=1;meta=s.nome+' · '+kb(s.bytes)+' · '+s.linhas+' '+L.ln+' · '+mmss(s.decorrido)}\n"
+" else if(st==='x'){cls='s-er';t=L.x;sub=L.xs}\n"
+" else if(st==='encerrada'){cls='s-fim';t=L.e;big='0:00';sub=L.es+(baixou?' '+L.fim:'')}\n"
+" else{t='…'}\n"
+" b.className=cls;\n"
+" if(t!==$('tt').textContent)$('tt').textContent=t;\n"
+" if(sub!==$('sub').textContent)$('sub').textContent=sub;\n"
+" $('lbl').textContent=lbl;$('big').textContent=big;$('meta').textContent=meta;\n"
+" dl.className=on?'ok':'ok off';dl.setAttribute('aria-disabled',on?'false':'true');\n"
+" $('tvn').textContent=s&&s.aparelho?s.aparelho:$('tvn').getAttribute('data-n');\n"
+" if(cls!==ult){ult=cls;var q=cls==='s-er'||cls==='s-fim',hb=$('halo');\n"
+"  g.paleta(q?QUENTE[0]:NORMAL[0],q?QUENTE[1]:NORMAL[1]);\n"
+"  if(q){if(!h)h=NV.halo(hb,{cores:HE,paradas:[38,52,62,72,86,100],abre:120,y:30});h.cores(cls==='s-fim'?HE:HX);hb.classList.add('on');g.rajada(30)}\n"
+"  else hb.classList.remove('on');\n"
+"  g.texto()}\n"
+"}\n"
+"function le(){if(fimLocal){pinta();return}fetch('estado.json',{cache:'no-store'}).then(function(r){return r.json()})\n"
+".then(function(j){s=j;em=Date.now();falhas=0})\n"
+".catch(function(){falhas++;if(s&&s.estado==='pronto'&&s.restante-(Date.now()-em)<=0)fimLocal=1;else if(falhas>2)s=s&&s.estado==='gravando'?s:null})\n"
+".then(function(){pinta();setTimeout(le,1000)})}\n"
+"$('tvn').setAttribute('data-n',$('tvn').textContent);\n"
+"$('dl').onclick=function(){baixou=1};setInterval(pinta,250);le();\n"
+"})();\n"
+"</script>\n"
+"</body>\n"
+"</html>\n";
+
+static const char LG_FIM[] =
+"<!doctype html>\n"
+"<html lang=\"{{LANG}}\">\n"
+"<head>\n"
+"<meta charset=\"utf-8\">\n"
+"<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n"
+"<meta name=\"theme-color\" content=\"#08080a\">\n"
+"<meta name=\"robots\" content=\"noindex\">\n"
+"<title>{{TITULO_PAGINA}}</title>\n"
+"<style>\n"
+"@@CSS@@\n"
+".tv i{background:var(--av);box-shadow:0 0 0 4px rgba(230,195,106,.18);animation:none}\n"
+"main{flex:1;display:grid;place-items:center;padding:20px 22px 16vh;text-align:center}\n"
+".ci{width:104px;height:104px;border-radius:50%;margin:0 auto 28px;display:grid;place-items:center;background:rgba(30,22,6,.8);box-shadow:inset 0 0 0 1px rgba(230,195,106,.35),0 0 0 14px rgba(230,195,106,.06);animation:pop .55s .3s var(--e) both}\n"
+"@keyframes pop{from{transform:scale(.5);opacity:0}}\n"
+".ci svg{animation:bal 1.4s .8s ease-in-out both}@keyframes bal{25%{transform:rotate(-12deg)}55%{transform:rotate(9deg)}80%{transform:rotate(-3deg)}}\n"
+"h1{max-width:15em;margin-left:auto;margin-right:auto;animation:sobe .5s .45s var(--e) both}\n"
+"p{color:var(--t2);margin:0 auto;max-width:24em;animation:sobe .5s .55s var(--e) both}\n"
+"@media (min-width:720px){p{font-size:19px}}\n"
+"</style>\n"
+"</head>\n"
+"<body>\n"
+"<div class=\"fundo\" aria-hidden=\"true\"><div class=\"halo\" id=\"halo\"></div></div>\n"
+"<div class=\"cena\">\n"
+"<header><span class=\"marca\"><img src=\"data:image/png;base64,@@LOGO_H@@\" alt=\"Nuvio World\"></span><span class=\"tv\"><i></i><span>{{T:Sua TV}}</span></span></header>\n"
+"<main role=\"alert\"><div>\n"
+"<div class=\"ci\"><svg width=\"44\" height=\"44\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#E6C36A\" stroke-width=\"2\" stroke-linecap=\"round\"><circle cx=\"12\" cy=\"13\" r=\"8\"/><path d=\"M12 9v4l2.5 1.5M9 2h6\"/></svg></div>\n"
+"<h1 class=\"sh\">{{T:Sessão encerrada}}</h1>\n"
+"<p class=\"sh\">{{T:Este endereço não está mais ativo. Para gravar de novo, inicie uma nova sessão na TV.}}</p>\n"
+"</div></main>\n"
+"</div>\n"
+"<script>\n"
+"@@JS@@\n"
+"NV.halo(document.getElementById('halo'),{cores:['#08080a','#2b1a03','#E6C36A','#FF6D00','#8a2b0a','#1c0d05'],paradas:[36,50,60,70,84,100],abre:125,y:34});\n"
+"</script>\n"
+"</body>\n"
+"</html>\n";
+
+// As frases das paginas acima (para a varredura de idioma achar as chaves).
+__attribute__((unused)) static void lgFrases(void) {
+  (void)i18n("Baixar log.txt");
+  (void)i18n("Disponível depois de finalizar na TV");
+  (void)i18n("Este endereço não está mais ativo. Para gravar de novo, inicie uma nova sessão na TV.");
+  (void)i18n("Gravando");
+  (void)i18n("O download já iniciado continua até o fim.");
+  (void)i18n("Os logs ainda estão sendo coletados na TV. Use o app normalmente e escolha “Finalizar logs” na TV quando terminar.");
+  (void)i18n("Logs de diagnóstico");
+  (void)i18n("A TV está salvando o arquivo…");
+  (void)i18n("Pronto para baixar");
+  (void)i18n("Salvando");
+  (void)i18n("Sem resposta da TV");
+  (void)i18n("Sessão encerrada");
+  (void)i18n("Sua TV");
+  (void)i18n("Tentando de novo… Confira se este aparelho está na mesma rede da TV.");
+  (void)i18n("Toque em “Baixar log.txt” antes de a contagem chegar a zero.");
+  (void)i18n("linhas");
+  (void)i18n("o endereço fecha em");
+  (void)i18n("tempo de gravação");
+}
+
+typedef struct { char *b; size_t n, cap; } LgBuf;
+static void lgPor(LgBuf *k, const char *s, size_t m) {
+  if (!k->b && k->cap) return;   // falhou antes
+  if (k->n + m + 1 > k->cap) {
+    size_t c = k->cap ? k->cap : 16384;
+    char *nb;
+    while (k->n + m + 1 > c) c *= 2;
+    nb = (char *)realloc(k->b, c);
+    if (!nb) { free(k->b); k->b = NULL; k->cap = 1; return; }
+    k->b = nb; k->cap = c;
+  }
+  memcpy(k->b + k->n, s, m); k->n += m; k->b[k->n] = 0;
+}
+static void lgEsc(LgBuf *k, const char *s) {
+  for (; s && *s; s++) {
+    const char *e = NULL;
+    switch (*s) {
+      case '<': e = "&lt;"; break;   case '>': e = "&gt;"; break;
+      case '&': e = "&amp;"; break;  case '"': e = "&quot;"; break;
+      case '\'': e = "&#39;"; break;
+    }
+    if (e) lgPor(k, e, strlen(e)); else lgPor(k, s, 1);
+  }
+}
+static const char *lgNomeTv(void) {
+  const char *e = getenv("NUVIO_TV_NOME");
+  return e && e[0] ? e : i18n("Sua TV");
+}
+// Os @@...@@ das pecas e, depois, os {{...}} da TV (a mesma regra de celular.c). malloc ou NULL.
+static char *lgMontar(const char *modelo) {
+  LgBuf k = { 0 };
+  const char *p = modelo;
+  while (*p) {
+    if (p[0] == '@' && p[1] == '@') {
+      const char *f = strstr(p + 2, "@@");
+      if (f) {
+        size_t m = (size_t)(f - p - 2);
+        const char *v = NULL;
+        if (m == 3 && !strncmp(p + 2, "CSS", 3)) v = celular_site_peca(CEL_PECA_CSS);
+        else if (m == 2 && !strncmp(p + 2, "JS", 2)) v = celular_site_peca(CEL_PECA_JS);
+        else if (m == 6 && !strncmp(p + 2, "LOGO_H", 6)) v = celular_site_peca(CEL_PECA_LOGO_H);
+        if (v) {
+          char *sub = lgMontar(v);   // o CSS tem os {{COR_*}}
+          if (sub) { lgPor(&k, sub, strlen(sub)); free(sub); }
+          p = f + 2; continue;
+        }
+      }
+    }
+    if (p[0] == '{' && p[1] == '{') {
+      const char *f = strstr(p + 2, "}}");
+      if (f) {
+        size_t m = (size_t)(f - p - 2);
+        char nome[512];
+        if (m < sizeof nome) {
+          memcpy(nome, p + 2, m); nome[m] = 0;
+          if (!strcmp(nome, "LANG")) lgEsc(&k, idioma_iso(ajustes_idioma()));
+          else if (!strcmp(nome, "TITULO_PAGINA")) lgEsc(&k, i18n("Logs de diagnóstico"));
+          else if (!strcmp(nome, "COR_A")) lgPor(&k, "#f2f2f4", 7);
+          else if (!strcmp(nome, "COR_AT")) lgPor(&k, "#111", 4);
+          else if (!strcmp(nome, "COR_L")) lgPor(&k, "rgba(242,242,244,.34)", 21);
+          else if (!strcmp(nome, "T:Sua TV")) lgEsc(&k, lgNomeTv());
+          else if (!strncmp(nome, "T:", 2)) lgEsc(&k, i18n(nome + 2));
+          else lgPor(&k, p, m + 4);
+          p = f + 2; continue;
+        }
+      }
+    }
+    { const char *q = p + 1;
+      while (*q && *q != '@' && *q != '{') q++;
+      lgPor(&k, p, (size_t)(q - p));
+      p = q; }
+  }
+  return k.b;
+}
+
+// As paginas prontas, na lingua da TV. Montadas no fio do app; o fio do servidor so le o
+// ponteiro (sob `trava`). Uma troca de idioma monta de novo e DEIXA a antiga: um
+// download/pagina em andamento num fio solto ainda pode estar lendo-a.
+static char *lgPag, *lgFim;
+static int lgIdioma = -1;
+static void lgPaginas(void) {
+  int id = ajustes_idioma();
+  char *a, *b;
+  if (lgPag && lgFim && lgIdioma == id) return;
+  a = lgMontar(LG_PAGINA);
+  b = lgMontar(LG_FIM);
+  if (!a || !b) { free(a); free(b); return; }   // a pagina de hoje continua como reserva
+  pthread_mutex_lock(&trava);
+  lgPag = a; lgFim = b; lgIdioma = id;
+  pthread_mutex_unlock(&trava);
+}
+// O mesmo conjunto de cabecalhos de celular.c para a pagina (CSP so com o que ela usa).
+#define LG_CSP_EXTRA \
+  "X-Frame-Options: DENY\r\n" \
+  "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; " \
+  "font-src data:; img-src data:; connect-src 'self'; frame-ancestors 'none'\r\n"
+static void lgResponder(int c, int codigo, int fim) {
+  const char *p;
+  pthread_mutex_lock(&trava);
+  p = fim ? lgFim : lgPag;
+  pthread_mutex_unlock(&trava);
+  if (p) responder(c, codigo, "text/html; charset=utf-8", LG_CSP_EXTRA, p, strlen(p));
+  else if (fim) responder(c, codigo, "text/html; charset=utf-8", NULL, ENCERRADA, sizeof ENCERRADA - 1);
+  else responder(c, codigo, "text/html; charset=utf-8", NULL, PAGINA, sizeof PAGINA - 1);
+}
+#endif
+
 static void jsonTexto(char *d, size_t n, const char *s) {
   size_t k = 0;
   for (; s && *s && k + 7 < n; s++) {
@@ -398,11 +699,19 @@ static void atender(int c) {
   diaglog_info(&info);
   // Raiz (quem digitou so o IP): leva a sessao atual, se houver.
   if (!strcmp(caminho, "/")) {
+#ifdef NV_ANDROID
+    if (info.estado != DIAG_PARADO && info.codigo[0] && !(info.estado == DIAG_PRONTO && info.restanteMs <= 0)) {
+      char ex[64];
+      snprintf(ex, sizeof ex, "Location: /s/%s/\r\n", info.codigo);
+      responder(c, 302, "text/plain", ex, "", 0);
+    } else lgResponder(c, 410, 1);
+#else
     if (info.estado != DIAG_PARADO && info.codigo[0] && !(info.estado == DIAG_PRONTO && info.restanteMs <= 0)) {
       char ex[64];
       snprintf(ex, sizeof ex, "Location: /s/%s/\r\n", info.codigo);
       responder(c, 302, "text/plain", ex, "", 0);
     } else responder(c, 410, "text/html; charset=utf-8", NULL, ENCERRADA, sizeof ENCERRADA - 1);
+#endif
     return;
   }
   if (!strncmp(caminho, "/s/", 3)) {
@@ -412,14 +721,23 @@ static void atender(int c) {
     int valida = n > 0 && n < sizeof info.codigo && sessaoValida(&info, cod, n);
     if (!*resto) {   // /s/<codigo> sem a barra: os caminhos relativos da pagina precisam dela
       char ex[64];
+#ifdef NV_ANDROID
+      if (!valida) { lgResponder(c, 410, 1); return; }
+#else
       if (!valida) { responder(c, 410, "text/html; charset=utf-8", NULL, ENCERRADA, sizeof ENCERRADA - 1); return; }
+#endif
       snprintf(ex, sizeof ex, "Location: /s/%s/\r\n", info.codigo);
       responder(c, 301, "text/plain", ex, "", 0);
       return;
     }
     if (!strcmp(resto, "/estado.json")) { responderEstado(c, &info, valida); return; }
+#ifdef NV_ANDROID
+    if (!valida) { lgResponder(c, 410, 1); return; }
+    if (!strcmp(resto, "/")) { lgResponder(c, 200, 0); return; }
+#else
     if (!valida) { responder(c, 410, "text/html; charset=utf-8", NULL, ENCERRADA, sizeof ENCERRADA - 1); return; }
     if (!strcmp(resto, "/")) { responder(c, 200, "text/html; charset=utf-8", NULL, PAGINA, sizeof PAGINA - 1); return; }
+#endif
     if (!strcmp(resto, "/log.txt")) {
       if (info.estado != DIAG_PRONTO) {
         static const char ainda[] = "Os logs ainda estao sendo coletados. Finalize na TV para baixar.\n"
@@ -513,6 +831,9 @@ static int subir(void) {
   if (listen(s, 16) != 0 || getsockname(s, (struct sockaddr *)&a, &al) != 0) { close(s); return 0; }
   if (pipe(acorda) != 0) { close(s); acorda[0] = acorda[1] = -1; return 0; }
   ouvir = s; porta = ntohs(a.sin_port);
+#ifdef NV_ANDROID
+  lgPaginas();   // antes do fio: a primeira abertura ja sai no site novo
+#endif
   if (pthread_create(&fio, NULL, servir, NULL) != 0) {
     close(ouvir); ouvir = -1; close(acorda[0]); close(acorda[1]); acorda[0] = acorda[1] = -1;
     return 0;
@@ -545,6 +866,9 @@ void logrede_servidor(int ligado) {
     if (!subir()) proximaTentativa = agora + 5;
     return;
   }
+#ifdef NV_ANDROID
+  lgPaginas();   // trocou o idioma da TV no meio da sessao
+#endif
   // A TV pode trocar de IP (DHCP) ou so ganhar rede agora.
   if (agora - ipQuando >= (base[0] ? 30 : 3)) atualizarBase();
 }

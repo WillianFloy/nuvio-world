@@ -65,6 +65,15 @@ const char *celular_url(void);
 // ate n-1 bytes.
 int  celular_pegar(char *dst, size_t n);
 
+#ifdef NV_ANDROID
+// T010 (Android TV): pecas do template v2 do site (texto ainda com @@..@@ e {{..}}), para
+// logrede.c montar a pagina dos logs com o mesmo CSS/fontes/logo. So existe fora do Emscripten.
+enum { CEL_PECA_CSS = 0, CEL_PECA_JS, CEL_PECA_LOGO_H };
+#ifndef __EMSCRIPTEN__
+const char *celular_site_peca(int qual);
+#endif
+#endif
+
 // --- testes ---
 int  celular_porta(void);
 #endif

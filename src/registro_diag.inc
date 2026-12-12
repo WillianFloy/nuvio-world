@@ -11,10 +11,15 @@
 #include "diaglog.h"
 #include "logrede.h"
 #include "qrtex.h"
+#ifdef NV_ANDROID
+#include "qrbloco.h"
+#endif
 
 static int dgAberto, dgFoco;
+#ifndef NV_ANDROID
 static GLuint dgQrTex;
 static char dgQrUrl[200];
+#endif
 static DiagEstado dgUltEstado;
 static Uint32 dgFimAvisoEm;   // "Sessao encerrada" por alguns segundos depois do prazo
 
@@ -101,6 +106,7 @@ static void dgTempo(char *d, size_t n, long ms, int contagem) {
   else snprintf(d, n, "%02ld:%02ld", s / 60, s % 60);
 }
 
+#ifndef NV_ANDROID
 // O QR: textura refeita so quando o endereco muda (IP novo, sessao nova).
 static int dgQr(const char *url) {
   if (!url[0]) return 0;
@@ -133,6 +139,34 @@ static void dgCaixaQr(float x, float y, float w, float h, const char *url, int a
                               : "O endereço e o QR aparecem aqui ao iniciar. Celular ou computador precisam estar na mesma rede da TV.",
           x + 40, y + h * 0.5f - 6, w - 80, 30, 0.6f, 4);
 }
+#else
+// T010 (Android TV): o QR dos Logs no BLOCO COMUM (qrbloco.c), a mesma peca da Busca
+// ("Digitar pelo celular", celbotao.c) e do Apoiar: ladrilho #f4f4f2 com o QR, o endereco
+// INTEIRO em JetBrains Mono 500 24 #c9c9cf embaixo e a linha de estado. O anel continuo de
+// validade so existe quando o link tem prazo real: a janela de 120 s do Pronto
+// (restanteMs / DIAG_JANELA_MS); gravando e salvando nao vencem, entao nao tem anel.
+// Sem endereco (parado ou sem rede) fica a frase no cartao neutro de antes.
+#define DG_LADO 336.0f
+static void dgBloco(float x, float y, float w, float h, const char *url, const DiagInfo *info, int ativo) {
+  QrBloco b;
+  float hb;
+  if (!ativo || !url[0]) {
+    rgNeutro((GfxRect){ x, y + 20, w, h - 40 }, 24, 0.06f, RG_CART_SOL, 1);
+    rgIcone("aj_wifi", x + (w - 48) * 0.5f, y + h * 0.5f - 70, 48, 0.35f);
+    rgBloco(TXT_AJ_TEXTO, ativo ? "Procurando o endereço desta TV na rede de casa…"
+                                : "O endereço e o QR aparecem aqui ao iniciar. Celular ou computador precisam estar na mesma rede da TV.",
+            x + 40, y + h * 0.5f - 6, w - 80, 30, 0.6f, 4);
+    return;
+  }
+  memset(&b, 0, sizeof b);
+  b.texto = url; b.semPassos = 1; b.estado = QRB_ESPERANDO; b.largura = w;
+  b.validade = info->estado == DIAG_PRONTO ? (float)info->restanteMs / (float)DIAG_JANELA_MS : -1.0f;
+  if (b.validade > 1.0f) b.validade = 1.0f;
+  b.frase = i18n("Aponte a câmera do celular");
+  hb = qrbloco_desenhar(&b, -9999.0f, 0, DG_LADO, 0.0f);   // so mede
+  qrbloco_desenhar(&b, x, y + (h - hb) * 0.5f, DG_LADO, 1.0f);
+}
+#endif
 
 static void registro_diag_desenharCorpo_(void) {
   DiagInfo info;
@@ -141,6 +175,9 @@ static void registro_diag_desenharCorpo_(void) {
   char v[220], t[48];
   int n, i;
   if (!dgAberto) return;
+#ifdef NV_ANDROID
+  qrW = 480.0f;   // o endereco inteiro (ate 30 caracteres em mono 24) cabe numa linha
+#endif
   ponteiro_camada();
   diaglog_info(&info);
   if (info.estado != dgUltEstado) { if (dgFoco > 1) dgFoco = 0; dgUltEstado = info.estado; }
@@ -150,7 +187,11 @@ static void registro_diag_desenharCorpo_(void) {
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W + 4.0f, NV_TELA_H + 4.0f }, 0, 0, 0, 0, 0.72f);
   gfx_vidro_cobrir();
   ajustes_ui_ilha((GfxRect){ RE_X, RE_Y, RE_W, RE_H }, 36, 1);
+#ifdef NV_ANDROID
+  dgBloco(RE_X + 50, RE_Y + 40, qrW, RE_H - 80, url, &info, info.estado != DIAG_PARADO);
+#else
   dgCaixaQr(RE_X + 50, RE_Y + 40, qrW, RE_H - 80, url, info.estado != DIAG_PARADO);
+#endif
   x = RE_X + 50 + qrW + 56; w = RE_X + RE_W - 60 - x; y = RE_Y + 56;
   switch (info.estado) {
     case DIAG_GRAVANDO:
@@ -196,8 +237,13 @@ static void registro_diag_desenharCorpo_(void) {
       break;
   }
   if (info.estado != DIAG_PARADO) {
+#ifdef NV_ANDROID
+    // Com o QR no bloco comum o endereco ja esta inteiro embaixo dele: aqui so o motivo de nao haver.
+    if (!url[0]) y += rgStat(i18n("Endereço"), logrede_ativo() ? i18n("sem rede local") : i18n("abrindo…"), x, y, w);
+#else
     if (url[0]) y += rgStat(i18n("Endereço"), url, x, y, w);
     else y += rgStat(i18n("Endereço"), logrede_ativo() ? i18n("sem rede local") : i18n("abrindo…"), x, y, w);
+#endif
   }
   (void)y;
   n = dgBotoes(info.estado, rot, ic);

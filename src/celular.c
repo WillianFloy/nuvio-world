@@ -171,6 +171,13 @@ static void escapar(char *dst, size_t n, const char *s) {
 //   {{T:Sua TV}} (NUVIO_TV_NOME, o nome do aparelho que o Android da;
 //   sem ele, "Sua TV").
 #include "celular_site.inc"
+#ifdef NV_ANDROID
+// T010: as pecas do template (CSS com as fontes Inter, JS da grade/halo, logo) para a pagina de
+// logs de logrede.c, sem duplicar ~80 KB no APK. Com os @@..@@/{{..}} ainda por trocar.
+const char *celular_site_peca(int qual) {
+  return qual == CEL_PECA_CSS ? SITE_CSS : qual == CEL_PECA_JS ? SITE_JS : qual == CEL_PECA_LOGO_H ? SITE_LOGO_H : NULL;
+}
+#endif
 static char *pagina, *pagEnviado, *pagUsado;
 static int tipoPedido = CEL_TIPO_TEXTO;
 
