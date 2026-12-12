@@ -1131,6 +1131,17 @@ static float gvLinhaY(float cy, int i) {
   if (!(mais || ver) || rolagem >= li) return cy + 52.0f + (float)(i - rolagem) * GV_LN_PASSO;
   return cy + 18.0f + (float)(i - rolagem) * GV_LN_PASSO + (i >= li ? 50.0f : 0.0f);
 }
+// Largura de um grupo de dicas de tecla, a mesma conta de plrui_dicas (tecla = texto + 18, no minimo 34; 9 ate o rotulo; 22 entre elas).
+static float gvDicasLarg(const char *const *k, const char *const *r, int n) {
+  float tot = 0.0f;
+  int i;
+  for (i = 0; i < n; i++) {
+    float kw = (float)txt_largura(TXT_G14B, k[i]) + 18.0f;
+    if (kw < 34.0f) kw = 34.0f;
+    tot += kw + 9.0f + (float)txt_largura(TXT_ILHA_APOIO, r[i]) + (i + 1 < n ? 22.0f : 0.0f);
+  }
+  return tot;
+}
 // T009 R1c (v8 :858 `translateY(ko*214)`): o menu do segurar OK empurra as linhas de baixo (208 do painel + 6 do vao) e a
 // linha perde a pilula enquanto ele esta aberto. Sem lugar abaixo do painel (o pe da gaveta) ele abre para cima e nada se mexe.
 #define GV_MENU_H 208.0f
@@ -1356,16 +1367,25 @@ void legendasui_corpo(GfxRect c, float a) {
       for (i = 0; i < nLinhasV; i++) if (linhas[i].tipo != LR_SYNC) { nf++; if (i <= foco) pf = nf; }
       if (!naSync) {
         snprintf(q, sizeof q, i18n("%d de %d"), nf ? pf : 0, nf);
+#ifdef NV_ANDROID
+        // T009 R1b/R3 (g9.js :255 `.hint`): a dica do segurar OK ocupa o lugar da contagem, a esquerda do rodape (no v8
+        // `.hint` substitui `.pos`), so com o foco numa linha que abre o menu e se couber inteira antes das teclas da
+        // direita (R2: com a contagem ao lado ela era cortada e ficava sob a pilula "OK Usar"). Nao cabendo, volta a contagem.
+        float aCont = a;
+        int comDica = 0;
+        const char *kh[1] = { "Segure OK" }, *rh[1] = { "Mais opções" };
+        if (plrilha_em_gaveta() && !menu && nLinhasV &&
+            (linhas[foco].tipo == LR_CAND || (!mais && !ver && temMenu(&linhas[foco])))) {
+          float dh = gvDicasLarg(kh, rh, 1), dd = gvDicasLarg(k, rt, 3);
+          comDica = 10.0f + dh + 22.0f + dd + 10.0f <= w;
+        }
+        if (comDica) a = 0.0f;   // o contador cede o lugar
+#endif
         { TxtLinha l = txt_linha(TXT_ILHA_APOIO, q, 243, 242, 239, 115);
           txt_desenhar_alpha(l, x0 + 10.0f, yc - (float)l.h * 0.5f, a); }
 #ifdef NV_ANDROID
-        // T009 R1b (g9.js :255 `.hint`): a dica do segurar OK vai ao rodape, ao lado da contagem, so com o foco numa
-        // linha que abre o menu; assim o nome da legenda na linha nao perde largura.
-        if (plrilha_em_gaveta() && !menu && nLinhasV &&
-            (linhas[foco].tipo == LR_CAND || (!mais && !ver && temMenu(&linhas[foco])))) {
-          const char *kh[1] = { "Segure OK" }, *rh[1] = { "Mais opções" };
-          plrui_dicas(kh, rh, 1, x0 + 10.0f + (float)txt_largura(TXT_ILHA_APOIO, q) + 22.0f, yc, 0, a);
-        }
+        a = aCont;
+        if (comDica) plrui_dicas(kh, rh, 1, x0 + 10.0f, yc, 0, a);
 #endif
         if (menu) plrui_dicas(km, rm, 2, x0 + w - 10.0f, yc, 1, a);
         else plrui_dicas(k, rt, 3, x0 + w - 10.0f, yc, 1, a);

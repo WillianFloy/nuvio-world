@@ -513,9 +513,11 @@ void plrui_gv_check(GfxRect r, int foco, float a) {
   // de 22 da o mesmo tamanho; duas passadas a +-0,45 engrossam o traco (na TCL a 1280 ele saia com ~1,7 px) e
   // o destaque usa o brilho normalizado, como a pilula (gvClaro).
   {
-    float bx = r.x + r.w - 44.0f, by = r.y + r.h * 0.5f - 11.2f, osd = plrui_gv_osd_ini();
-    gfx_icone((GfxRect){ bx - 0.45f, by, 22.0f, 22.0f }, "pl_check", ar, ag, ab, a);
-    gfx_icone((GfxRect){ bx + 0.45f, by, 22.0f, 22.0f }, "pl_check", ar, ag, ab, a);
+    // R3: o glifo do v8 mede ~15 x 15 (a 1080p), o icone tem tinta de 95 x 80 em 128: caixa de 20,2 x 24 (escala 0,158 x
+    // 0,1875) da 15 x 15 com o traco de ~2,3; as duas passadas a +-0,45 levam a ~2,7 (v8 ~2,6). Tinta a 25 da borda direita.
+    float bx = r.x + r.w - 42.4f, by = r.y + r.h * 0.5f - 12.2f, osd = plrui_gv_osd_ini();
+    gfx_icone((GfxRect){ bx - 0.45f, by, 20.2f, 24.0f }, "pl_check", ar, ag, ab, a);
+    gfx_icone((GfxRect){ bx + 0.45f, by, 20.2f, 24.0f }, "pl_check", ar, ag, ab, a);
     plrui_gv_osd_fim(osd);
   }
 }

@@ -1228,6 +1228,17 @@ static void epTextoGaveta(const CatEp *ep, GfxRect tr, GfxRect row, float y, int
   txt_desenhar_alpha(l, tx, ty, ra);
   ty += (float)l.h + 4.0f;
   desc_duracao_txt(ep->duracao, dur, sizeof dur);   // "45 min" -> forma do idioma da UI
+  { // T009 R3 (v8 "Assistido · 56 min"): o numero e a unidade separados por um espaco ("11min" -> "11 min")
+    char t[32];
+    size_t j = 0, k;
+    for (k = 0; dur[k] && j + 2 < sizeof t; k++) {
+      t[j++] = dur[k];
+      if (dur[k] >= '0' && dur[k] <= '9' && dur[k + 1] && (dur[k + 1] < '0' || dur[k + 1] > '9') && dur[k + 1] != ' ' &&
+          dur[k + 1] != '.' && dur[k + 1] != ',' && dur[k + 1] != ':') t[j++] = ' ';
+    }
+    t[j] = 0;
+    snprintf(dur, sizeof dur, "%s", t);
+  }
   hl = (float)txt_linha(TXT_GV_19M, "M", 255, 255, 255, 255).h;
   if (visto == 1) {
     float osd = plrui_gv_osd_ini();
@@ -1235,8 +1246,8 @@ static void epTextoGaveta(const CatEp *ep, GfxRect tr, GfxRect row, float y, int
     plrui_gv_osd_fim(osd);
     e = txt_linha_corta(TXT_GV_19M, i18n("Assistido"), 127, 224, 192, 255, w - 24.0f);
     txt_desenhar_alpha(e, tx + 24.0f, ty, ra);
-    xx = tx + 24.0f + (float)e.w;
-    snprintf(estado, sizeof estado, "%s%s", dur[0] ? " \xc2\xb7 " : "", dur);
+    xx = tx + 24.0f + (float)e.w + (dur[0] ? 6.0f : 0.0f);   // o espaco antes do "·" (um espaco inicial some no corte do texto)
+    snprintf(estado, sizeof estado, "%s%s", dur[0] ? "\xc2\xb7 " : "", dur);
   } else snprintf(estado, sizeof estado, "%s%s%s", ep->data, ep->data[0] && dur[0] ? " \xc2\xb7 " : "", dur);
   if (estado[0]) txt_desenhar_alpha(txt_linha_corta(TXT_GV_19M, estado, cs, cs, sel ? 85 : 177, 255, w - (xx - tx)), xx, ty, ra);
   ty += hl + 6.0f;
@@ -1586,6 +1597,11 @@ static void corpoIlha(GfxRect c, float a, void *u) {
       } } }
   y += EP_SEG_H + 14.0f;
   topo = y; base = y + alturaLista();
+#ifdef NV_ANDROID
+  // T009 R3: na gaveta o recorte da lista vai ate o fio do rodape (o cartao de baixo era cortado 48 acima dele). O
+  // calculo da rolagem segue com a altura de EP_VIS cartoes.
+  if (plrilha_em_gaveta()) base = c.y + c.h - EP_PAD_Y - EP_PE_H;
+#endif
   n = nLinhas();
   #ifdef NV_TOUCH_UI
   toquerol_vincular(&toqueEp, (GfxRect){c.x, topo, c.w, base - topo},
