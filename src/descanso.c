@@ -303,11 +303,23 @@ static void desenharVitrine(unsigned agora, float a) {
   sai = t > DESC_ITEM_S - DESC_SAI_S ? suave((t - (DESC_ITEM_S - DESC_SAI_S)) / DESC_SAI_S) : 0.0f;
   vis = ent * (1.0f - sai) * a;
   u = 0.0f;
-  // A arte PARADA, so com o cruzamento na troca. O Ken Burns (aproximacao
-  // lenta e um passo para a esquerda) tremia na TV: a capa reamostrada em
-  // posicao fracionaria a cada quadro. Pedido do dono, 05/10.
+#ifdef NV_ANDROID
+  // O MOVIMENTO DA ARTE na TV (T004): aproximacao lenta (1,04 -> 1,11 em
+  // DESC_ITEM_S) e um passo de 60 px para a esquerda, LINEAR e em subpixel.
+  // Ele foi tirado em 05/10 porque tremia, e a causa era a precisao do shader
+  // (cover/uv e vertice em fp16 na Mali, corrigidos em highp na T019), nao o
+  // movimento fracionario: nao se arredonda para pixel inteiro, que daria
+  // degraus a ~0,1 px por quadro. A rota e a do login (desenharArteTV).
+  if (!ajustes_animacoes_reduzidas()) u = t >= DESC_ITEM_S ? 1.0f : t / DESC_ITEM_S;
+  { float esc = 1.04f + 0.07f * u;
+    GfxRect r = { 0, 0, NV_TELA_W * esc, NV_TELA_H * esc };
+    r.x = (NV_TELA_W - r.w) * 0.5f + 30.0f - 60.0f * u;
+    r.y = (NV_TELA_H - r.h) * 0.5f;
+#else
+  // A arte PARADA, so com o cruzamento na troca (fora da TV).
   { GfxRect r = { 0, 0, NV_TELA_W, NV_TELA_H };
     (void)u;
+#endif
     gfx_tex_aspect_atual = tex_aspecto(c->backdrop);
     gfx_card_forcar_cover_atual = 1.0f;
     gfx_rect(r, texArte, GFX_CARD, 0, 0, 0, 0.0f, 1, 1, 1, vis);
