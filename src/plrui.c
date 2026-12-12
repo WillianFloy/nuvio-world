@@ -11,6 +11,7 @@
 #include "textvar_m.h"   // T006 2c: familia por tela (so Android)
 #ifdef NV_ANDROID
 #include "v7.h"
+#include "esmaecer.h"   // T009 R1c: esmaecer_brilho_base
 #endif
 
 static float raioDe(GfxRect r, float px) {
@@ -413,14 +414,39 @@ void plrui_limpar_sep(char *s) {
 // Tudo medido no redesign-v8 (g9.css/g9.js) renderizado a 1920x1080.
 static float gvFloat(int c) { return (float)c / 255.0f; }
 
+// T009 R1b/R1c: o BRILHO DA INTERFACE DO PLAYER (gfx_osd_mult; gfx.c:2649) multiplica a cor de todo gfx_cor/gfx_texto/
+// gfx_anel dentro do player: o branco do prototipo (#fff) saia 1,0 x 0,8 = (204,204,204) na TCL. As superficies claras da
+// gaveta (pilula de foco, aba ativa, chip Principal, celula do Estilo, face em destaque, o check, o ponto e os check de
+// Episodios) NORMALIZAM o brilho em vez de zera-lo: m = min(1, osd / brilho padrao). No padrao (0,80) o fator vira 1 e o
+// pixel e o do CSS (255); com 65 % / 50 % ou o auto-escurecimento do player parado elas escurecem junto com o resto.
+// (O brilho do UI em HDR, gfx_hdr_ui, segue valendo: e o escurecimento de proposito sobre video HDR.)
+static float gvNormOsd(void) {
+  float base = esmaecer_brilho_base(1), m = gfx_osd_mult / (base > 0.01f ? base : 0.80f);
+  return m > 1.0f ? 1.0f : m < 0.0f ? 0.0f : m;
+}
+float plrui_gv_osd_ini(void) {
+  float osd = gfx_osd_mult;
+  gfx_osd_mult = gvNormOsd();
+  return osd;
+}
+void plrui_gv_osd_fim(float guardado) { gfx_osd_mult = guardado; }
+static void gvClaro(GfxRect r, float raioPx, float cr, float cg, float cb, float a) {
+  float osd = plrui_gv_osd_ini();
+  v7_cor(r, raioPx, cr, cg, cb, a);
+  plrui_gv_osd_fim(osd);
+}
+
 float plrui_gv_dicas(const char *const *teclas, const char *const *rotulos, int n, float x, float yc,
                      int alinhaDir, float a) {
   return dicas(teclas, rotulos, n, x, yc, alinhaDir, a, 2);
 }
 
-void plrui_gv_foco(GfxRect r, float a) {
+void plrui_gv_foco_r(GfxRect r, float raioPx, float a) {
   if (a <= 0.002f) return;
-  v7_cor(r, GV_RAIO, 1, 1, 1, a);   // .rw.f { background:#fff }
+  gvClaro(r, raioPx, 1, 1, 1, a);   // #fff opaco, sem o brilho do player (gvClaro)
+}
+void plrui_gv_foco(GfxRect r, float a) {
+  plrui_gv_foco_r(r, GV_RAIO, a);   // .rw.f { background:#fff }
 }
 
 void plrui_gv_face(GfxRect r, const char *sigla, const char *icone, int teal, int foco, float a) {
@@ -428,7 +454,7 @@ void plrui_gv_face(GfxRect r, const char *sigla, const char *icone, int teal, in
   if (a <= 0.002f) return;
   // .lg: --sf3; .lg-l: rgba(111,209,193,.14); no foco: #000 (teal: #0f8a7a).
   if (foco) {
-    if (teal) v7_cor(r, 12.0f, gvFloat(15), gvFloat(138), gvFloat(122), a);
+    if (teal) gvClaro(r, 12.0f, gvFloat(15), gvFloat(138), gvFloat(122), a);
     else v7_cor(r, 12.0f, 0, 0, 0, a);
     cr = cg = cb = 255;
   } else if (teal) {
@@ -482,7 +508,16 @@ void plrui_gv_check(GfxRect r, int foco, float a) {
   ajustes_acento(&ar, &ag, &ab);
   // Sobre a pilula branca um destaque quase branco some: cinza escuro (so o Branco).
   if (foco && 0.299f * ar + 0.587f * ag + 0.114f * ab > 0.80f) ar = ag = ab = 0.13f;
-  gfx_icone((GfxRect){ r.x + r.w - 44.0f, r.y + (r.h - 26.0f) * 0.5f, 26.0f, 26.0f }, "pl_check", ar, ag, ab, a);
+  // .chk do prototipo: o glifo "✓" 800 26 mede ~15 x 15 com o traco de ~2,8 e termina a 25 da borda direita da
+  // linha (padding 20 + 5 de respiro do glifo). O icone pl_check (128 px, tinta de x 15..110, y 25..105) em caixa
+  // de 22 da o mesmo tamanho; duas passadas a +-0,45 engrossam o traco (na TCL a 1280 ele saia com ~1,7 px) e
+  // o destaque usa o brilho normalizado, como a pilula (gvClaro).
+  {
+    float bx = r.x + r.w - 44.0f, by = r.y + r.h * 0.5f - 11.2f, osd = plrui_gv_osd_ini();
+    gfx_icone((GfxRect){ bx - 0.45f, by, 22.0f, 22.0f }, "pl_check", ar, ag, ab, a);
+    gfx_icone((GfxRect){ bx + 0.45f, by, 22.0f, 22.0f }, "pl_check", ar, ag, ab, a);
+    plrui_gv_osd_fim(osd);
+  }
 }
 
 // Largura de cada item do segmentado: texto + padding 14 de cada lado.
@@ -500,7 +535,7 @@ float plrui_gv_seg(const char *r0, const char *r1, int ativa, int foco, float xD
   if (xDir < 0.0f || a <= 0.002f) return tot;
   rot[0] = r0; rot[1] = r1; ws[0] = w0; ws[1] = w1;
   x = xDir - tot; y = yc - 21.0f;
-  if (foco) v7_cor((GfxRect){ x, y, tot, 42.0f }, 12.0f, gvFloat(228), gvFloat(228), gvFloat(228), a);   // .rw.f .sg
+  if (foco) gvClaro((GfxRect){ x, y, tot, 42.0f }, 12.0f, gvFloat(228), gvFloat(228), gvFloat(228), a);   // .rw.f .sg
   else { float sf[3]; v7_sup(V7_SF3, &sf[0], &sf[1], &sf[2]);
          v7_cor((GfxRect){ x, y, tot, 42.0f }, 12.0f, sf[0], sf[1], sf[2], a); }
   x += 4.0f;
@@ -508,7 +543,7 @@ float plrui_gv_seg(const char *r0, const char *r1, int ativa, int foco, float xD
     GfxRect it = { x, y + 4.0f, ws[i], 34.0f };
     int on = i == ativa, c = on ? 0 : 169;
     TxtLinha l = txt_linha(TXT_GV_18S, rot[i], c, c, on ? 0 : 177, 255);
-    if (on) v7_cor(it, 9.0f, 1, 1, 1, a);
+    if (on) gvClaro(it, 9.0f, 1, 1, 1, a);
     txt_desenhar_alpha(l, it.x + 14.0f, it.y + (it.h - (float)l.h) * 0.5f, a);
     x += ws[i] + 4.0f;
   }

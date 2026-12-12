@@ -1978,6 +1978,11 @@ static void corpoLista(GfxRect c, float a) {
       else snprintf(q, sizeof q, "-\xe2\x88\x9e dB");
     } else if (!modo && velFoco) snprintf(q, sizeof q, i18n("%d de %d"), vel_indice(video_velocidade_atual()) + 1, VEL_N);
     else snprintf(q, sizeof q, i18n("%d de %d"), n ? foco[col] + 1 : 0, n);
+#ifdef NV_ANDROID
+    // T009 R1b: na gaveta o contador conta so as faixas ("1 de 4", v8 :837); na Velocidade ele diz o nome da linha. O
+    // "2 de 6" de antes era o degrau da velocidade (1x e o 2o dos 6 passos) e lia-se como uma lista de 6 linhas.
+    if (!modo && velFoco && !volFoco && plrilha_em_gaveta()) snprintf(q, sizeof q, "%s", i18n("Velocidade"));
+#endif
     { TxtLinha l = txt_linha(TXT_ILHA_APOIO, q, 243, 242, 239, 115);
       txt_desenhar_alpha(l, x0 + 10.0f, yc - (float)l.h * 0.5f, a); }
     if (!modo && (volFoco || velFoco)) {

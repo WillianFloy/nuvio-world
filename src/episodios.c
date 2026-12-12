@@ -311,6 +311,12 @@ static GfxRect  vmCaixa;       // a caixa aberta do ultimo quadro (teste)
 static int      vmTemCaixa;
 
 static int vmOpcoes(void) { return vmModoTemp ? VT_N : vmN; }
+#ifdef NV_ANDROID
+// T009 R2: o menu do episodio na gaveta do player (epMenuGaveta): cabecalho de 84, linhas de 64, rodape de 8.
+#define EP_MENU_CAB 84.0f
+static int epMenuAtivo(void) { return vmAberto && !vmSo && epGaveta(); }
+static float epMenuAltura(void) { return EP_MENU_CAB + (float)vmOpcoes() * 64.0f + 8.0f; }
+#endif
 // A ABA QUE SE ABRE: o menu da temporada, aberto sobre a pagina de titulo com a
 // aba por ancora. Dentro da ilha do player a "aba" e um segmentado da propria
 // ilha, e la o menu da temporada e a ilha comum.
@@ -740,6 +746,9 @@ static void menuDesenhar(GfxRect area, float a0) {
   vmTemCaixa = 0;
   if (!menuVisivel()) return;
   if (vmFeito && SDL_GetTicks() >= vmFeitoAte) { vmAberto = 0; vmFeito = 0; }
+#ifdef NV_ANDROID
+  if (!vmSo && plrilha_em_gaveta()) return;   // T009 R2: na gaveta o menu e desenhado preso ao cartao (epMenuGaveta)
+#endif
   if (vmPainel()) { painelDesenhar(a0); return; }
   if (a < 0.01f) return;
   mh = menuAltura();
@@ -1119,9 +1128,19 @@ void episodios_atualizar(float dt) {
   if (n) { const CatEp *l = epLinha(foco); if (l) alvoE = l->episodio; }
   float area = EP_VIS * EP_ROW;
   float max = n * EP_ROW - area;
+#ifdef NV_ANDROID
+  if (epMenuAtivo() && !vmModoTemp) max += epMenuAltura() + 12.0f;   // T009 R2: sobra de rolagem para o menu abaixo do ultimo cartao
+#endif
   float alvo = scroll;
   if(foco*EP_ROW<scroll) alvo=foco*EP_ROW;
   if((foco+1)*EP_ROW>scroll+area) alvo=(foco+1)*EP_ROW-area;
+#ifdef NV_ANDROID
+  if (epMenuAtivo() && !vmModoTemp) {   // o menu preso ao cartao tem de caber na lista: sobe so o que falta
+    float fim = (foco + 1) * EP_ROW + 4.0f + epMenuAltura() + 4.0f - area;
+    if (alvo < fim) alvo = fim;
+    if (alvo > foco * EP_ROW) alvo = foco * EP_ROW;
+  }
+#endif
   if (alvo > max) alvo = max;
   if (alvo < 0) alvo = 0;
   #ifdef NV_TOUCH_UI
@@ -1178,6 +1197,145 @@ static float alturaCorpo(void) {
   return h;
 }
 
+#ifdef NV_ANDROID
+// ---- T009 R2: EPISODIOS NA GAVETA DO PLAYER NO PADRAO DO PROTOTIPO (redesign-v8 `index.html` :86-107 e :934-944; v6 g7.js :88-91) ----
+// So o que a ficha pede (foco em pilula branca, "REPRODUZINDO AGORA" verde acima do titulo, o menu do episodio preso ao
+// cartao, o rodape): a gaveta de 1120 com o poster e a still 240x135 ficam como estao.
+// Kicker `.kick2`: 700 14, espacamento 2,2, #b9b9c0 (no foco #666).
+static void epKicker(const char *s, float x, float y, int r, int g, int b, float a) {
+  char up[200];
+  idioma_maiusc(up, sizeof up, s);
+  txt_tracking(TXT_GV_14B, up, r, g, b, x, y, a, 2.2f);
+}
+// O texto do cartao: kicker (ou "● REPRODUZINDO AGORA" #6fdc9b), nome 600 24, linha de baixo 500 19 (#a9a9b1; "✓ Assistido"
+// #7fe0c0, g7.js :91) e a sinopse no cartao em foco. No foco: nome #000, linha #555, kicker #666.
+static void epTextoGaveta(const CatEp *ep, GfxRect tr, GfxRect row, float y, int sel, float selF, float ra, int atual, int visto) {
+  float tx = tr.x + tr.w + 20.0f, w = row.x + row.w - 16.0f - tx, ty = y + 14.0f, xx = tx, hl;
+  char num[48], dur[32], estado[96];
+  int cn = sel ? 0 : 242, cs = sel ? 85 : 169;
+  TxtLinha l, e;
+  snprintf(num, sizeof num, i18n("Episódio %d"), ep->episodio);
+  if (atual) {
+    char up[96];
+    float osd = plrui_gv_osd_ini();   // R1c: o ponto passa pelo brilho normalizado (255 exato no padrao)
+    v7_cor((GfxRect){ tx, ty + 4.0f, 9.0f, 9.0f }, 4.5f, 111.0f / 255.0f, 220.0f / 255.0f, 155.0f / 255.0f, ra);   // "●"
+    plrui_gv_osd_fim(osd);
+    idioma_maiusc(up, sizeof up, i18n("Reproduzindo agora"));
+    txt_tracking(TXT_GV_14B, up, 111, 220, 155, tx + 15.0f, ty, ra, 2.2f);
+  } else epKicker(num, tx, ty, sel ? 102 : 185, sel ? 102 : 185, sel ? 102 : 192, ra);
+  ty += 22.0f;
+  l = txt_linha_corta(TXT_GV_24S, ep->nome[0] ? ep->nome : num, cn, cn, sel ? 0 : 244, 255, w);
+  txt_desenhar_alpha(l, tx, ty, ra);
+  ty += (float)l.h + 4.0f;
+  desc_duracao_txt(ep->duracao, dur, sizeof dur);   // "45 min" -> forma do idioma da UI
+  hl = (float)txt_linha(TXT_GV_19M, "M", 255, 255, 255, 255).h;
+  if (visto == 1) {
+    float osd = plrui_gv_osd_ini();
+    gfx_icone((GfxRect){ tx, ty + (hl - 18.0f) * 0.5f, 18.0f, 18.0f }, "pl_check", 127.0f / 255.0f, 224.0f / 255.0f, 192.0f / 255.0f, ra);
+    plrui_gv_osd_fim(osd);
+    e = txt_linha_corta(TXT_GV_19M, i18n("Assistido"), 127, 224, 192, 255, w - 24.0f);
+    txt_desenhar_alpha(e, tx + 24.0f, ty, ra);
+    xx = tx + 24.0f + (float)e.w;
+    snprintf(estado, sizeof estado, "%s%s", dur[0] ? " \xc2\xb7 " : "", dur);
+  } else snprintf(estado, sizeof estado, "%s%s%s", ep->data, ep->data[0] && dur[0] ? " \xc2\xb7 " : "", dur);
+  if (estado[0]) txt_desenhar_alpha(txt_linha_corta(TXT_GV_19M, estado, cs, cs, sel ? 85 : 177, 255, w - (xx - tx)), xx, ty, ra);
+  ty += hl + 6.0f;
+  if (selF > 0.02f && ep->sinopse[0])
+    sinopse_bloco_corta(TXT_GV_19M, ep->sinopse, cs, cs, sel ? 85 : 177, tx, ty, w, 25.0f, ra * selF, 2);
+}
+// As abas das temporadas `.tab` (600 19, padding 9 16, raio 12, vao 8; a contagem `.n` 500 19 #7d7d86): a ativa em --sf3
+// com texto branco; com o foco nas abas, a ativa vira a pilula #fff com texto #000 (`.tab.f`, contagem #555).
+static void epAbasGaveta(const char *const *rot, const int *cont, int ns, int ativa, float x, float y, float a, int ptr, int ini) {
+  float xx = x, h = 42.0f, ty = y + (EP_SEG_H - h) * 0.5f, s3[3];
+  int i, foc = segFoc > 0.5f;
+  v7_sup(V7_SF3, &s3[0], &s3[1], &s3[2]);
+  for (i = 0; i < ns; i++) {
+    char n[16];
+    int on = i == ativa, f = on && foc, c = f ? 0 : on ? 255 : 169, cn = f ? 85 : 125;
+    TxtLinha t = txt_linha(TXT_GV_19S, rot[i], c, c, c == 169 ? 177 : c, 255), q = { 0, 0, 0, 0, 0 };
+    float w = 32.0f + (float)t.w;
+    GfxRect r;
+    if (cont && cont[i] >= 0) {
+      snprintf(n, sizeof n, "%d", cont[i]);
+      q = txt_linha(TXT_GV_19M, n, cn, cn, f ? 85 : 134, 255);
+      w += 8.0f + (float)q.w;
+    }
+    r = (GfxRect){ xx, ty, w, h };
+    if (f) plrui_gv_foco_r(r, 12.0f, a);
+    else if (on) v7_cor(r, 12.0f, s3[0], s3[1], s3[2], a);
+    txt_desenhar_alpha(t, xx + 16.0f, ty + (h - (float)t.h) * 0.5f, a);
+    if (q.w) txt_desenhar_alpha(q, xx + 16.0f + (float)t.w + 8.0f, ty + (h - (float)q.h) * 0.5f, a);
+    if (ptr) {
+      ponteiro_alvo(r.x, y + 5.0f, r.w, 44.0f, NULL, ponteiroEpTemporada, ini + i, 0);
+      ponteiro_alvo_segurar(ponteiroEpTemporada);
+    }
+    xx += w + 8.0f;
+  }
+}
+// O MENU DO EPISODIO PRESO AO CARTAO (v8 `.vm` :942-944): painel --sf2 com aro --sfl, raio 18, a 16 do cartao... aqui ao
+// mesmo x e largura da lista, 8 abaixo do cartao em foco (ou abaixo das abas, no menu da temporada); cabecalho a 24/18
+// (titulo 700 24, apoio 500 18 #a9a9b1), linhas `.mr` de 60 a cada 64 a partir de 84 (raio 12, padding 0 16, vao 16, quadrado
+// de 32 com o icone, rotulo 600 22; foco = pilula #fff com texto #000). Depois da acao as linhas somem e entra o "✓" com a
+// frase (`.vmok`, 600 23). A altura cresce com a mola de abertura; quem desenha a lista empurra os cartoes de baixo.
+// Quanto os cartoes de baixo descem (altura do painel + 8 de cada lado menos os 4 do vao do cartao).
+static float epMenuEmpurra(void) { return epMenuAtivo() || vmAnim > 0.01f ? (epMenuAltura() + 12.0f) * anim_clamp(vmAnim, 0.0f, 1.0f) : 0.0f; }
+static void epMenuGaveta(GfxRect m, GfxRect lim, float a) {
+  float sf[3], sl[3], s3[3], k = anim_clamp(vmAnim, 0.0f, 1.0f), ai = a * anim_clamp(k * 2.0f, 0.0f, 1.0f);
+  const CatItem *ci;
+  const char *meta;
+  GfxRect clip = m;
+  TxtLinha t, mt;
+  int i;
+  if (k <= 0.002f) return;
+  m.h = epMenuAltura();
+  clip.h = m.h * k;
+  v7_sup(V7_SF2, &sf[0], &sf[1], &sf[2]);
+  v7_sup(V7_SFL, &sl[0], &sl[1], &sl[2]);
+  v7_sup(V7_SF3, &s3[0], &s3[1], &s3[2]);
+  if (vmModoTemp) { ci = cat_item(vmIdx); meta = ci ? ci->titulo : ""; }
+  else if (vmFoco >= 0 && vmAcoes[vmFoco] == VM_SINOPSE) meta = i18n("Ler sinopse");
+  else meta = i18n(vmFoco >= 0 && vmAcoes[vmFoco] != VM_DAQUI && vmVisto ? "Marcar como assistido" : "Desmarcar como assistido");
+  { float x1 = fmaxf(clip.x - 1.0f, lim.x), y1 = fmaxf(clip.y - 1.0f, lim.y),
+          x2 = fminf(clip.x + clip.w + 1.0f, lim.x + lim.w), y2 = fminf(clip.y + clip.h + 1.0f, lim.y + lim.h);
+    if (x2 <= x1 || y2 <= y1) return;
+    gfx_recorte(x1, y1, x2 - x1, y2 - y1); }   // o crescimento do painel, dentro da area da lista
+  v7_cor(m, 18.0f, sf[0], sf[1], sf[2], ai);
+  v7_anel(m, 18.0f, 1.0f, sl[0], sl[1], sl[2], ai);
+  t = txt_linha_corta(TXT_GV_24B, vmCab, 242, 242, 244, 255, m.w - 48.0f);
+  mt = txt_linha_corta(TXT_GV_18M, meta, 169, 169, 177, 255, m.w - 48.0f);
+  txt_desenhar_alpha(t, m.x + 24.0f, m.y + 18.0f, ai);
+  txt_desenhar_alpha(mt, m.x + 24.0f, m.y + 18.0f + (float)t.h + 2.0f, ai);
+  if (vmAberto && ponteiro_ativo() && ai > .5f) {
+    ponteiro_camada();
+    if (!vmFeito) ponteiro_alvo(0, 0, NV_TELA_W, NV_TELA_H, NULL, ponteiroVmFora, 0, 0);
+    ponteiro_alvo(m.x, m.y, m.w, m.h, NULL, NULL, 0, 0);
+  }
+  if (vmFeito) {
+    GfxRect q = { m.x + 24.0f, m.y + 150.0f, 44.0f, 44.0f };
+    TxtLinha f = txt_linha_corta(TXT_GV_23S, vmMsg, 242, 242, 244, 255, m.w - 24.0f - 44.0f - 16.0f - 24.0f);
+    float osd;
+    v7_cor(q, 9.0f, s3[0], s3[1], s3[2], ai);
+    osd = plrui_gv_osd_ini();
+    gfx_icone((GfxRect){ q.x + 11.0f, q.y + 11.0f, 22.0f, 22.0f }, "pl_check", 111.0f / 255.0f, 220.0f / 255.0f, 155.0f / 255.0f, ai);
+    plrui_gv_osd_fim(osd);
+    txt_desenhar_alpha(f, q.x + q.w + 16.0f, q.y + (q.h - (float)f.h) * 0.5f, ai);
+  } else for (i = 0; i < vmOpcoes(); i++) {
+    GfxRect r = { m.x + 8.0f, m.y + EP_MENU_CAB + (float)i * 64.0f, m.w - 16.0f, 60.0f }, q = { r.x + 16.0f, r.y + 14.0f, 32.0f, 32.0f };
+    float fk = vmFocoAnim[i], cr, cg, cb;
+    int foc = fk > 0.5f, c = foc ? 0 : 242;
+    TxtLinha l;
+    plrui_gv_foco_r(r, 12.0f, fk * ai);
+    if (foc) v7_cor(q, 9.0f, 0, 0, 0, ai); else v7_cor(q, 9.0f, s3[0], s3[1], s3[2], ai);
+    vm7CorIcone(vmModoTemp ? VM_TEMP : vmAcoes[i], &cr, &cg, &cb);
+    if (foc) cr = cg = cb = 1.0f;
+    if (vmLin[i].icone && vmLin[i].icone[0]) gfx_icone((GfxRect){ q.x + 7.0f, q.y + 7.0f, 18.0f, 18.0f }, vmLin[i].icone, cr, cg, cb, ai);
+    l = txt_linha_corta(TXT_GV_22S, vmLin[i].rot, c, c, foc ? 0 : 244, 255, r.x + r.w - 16.0f - (q.x + q.w + 16.0f));
+    txt_desenhar_alpha(l, q.x + q.w + 16.0f, r.y + (r.h - (float)l.h) * 0.5f, ai);
+    if (vmAberto && ai > .5f) ponteiro_alvo(r.x, r.y, r.w, r.h, ponteiroVmOpcao, NULL, i, 0);
+  }
+}
+#endif
+
 static void linhaEp(int i, const CatItem *ci, float lx, float lw, float y, float topo, float base,
                     int ptr, float a) {
   const CatEp *ep = epLinha(i);
@@ -1191,11 +1349,23 @@ static void linhaEp(int i, const CatItem *ci, float lx, float lw, float y, float
   // rodape apagam nos ultimos 70 px em vez de cortar seco.
   float fade = anim_clamp((base - (y + 30.0f)) / 70.0f, 0.0f, 1.0f), ra = a * fade;
   if (!ep) return;
+#ifdef NV_ANDROID
+  // T009 R1c (v8 :943 `classList.toggle('f', on && vmk < .05)`): com o menu do episodio aberto o cartao perde a pilula
+  // branca (e a tinta escura do texto), que volta quando o menu fecha.
+  float pilK = 1.0f;
+  if (plrilha_em_gaveta() && !vmSo && !vmModoTemp && i == foco && (vmAberto || vmAnim > 0.01f)) {
+    pilK = 1.0f - anim_clamp(vmAnim * 20.0f, 0.0f, 1.0f);
+    if (pilK < 0.5f) sel = 0;
+  }
+#endif
   if (ptr) {
     float t = y < topo ? topo : y;
     float b = y + row.h > base ? base : y + row.h;
     if (b > t) ponteiro_alvo(row.x, t, row.w, b - t, ponteiroEpLinha, NULL, i, 0);
   }
+#ifdef NV_ANDROID
+  if (plrilha_em_gaveta()) { if (selF > 0.005f) plrui_gv_foco_r(row, 16.0f, ra * selF * pilK); } else   // T009 R2: pilula #fff
+#endif
   if (selF > 0.005f) plrui_linha_foco(row, 22.0f, ra * selF);
   const char *arte = ep->thumb[0] ? ep->thumb : (ci ? ci->backdrop : "");
   GLuint tex = tex_obter_larg(arte, 240);
@@ -1226,12 +1396,19 @@ static void linhaEp(int i, const CatItem *ci, float lx, float lw, float y, float
         plrui_trilho((GfxRect){ tr.x + 10.0f, tr.y + tr.h - 14.0f, tr.w - 20.0f, 4.0f }, f, ar, ag, ab, ra);
       } } }
   // O ASSISTIDO e um disco com o check sobre a still.
+#ifdef NV_ANDROID
+  if (visto == 1 && !plrilha_em_gaveta()) {   // T009 R2: na gaveta o "✓ Assistido" fica no texto (g7.js :91)
+#else
   if (visto == 1) {
+#endif
     GfxRect d = { tr.x + tr.w - 44.0f, tr.y + 10.0f, 34.0f, 34.0f };
     if (vid) gfx_vidro_chip(d, 0.5f, 0.78f, ra);
     else gfx_cor(d, 0.5f, 0.082f, 0.086f, 0.102f, ra);
     gfx_icone((GfxRect){ d.x + 8.0f, d.y + 8.0f, 18.0f, 18.0f }, "pl_check", 1, 1, 1, ra);
   }
+#ifdef NV_ANDROID
+  if (plrilha_em_gaveta()) { epTextoGaveta(ep, tr, row, y, sel, selF, ra, atual, visto); return; }
+#endif
   { float tx = tr.x + tr.w + 20.0f, w = row.x + row.w - 16.0f - tx, ty = y + 14.0f;
     char num[48], estado[96], dur[32];
     snprintf(num, sizeof num, i18n("Episódio %d"), ep->episodio);
@@ -1301,6 +1478,10 @@ static void corpoIlha(GfxRect c, float a, void *u) {
   GfxRect ilha = { c.x, c.y - 64.0f, c.w, c.h + 64.0f };
   float x0 = c.x + EP_PAD_X, w = c.w - EP_PAD_X * 2.0f, y = c.y + EP_PAD_Y, topo, base;
   int ptr, n, i;
+#ifdef NV_ANDROID
+  float empurra = 0.0f;   // T009 R2: o quanto o menu do episodio empurra os cartoes abaixo dele
+  int ancora = -2;        // o cartao ao qual o menu esta preso (-1 = as abas)
+#endif
   (void)u;
   revalidar();
   ci = cat_item(titulo);
@@ -1392,6 +1573,9 @@ static void corpoIlha(GfxRect c, float a, void *u) {
       if (plrui_seg(rot, cont, ns + 1, -1, 0, -1.0f, 0, a) > w - 20.0f) break;
       ns++;
     }
+#ifdef NV_ANDROID
+    if (plrilha_em_gaveta()) epAbasGaveta(rot, cont, ns, temporada - ini, x0, y, a, ptr, ini); else   // T009 R2: `.tab`
+#endif
     { float sx = x0 + 10.0f, xx = sx + 5.0f;
       plrui_seg(rot, cont, ns, (float)(temporada - ini), segFoc, sx, y, a);
       if (ptr) for (i = 0; i < ns; i++) {
@@ -1409,11 +1593,26 @@ static void corpoIlha(GfxRect c, float a, void *u) {
   if (ptr && telefoneui_ativo()) ponteiro_rolagem(toqueEpRolar);
   #endif
   gfx_recorte(c.x, topo - 4.0f, c.w, base - topo + 4.0f);
+#ifdef NV_ANDROID
+  empurra = plrilha_em_gaveta() && !vmSo ? epMenuEmpurra() : 0.0f;   // T009 R2: o menu empurra os cartoes de baixo
+  ancora = vmModoTemp ? -1 : foco;
+#endif
   for (i = 0; i < n; i++) {
     float yl = topo + i * EP_ROW - scroll;
+#ifdef NV_ANDROID
+    if (i > ancora) yl += empurra;
+#endif
     if (yl + EP_ROW < topo || yl > base) continue;
     linhaEp(i, ci, x0, w, yl, topo, base, ptr, a);
   }
+#ifdef NV_ANDROID
+  // O MENU DO EPISODIO NA GAVETA (T009 R2): preso ao cartao em foco (ou abaixo das abas, no da temporada), dentro da lista.
+  if (plrilha_em_gaveta() && !vmSo && !telefoneui_ativo() && (epMenuAtivo() || vmAnim > 0.01f)) {
+    float py = ancora >= 0 ? topo + (float)ancora * EP_ROW - scroll + EP_ROW + 4.0f : topo + 4.0f;
+    epMenuGaveta((GfxRect){ x0, py, w, epMenuAltura() }, (GfxRect){ c.x, topo - 4.0f, c.w, base - topo + 4.0f }, a);
+    gfx_recorte(c.x, topo - 4.0f, c.w, base - topo + 4.0f);
+  }
+#endif
   if (!n) txt_bloco(TXT_ILHA_TEXTO, desc_episodios_carregando(titulo) ?
     "Carregando episódios…" : "Episódios indisponíveis. Selecione a temporada e pressione OK para tentar novamente.",
     196, 198, 204, x0 + 10.0f, topo + 12.0f, w - 20.0f, 30, a, 3);
@@ -1430,6 +1629,18 @@ static void corpoIlha(GfxRect c, float a, void *u) {
       { TxtLinha l = txt_linha(TXT_ILHA_APOIO, contador, 243, 242, 239, 115);
         txt_desenhar_alpha(l, x0 + 10.0f, yc - (float)l.h * 0.5f, a); }
     }
+#ifdef NV_ANDROID
+    if (plrilha_em_gaveta()) {
+      // T009 R2 (v8 :946): "Segure OK Marcar  OK Assistir  Voltar Fechar"; na aba da temporada o OK so desce, e com o
+      // menu aberto o OK escolhe e o Voltar fecha o menu.
+      const char *k3[3] = { "Segure OK", "OK", "Voltar" }, *r3[3] = { "Marcar", "Assistir", "Fechar" };
+      const char *k2[2] = { "Segure OK", "Voltar" }, *r2[2] = { "Marcar a temporada", "Fechar" };
+      const char *k1[2] = { "OK", "Voltar" }, *r1[2] = { "Usar", "Fechar" };
+      if (vmAberto && !vmSo) plrui_dicas(k1, r1, 2, x0 + w - 10.0f, yc, 1, a);
+      else if (grupo == 0) plrui_dicas(k2, r2, 2, x0 + w - 10.0f, yc, 1, a);
+      else if (n && grupo == 1) plrui_dicas(k3, r3, 3, x0 + w - 10.0f, yc, 1, a);
+    } else
+#endif
     if (!vmAberto && (grupo == 0 || (n && grupo == 1))) {
       const char *k[1] = { "Segure OK" };
       const char *rt[1] = { grupo == 0 ? "Marcar a temporada" : "Marcar como assistido" };

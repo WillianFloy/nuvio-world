@@ -337,8 +337,12 @@ typedef enum {
   // (700 16); GV_24S = nome da linha `.t` (600 24); GV_19M = linha de baixo `.s` (500 19); GV_22S = `.stp`
   // "<  1x  >" (600 22); GV_22B = o valor `<b>` do `.stp` (700 22); GV_18S = abas `.sg b` (600 18); GV_26S = o chevron de
   // "Todas as legendas" (600 26).
-  // Faixa contigua GV_26B..GV_22B: text.c os poe fora do piso de 18 px do Tamanho da interface (como os TXT_EP_*).
+  // Faixa contigua GV_26B..GV_14B: text.c os poe fora do piso de 18 px do Tamanho da interface (como os TXT_EP_*).
   TXT_GV_26B, TXT_GV_21M, TXT_GV_16B, TXT_GV_24S, TXT_GV_19M, TXT_GV_22S, TXT_GV_18S, TXT_GV_26S, TXT_GV_22B,
+  // T009 R2 (Episodios no player, redesign-v8 `index.html` :86-107 e :934-944): GV_24B = titulo do menu do episodio (700 24);
+  // GV_18M = o apoio dele (500 18); GV_23S = a frase da confirmacao `.vmok` (600 23); GV_19S = a aba da temporada
+  // `.tab` (600 19); GV_14B = `.kick2` (700 14). Dentro da mesma faixa contigua (sem o piso de 18 px).
+  TXT_GV_24B, TXT_GV_18M, TXT_GV_23S, TXT_GV_19S, TXT_GV_14B,
 #endif
   TXT_NFONTES
 } TxtEstilo;

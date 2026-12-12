@@ -2946,6 +2946,7 @@
   T("Marcado como não assistido", "Σημειώθηκε ως μη προβλήθηκε"),
   T("Marcado como visto", "Σημειώθηκε ως προβλήθηκε"),
   T("Marcando como assistido...", "Σήμανση ως προβλημένο..."),
+  T("Marcar", "Σήμανση"),
   T("Marcar %d episódios como assistidos", "Σήμανση %d επεισοδίων ως προβεβλημένων"),
   T("Marcar T%dE%d como assistido", "Σήμανση του S%dE%d ως προβεβλημένου"),
   T("Marcar a temporada", "Σήμανση σεζόν"),

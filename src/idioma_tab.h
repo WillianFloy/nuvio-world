@@ -2945,6 +2945,7 @@
   { "Marcado como não assistido", "Marked as not watched" },
   { "Marcado como visto", "Marked as watched" },
   { "Marcando como assistido...", "Marking as watched..." },
+  { "Marcar", "Mark" },
   { "Marcar %d episódios como assistidos", "Mark %d episodes as watched" },
   { "Marcar T%dE%d como assistido", "Mark S%dE%d as watched" },
   { "Marcar a temporada", "Mark the season" },

@@ -2946,6 +2946,7 @@
   T("Marcado como não assistido", "Segnato come non visto"),
   T("Marcado como visto", "Segnato come visto"),
   T("Marcando como assistido...", "Segno come visto..."),
+  T("Marcar", "Segna"),
   T("Marcar %d episódios como assistidos", "Segna %d episodi come visti"),
   T("Marcar T%dE%d como assistido", "Segna S%dE%d come visto"),
   T("Marcar a temporada", "Segna la stagione"),

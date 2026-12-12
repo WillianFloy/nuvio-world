@@ -2945,6 +2945,7 @@
   T("Marcado como não assistido", "Позначено як непереглянуте"),
   T("Marcado como visto", "Позначено як переглянуте"),
   T("Marcando como assistido...", "Позначення як переглянутого..."),
+  T("Marcar", "Позначити"),
   T("Marcar %d episódios como assistidos", "Позначити %d епізодів як переглянуті"),
   T("Marcar T%dE%d como assistido", "Позначити S%dE%d як переглянутий"),
   T("Marcar a temporada", "Позначити сезон"),

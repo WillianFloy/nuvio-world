@@ -2946,6 +2946,7 @@
   T("Marcado como não assistido", "已标记为未观看"),
   T("Marcado como visto", "已标为已看"),
   T("Marcando como assistido...", "正在标记为已看..."),
+  T("Marcar", "标记"),
   T("Marcar %d episódios como assistidos", "将 %d 集标记为已看"),
   T("Marcar T%dE%d como assistido", "将 S%dE%d 标记为已看"),
   T("Marcar a temporada", "标记本季"),

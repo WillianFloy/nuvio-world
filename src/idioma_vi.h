@@ -2946,6 +2946,7 @@
   T("Marcado como não assistido", "Đã đánh dấu là chưa xem"),
   T("Marcado como visto", "Đã đánh dấu đã xem"),
   T("Marcando como assistido...", "Đang đánh dấu đã xem..."),
+  T("Marcar", "Đánh dấu"),
   T("Marcar %d episódios como assistidos", "Đánh dấu %d tập là đã xem"),
   T("Marcar T%dE%d como assistido", "Đánh dấu S%dE%d là đã xem"),
   T("Marcar a temporada", "Đánh dấu mùa"),

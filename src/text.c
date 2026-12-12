@@ -709,6 +709,11 @@ static const struct { int corpo, peso, fam; } ESTILOS[TXT_NFONTES] = {
   { 18, PESO_SEMI, A_MONT },     // TXT_GV_18S (T009 R1: abas `.sg b`, v8 600 18)
   { 26, PESO_SEMI, A_MONT },     // TXT_GV_26S (T009 R1: chevron de "Todas as legendas", v8 600 26)
   { 22, PESO_BOLD, A_MONT },     // TXT_GV_22B (T009 R1: valor `<b>` do `.stp`, v8 700 22: o <b> do navegador e negrito)
+  { 24, PESO_BOLD, A_MONT },     // TXT_GV_24B (T009 R2: titulo do menu do episodio, v8 `.vmh` 700 24)
+  { 18, PESO_MEDIUM, A_MONT },   // TXT_GV_18M (T009 R2: apoio do menu do episodio, v8 `.vmm` 500 18)
+  { 23, PESO_SEMI, A_MONT },     // TXT_GV_23S (T009 R2: confirmacao do menu do episodio, v8 `.vmok` 600 23)
+  { 19, PESO_SEMI, A_MONT },     // TXT_GV_19S (T009 R2: aba da temporada, v8 `.tab` 600 19)
+  { 14, PESO_BOLD, A_MONT },     // TXT_GV_14B (T009 R2: kicker do cartao do episodio, v8 `.kick2` 700 14)
 #endif
 };
 
@@ -729,7 +734,7 @@ static float corpoAtual(int style) {
   // 160, chips de nota largos demais). Fora desses estilos o piso continua como era.
   if (style >= TXT_EP_NOTA92 && style <= TXT_EP_16M) return ESTILOS[style].corpo;
   // T009 (gaveta do player): os TXT_GV_* tambem seguem o corpo do v8 (15-26 px) sem o piso de 18 px.
-  if (style >= TXT_GV_26B && style <= TXT_GV_22B) return ESTILOS[style].corpo;
+  if (style >= TXT_GV_26B && style <= TXT_GV_14B) return ESTILOS[style].corpo;
 #endif
   return pisoCam[camada] ? ui_size_text(ESTILOS[style].corpo, escCam) : ESTILOS[style].corpo;
 }

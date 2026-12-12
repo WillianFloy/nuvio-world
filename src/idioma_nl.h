@@ -2946,6 +2946,7 @@
   T("Marcado como não assistido", "Gemarkeerd als niet bekeken"),
   T("Marcado como visto", "Gemarkeerd als bekeken"),
   T("Marcando como assistido...", "Markeren als gezien..."),
+  T("Marcar", "Markeren"),
   T("Marcar %d episódios como assistidos", "%d afleveringen als bekeken markeren"),
   T("Marcar T%dE%d como assistido", "S%dE%d als bekeken markeren"),
   T("Marcar a temporada", "Seizoen markeren"),

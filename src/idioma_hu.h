@@ -2946,6 +2946,7 @@
   T("Marcado como não assistido", "Nem megnézettnek jelölve"),
   T("Marcado como visto", "Megnézettnek jelölve"),
   T("Marcando como assistido...", "Megjelölés megnézettként..."),
+  T("Marcar", "Megjelölés"),
   T("Marcar %d episódios como assistidos", "%d epizód megjelölése megnézettként"),
   T("Marcar T%dE%d como assistido", "T%dE%d megjelölése megnézettként"),
   T("Marcar a temporada", "Évad megjelölése"),

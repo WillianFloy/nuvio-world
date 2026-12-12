@@ -2946,6 +2946,7 @@
   T("Marcado como não assistido", "عُلّم كغير مشاهَد"),
   T("Marcado como visto", "عُلّم كمشاهَد"),
   T("Marcando como assistido...", "جارٍ التعليم كمشاهَد..."),
+  T("Marcar", "تعليم"),
   T("Marcar %d episódios como assistidos", "تعليم %d حلقات كمشاهَدة"),
   T("Marcar T%dE%d como assistido", "تعليم S%dE%d كمشاهَدة"),
   T("Marcar a temporada", "تعليم الموسم"),

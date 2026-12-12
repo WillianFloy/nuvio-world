@@ -2946,6 +2946,7 @@
   T("Marcado como não assistido", "Oznaczono jako nieobejrzane"),
   T("Marcado como visto", "Oznaczono jako obejrzane"),
   T("Marcando como assistido...", "Oznaczanie jako obejrzane..."),
+  T("Marcar", "Oznacz"),
   T("Marcar %d episódios como assistidos", "Oznacz %d odcinków jako obejrzane"),
   T("Marcar T%dE%d como assistido", "Oznacz S%dE%d jako obejrzany"),
   T("Marcar a temporada", "Oznacz sezon"),

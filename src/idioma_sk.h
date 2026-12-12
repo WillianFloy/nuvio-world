@@ -2946,6 +2946,7 @@
   T("Marcado como não assistido", "Označené ako nepozreté"),
   T("Marcado como visto", "Označené ako pozreté"),
   T("Marcando como assistido...", "Označuje sa ako pozreté..."),
+  T("Marcar", "Označiť"),
   T("Marcar %d episódios como assistidos", "Označiť %d epizód ako pozreté"),
   T("Marcar T%dE%d como assistido", "Označiť S%dE%d ako pozreté"),
   T("Marcar a temporada", "Označiť sériu"),

@@ -116,6 +116,13 @@ int plrui_tinta(void);
 #define GV_FACE      48.0f    // .lg
 // Pilula branca do foco (.rw.f: #fff).
 void plrui_gv_foco(GfxRect r, float a);
+// A mesma pilula com outro raio (menu do episodio `.mr` raio 12, cartao `.ep` raio 16, aba `.tab` raio 12). Sai #fff
+// opaco: o brilho da interface do player (gfx_osd_mult, 0,80) nao a escurece (ver gvClaro em plrui.c).
+void plrui_gv_foco_r(GfxRect r, float raioPx, float a);
+// Brilho do player NORMALIZADO para as superficies claras e os checks da gaveta: `ini` poe gfx_osd_mult em
+// min(1, osd / brilho padrao) e devolve o valor anterior; `fim` o restaura. No padrao (0,80) vira 1 (pixel exato).
+float plrui_gv_osd_ini(void);
+void plrui_gv_osd_fim(float guardado);
 // O quadrado da sigla (.lg 48 x 48, raio 12, 700 16). `icone` != NULL desenha o icone no lugar do texto; `teal` =
 // idioma do perfil (.lg-l: verde-agua). Foco: quadrado #000 e texto #fff (teal: #0f8a7a).
 void plrui_gv_face(GfxRect r, const char *sigla, const char *icone, int teal, int foco, float a);

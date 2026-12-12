@@ -2946,6 +2946,7 @@
   T("Marcado como não assistido", "Ditandai belum ditonton"),
   T("Marcado como visto", "Ditandai sudah ditonton"),
   T("Marcando como assistido...", "Menandai sudah ditonton..."),
+  T("Marcar", "Tandai"),
   T("Marcar %d episódios como assistidos", "Tandai %d episode sudah ditonton"),
   T("Marcar T%dE%d como assistido", "Tandai S%dE%d sudah ditonton"),
   T("Marcar a temporada", "Tandai musim"),

@@ -2945,6 +2945,7 @@
   T("Marcado como não assistido", "Als nicht gesehen markiert"),
   T("Marcado como visto", "Als gesehen markiert"),
   T("Marcando como assistido...", "Wird als gesehen markiert..."),
+  T("Marcar", "Markieren"),
   T("Marcar %d episódios como assistidos", "%d Folgen als gesehen markieren"),
   T("Marcar T%dE%d como assistido", "S%dE%d als gesehen markieren"),
   T("Marcar a temporada", "Staffel markieren"),

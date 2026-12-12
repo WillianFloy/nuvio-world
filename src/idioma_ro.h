@@ -2945,6 +2945,7 @@
   T("Marcado como não assistido", "Marcat ca nevizionat"),
   T("Marcado como visto", "Marcat ca vizionat"),
   T("Marcando como assistido...", "Se marchează ca vizionat..."),
+  T("Marcar", "Marchează"),
   T("Marcar %d episódios como assistidos", "Marchează %d episoade ca vizionate"),
   T("Marcar T%dE%d como assistido", "Marchează S%dE%d ca vizionat"),
   T("Marcar a temporada", "Marchează sezonul"),

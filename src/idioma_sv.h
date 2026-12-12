@@ -2946,6 +2946,7 @@
   T("Marcado como não assistido", "Markerad som inte sedd"),
   T("Marcado como visto", "Markerad som sedd"),
   T("Marcando como assistido...", "Markerar som sett..."),
+  T("Marcar", "Markera"),
   T("Marcar %d episódios como assistidos", "Markera %d avsnitt som sedda"),
   T("Marcar T%dE%d como assistido", "Markera S%dA%d som sett"),
   T("Marcar a temporada", "Markera säsongen"),

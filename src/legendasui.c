@@ -1063,14 +1063,7 @@ static void gvDesenharLinha(const LuiLinha *l, int idx, int sel, float x, float 
     gfx_icone((GfxRect){ dir - 24.0f, y + (GV_LN_H - 24.0f) * 0.5f, 24.0f, 24.0f }, "pl_chevron-right",
               0.553f, 0.553f, 0.588f, (sel ? 1.0f : 0.7f) * aL);
     if (pont) ponteiro_alvo(dir - 40.0f, y, 40.0f, GV_LN_H, ponteiroLinha, ponteiroMenuAbrir, idx, 0);
-    dir -= 24.0f + 10.0f;
-    if (sel && !menu) {
-      const char *k[1] = { "Segure OK" }, *r[1] = { "Mais opções" };
-      dir -= plrui_gv_dicas(k, r, 1, dir, yc, 1, 0.8f * aL) + 12.0f;
-    }
-  } else if ((mais || ver) && sel && !menu && l->tipo == LR_CAND) {
-    const char *k[1] = { "Segure OK" }, *r[1] = { "Mais opções" };
-    dir -= plrui_gv_dicas(k, r, 1, dir, yc, 1, 0.8f * aL) + 12.0f;
+    dir -= 24.0f + 10.0f;   // a dica "Segure OK · Mais opcoes" mora no rodape (g9.js :255 `.hint`), nao na linha
   }
   if (l->tipo == LR_SYNC && sel) {
     const char *rot[4];
@@ -1138,6 +1131,10 @@ static float gvLinhaY(float cy, int i) {
   if (!(mais || ver) || rolagem >= li) return cy + 52.0f + (float)(i - rolagem) * GV_LN_PASSO;
   return cy + 18.0f + (float)(i - rolagem) * GV_LN_PASSO + (i >= li ? 50.0f : 0.0f);
 }
+// T009 R1c (v8 :858 `translateY(ko*214)`): o menu do segurar OK empurra as linhas de baixo (208 do painel + 6 do vao) e a
+// linha perde a pilula enquanto ele esta aberto. Sem lugar abaixo do painel (o pe da gaveta) ele abre para cima e nada se mexe.
+#define GV_MENU_H 208.0f
+static int gvMenuPraCima(GfxRect c, float ry) { return ry + GV_LN_H + 6.0f + GV_MENU_H > c.y + c.h - LU_PAD_Y - LU_PE_H; }
 static void gvLinhas(GfxRect c, float a, int vis) {
   int li = gvRotuloIdx(), fim, i;
   float limite = c.y + c.h - LU_PAD_Y - LU_PE_H - 14.0f;
@@ -1146,8 +1143,10 @@ static void gvLinhas(GfxRect c, float a, int vis) {
   plrui_gv_secao(c.x + 36.0f, (!(mais || ver) || rolagem >= li) ? c.y + 22.0f : gvLinhaY(c.y, li) - 30.0f, "Legendas", a);
   for (i = rolagem; i < fim; i++) {
     float ry = gvLinhaY(c.y, i);
+    if (i > foco && (menu || menuT > 0.002f) && !gvMenuPraCima(c, gvLinhaY(c.y, foco)))
+      ry += (GV_MENU_H + 6.0f) * (menuT > 1.0f ? 1.0f : menuT);
     if (ry + GV_LN_H > limite + 0.5f) break;
-    gvDesenharLinha(&linhas[i], i, i == foco, c.x + GV_PAD, ry, c.w - GV_PAD * 2.0f, a);
+    gvDesenharLinha(&linhas[i], i, i == foco && !menu, c.x + GV_PAD, ry, c.w - GV_PAD * 2.0f, a);
   }
 }
 #endif
@@ -1193,7 +1192,49 @@ static GfxRect menuGeo(GfxRect c) {
   return (GfxRect){ c.x + c.w - LU_PAD_X - 8.0f - w, y, w, h };
 }
 
+#ifdef NV_ANDROID
+// T009 R1b (redesign-v8 g9.js :255, `.mo`/`.mr`): "Mais opcoes" na gaveta. Painel `--sf2` com aro `--sfl`, raio 16, a 16 das
+// bordas da gaveta e a 6 da linha (top = linha + 90); linhas de 60 a cada 64, raio 12, padding 0 16, vao 16, quadrado
+// de 32 (raio 9) com o icone e o rotulo 600 22; foco = pilula #fff com texto #000 (a mesma da gaveta). Abre crescendo
+// a altura (o conteudo fica no lugar); sem lugar abaixo (nem o pe da gaveta) abre acima da linha.
+static void gvDesenharMenu(GfxRect c, float a) {
+  float ry = gvLinhaY(c.y, foco), sf[3], sl[3], k = menuT > 1.0f ? 1.0f : menuT;
+  GfxRect m = { c.x + GV_PAD, ry + GV_LN_H + 6.0f, c.w - GV_PAD * 2.0f, GV_MENU_H }, clip;
+  int i;
+  if (gvMenuPraCima(c, ry)) m.y = ry - 6.0f - m.h;
+  if (k <= 0.002f) return;
+  v7_sup(V7_SF2, &sf[0], &sf[1], &sf[2]);
+  v7_sup(V7_SFL, &sl[0], &sl[1], &sl[2]);
+  clip = m; clip.h = m.h * k;
+  if (m.y < ry) clip.y = m.y + m.h - clip.h;   // aberto para cima: cresce da linha
+  gfx_recorte(clip.x - 1.0f, clip.y - 1.0f, clip.w + 2.0f, clip.h + 2.0f);
+  v7_cor(m, 16.0f, sf[0], sf[1], sf[2], a);
+  v7_anel(m, 16.0f, 1.0f, sl[0], sl[1], sl[2], a);
+  if (menuT > 0.9f) ponteiro_camada();
+  for (i = 0; i < 3; i++) {
+    GfxRect r = { m.x + 8.0f, m.y + 8.0f + (float)i * 64.0f, m.w - 16.0f, 60.0f };
+    int disponivel = i != 2 || menuCand.id[0];
+    float ai = disponivel ? a : a * 0.35f, fk = menuFocoA[i], tx;
+    int foc = fk > 0.5f, t = foc ? 0 : 242;
+    GfxRect q = { r.x + 16.0f, r.y + 14.0f, 32.0f, 32.0f };
+    TxtLinha l;
+    plrui_gv_foco_r(r, 12.0f, fk * ai);
+    if (foc) v7_cor(q, 9.0f, 0, 0, 0, ai);
+    else { float s3[3]; v7_sup(V7_SF3, &s3[0], &s3[1], &s3[2]); v7_cor(q, 9.0f, s3[0], s3[1], s3[2], ai); }
+    gfx_icone((GfxRect){ q.x + 7.0f, q.y + 7.0f, 18.0f, 18.0f }, menuIcone(i), foc ? 1.0f : 0.949f, foc ? 1.0f : 0.949f,
+              foc ? 1.0f : 0.957f, ai);
+    tx = q.x + q.w + 16.0f;
+    l = txt_linha_corta(TXT_GV_22S, menuRot(i), t, t, foc ? 0 : 244, 255, r.x + r.w - 16.0f - tx);
+    txt_desenhar_alpha(l, tx, r.y + (r.h - (float)l.h) * 0.5f, ai);
+    if (disponivel && menuT > 0.9f) ponteiro_alvo(r.x, r.y, r.w, r.h, ponteiroMenu, ponteiroMenuEscolher, i, 0);
+  }
+}
+#endif
+
 static void desenharMenu(GfxRect c, float a) {
+#ifdef NV_ANDROID
+  if (plrilha_em_gaveta()) { gvDesenharMenu(c, a); return; }
+#endif
   GfxRect m = menuGeo(c);
   m.y += (1.0f - menuT) * -10.0f;
   a *= menuT;
@@ -1305,6 +1346,11 @@ void legendasui_corpo(GfxRect c, float a) {
       const char *rt[3] = { "Usar", "Estilo", mais || ver ? "Voltar" : "Fechar" };
       const char *km[2] = { "OK", "Voltar" }, *rm[2] = { "Usar", "Fechar" };
       int naSync = nLinhasV && linhas[foco].tipo == LR_SYNC, nf = 0, pf = 0;
+#ifdef NV_ANDROID
+      // T009 R1b: "Voltar" so onde o Voltar de fato sobe um nivel (a lista de um idioma ou a Todas aberta a partir das
+      // Recomendadas); onde ele fecha a gaveta (TESTES abre em Todas) o rotulo e "Fechar" (v8: "Voltar  Fechar").
+      rt[2] = (ver || (mais && temPreferencia() && !ajustes_legendas_todas())) ? "Voltar" : "Fechar";
+#endif
       // The AutoSync row is not a choice: it is left out of "N de M", which
       // disappears on it, and the hints say what OK does there.
       for (i = 0; i < nLinhasV; i++) if (linhas[i].tipo != LR_SYNC) { nf++; if (i <= foco) pf = nf; }
@@ -1312,6 +1358,15 @@ void legendasui_corpo(GfxRect c, float a) {
         snprintf(q, sizeof q, i18n("%d de %d"), nf ? pf : 0, nf);
         { TxtLinha l = txt_linha(TXT_ILHA_APOIO, q, 243, 242, 239, 115);
           txt_desenhar_alpha(l, x0 + 10.0f, yc - (float)l.h * 0.5f, a); }
+#ifdef NV_ANDROID
+        // T009 R1b (g9.js :255 `.hint`): a dica do segurar OK vai ao rodape, ao lado da contagem, so com o foco numa
+        // linha que abre o menu; assim o nome da legenda na linha nao perde largura.
+        if (plrilha_em_gaveta() && !menu && nLinhasV &&
+            (linhas[foco].tipo == LR_CAND || (!mais && !ver && temMenu(&linhas[foco])))) {
+          const char *kh[1] = { "Segure OK" }, *rh[1] = { "Mais opções" };
+          plrui_dicas(kh, rh, 1, x0 + 10.0f + (float)txt_largura(TXT_ILHA_APOIO, q) + 22.0f, yc, 0, a);
+        }
+#endif
         if (menu) plrui_dicas(km, rm, 2, x0 + w - 10.0f, yc, 1, a);
         else plrui_dicas(k, rt, 3, x0 + w - 10.0f, yc, 1, a);
       } else {

@@ -2946,6 +2946,7 @@
   T("Marcado como não assistido", "İzlenmedi olarak işaretlendi"),
   T("Marcado como visto", "İzlendi olarak işaretlendi"),
   T("Marcando como assistido...", "İzlendi olarak işaretleniyor..."),
+  T("Marcar", "İşaretle"),
   T("Marcar %d episódios como assistidos", "%d bölümü izlendi olarak işaretle"),
   T("Marcar T%dE%d como assistido", "S%dB%d bölümünü izlendi olarak işaretle"),
   T("Marcar a temporada", "Sezonu işaretle"),

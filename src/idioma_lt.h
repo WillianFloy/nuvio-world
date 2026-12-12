@@ -2946,6 +2946,7 @@
   T("Marcado como não assistido", "Pažymėta kaip neperžiūrėta"),
   T("Marcado como visto", "Pažymėta kaip žiūrėta"),
   T("Marcando como assistido...", "Žymima kaip peržiūrėta..."),
+  T("Marcar", "Pažymėti"),
   T("Marcar %d episódios como assistidos", "Pažymėti %d epizodus kaip žiūrėtus"),
   T("Marcar T%dE%d como assistido", "Pažymėti S%dE%d kaip žiūrėtą"),
   T("Marcar a temporada", "Pažymėti sezoną"),

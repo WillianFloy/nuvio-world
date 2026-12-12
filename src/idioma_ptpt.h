@@ -2946,6 +2946,7 @@
   T("Marcado como não assistido", "Marcado como não visto"),
   T("Marcado como visto", "Marcado como visto"),
   T("Marcando como assistido...", "A marcar como visto..."),
+  T("Marcar", "Marcar"),
   T("Marcar %d episódios como assistidos", "Marcar %d episódios como vistos"),
   T("Marcar T%dE%d como assistido", "Marcar T%dE%d como visto"),
   T("Marcar a temporada", "Marcar a temporada"),

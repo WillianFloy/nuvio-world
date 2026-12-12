@@ -2946,6 +2946,7 @@
   T("Marcado como não assistido", "未視聴にしました"),
   T("Marcado como visto", "視聴済みにしました"),
   T("Marcando como assistido...", "視聴済みにしています..."),
+  T("Marcar", "視聴済みにする"),
   T("Marcar %d episódios como assistidos", "%d 話を視聴済みにする"),
   T("Marcar T%dE%d como assistido", "S%dE%d を視聴済みにする"),
   T("Marcar a temporada", "シーズンをマーク"),
