@@ -518,40 +518,22 @@ static int carregarSemTrava(const char *dirArte) {
 // junto. Tambem e ele que republica o catalogo por baixo de quem esta parado
 // numa pagina de titulo.
 static int listaIgual(const AddonRemoto *nova, int n) {
-  int i, k = 0, localCount = nAddon;
-#ifdef NV_SINTONIZE_TEST
-  // O addon de teste e local, nao pertence a lista sincronizada da conta.
-  // Ele e sempre anexado ao final; ignora-lo aqui evita remontar a lista a
-  // cada ciclo de sincronizacao.
-  if (localCount > 0 &&
-      !strcmp(addon[localCount - 1].nome, "Sintonize — Teste")) localCount--;
-#endif
+  int i, k = 0;
   for (i = 0; i < n && k < ADD_MAX; i++) {
     char base[NV_ADDON_URL_MAX];
     if (!nova[i].url[0]) continue;
     baseNormalizada(nova[i].url, base, sizeof base);
     if (jaNaLista(base, k)) continue;   // a duplicata que addons_definir_lista pula
-    if (k >= localCount) return 0;
+    if (k >= nAddon) return 0;
     if (strcmp(addon[k].base, base)) return 0;
     if (addon[k].ativo != (nova[i].ativo ? 1 : 0)) return 0;
     k++;
   }
-  return k == localCount;
+  return k == nAddon;
 }
 
 static int definirListaSemTrava(const AddonRemoto *nova, int n) {
   int i, aceitos = 0, dup = 0;
-#ifdef NV_SINTONIZE_TEST
-  char sintonizeTesteBase[NV_ADDON_URL_MAX] = "";
-  int sintonizeTesteAtivo = 1;
-  for (i = 0; i < nAddon; i++) {
-    if (!strcmp(addon[i].nome, "Sintonize — Teste")) {
-      snprintf(sintonizeTesteBase, sizeof sintonizeTesteBase, "%s", addon[i].base);
-      sintonizeTesteAtivo = addon[i].ativo;
-      break;
-    }
-  }
-#endif
   if (!nova || n <= 0) {
     // Vazio nao substitui. Ver o comentario no cabecalho: uma resposta vazia
     // nao se distingue de uma delecao, e a diferenca entre as duas e a pessoa
@@ -605,22 +587,6 @@ static int definirListaSemTrava(const AddonRemoto *nova, int n) {
     return 0;
   }
   nAddon = aceitos;
-#ifdef NV_SINTONIZE_TEST
-  // Mantem o endpoint local de demonstracao fora da conta sincronizada.
-  // A entrada existe apenas nesta branch/build de integracao.
-  if (sintonizeTesteBase[0] && nAddon < ADD_MAX &&
-      !jaNaLista(sintonizeTesteBase, nAddon)) {
-    memset(&addon[nAddon], 0, sizeof addon[nAddon]);
-    snprintf(addon[nAddon].nome, sizeof addon[nAddon].nome, "%s", "Sintonize — Teste");
-    snprintf(addon[nAddon].base, sizeof addon[nAddon].base, "%s", sintonizeTesteBase);
-    addon[nAddon].fonte = 1;
-    addon[nAddon].catalogo = 1;
-    addon[nAddon].legenda = 1;
-    addon[nAddon].ativo = sintonizeTesteAtivo;
-    nAddon++;
-    printf("[addons] addon demonstrativo Sintonize preservado para teste\n");
-  }
-#endif
   printf("[addons] %d vindos da conta\n", nAddon);
   { static int avisou; int q, off = 0;
     for (q = 0; q < nAddon; q++) if (!addon[q].ativo) off++;
@@ -648,10 +614,6 @@ static int definirListaSemTrava(const AddonRemoto *nova, int n) {
 int addons_exportar(AddonRemoto *saida, int max) {
   int i, k = 0;
   for (i = 0; i < nAddon && k < max; i++) {
-#ifdef NV_SINTONIZE_TEST
-    // O addon temporario nunca e gravado na conta real do Nuvio.
-    if (!strcmp(addon[i].nome, "Sintonize — Teste")) continue;
-#endif
     snprintf(saida[k].nome, sizeof saida[k].nome, "%s", addon[i].nome);
     snprintf(saida[k].url, sizeof saida[k].url, "%s", addon[i].base);
     saida[k].ativo = addon[i].ativo;
@@ -3710,18 +3672,13 @@ int addons_adicionar(const char *nome, const char *urlManifest) {
 }
 
 int addons_alternar(int i) {
-  int r, ehTeste = 0;
+  int r;
   char base[NV_ADDON_URL_MAX] = "";
   pthread_mutex_lock(&addonTrava);
-  if (i >= 0 && i < nAddon) {
-    snprintf(base, sizeof base, "%s", addon[i].base);
-#ifdef NV_SINTONIZE_TEST
-    ehTeste = !strcmp(addon[i].nome, "Sintonize — Teste");
-#endif
-  }
+  if (i >= 0 && i < nAddon) snprintf(base, sizeof base, "%s", addon[i].base);
   r = alternarSemTrava(i);
   pthread_mutex_unlock(&addonTrava);
-  if (base[0] && !ehTeste) sync_sujar_addons(base);
+  if (base[0]) sync_sujar_addons(base);
   return r;
 }
 
