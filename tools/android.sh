@@ -56,6 +56,33 @@ done
 echo "[2/5] arte e fontes -> $EST/assets"
 rm -rf "$EST/assets"; mkdir -p "$EST/assets"
 NUVIO_ARTE_ESTAGIO="build/android/assets/art" bash tools/tizen-art.sh >/dev/null
+# Apenas a build de integracao recebe o endpoint local do Sintonize. O arquivo
+# e gerado no estagio, nunca versionado em deploy/app/art ou publicado em release.
+if [ -n "${NUVIO_TEST_ADDON_BASE_URL:-}" ]; then
+  python3 - "$NUVIO_TEST_ADDON_BASE_URL" "$EST/assets/art/addons.txt" <<'PYTEST'
+from pathlib import Path
+from urllib.parse import urlsplit
+import sys
+
+url = sys.argv[1]
+if not url or any(ch.isspace() for ch in url):
+    raise SystemExit("android.sh: URL de teste invalida")
+try:
+    parsed = urlsplit(url)
+    valid_port = parsed.port is None or 1 <= parsed.port <= 65535
+except ValueError:
+    raise SystemExit("android.sh: URL de teste invalida")
+if (parsed.scheme not in ("http", "https") or not parsed.hostname or
+        not valid_port or parsed.username or parsed.password or
+        parsed.query or parsed.fragment or parsed.path not in ("", "/")):
+    raise SystemExit("android.sh: informe somente a URL-base HTTP(S), sem credenciais, caminho, query ou fragmento")
+Path(sys.argv[2]).write_text(
+    "Sintonize — Teste\\t" + url.rstrip("/") + "\\n",
+    encoding="utf-8",
+)
+print("android.sh: endpoint de teste do Sintonize adicionado ao APK")
+PYTEST
+fi
 mkdir -p "$EST/assets/fonts"
 cp deploy/app/fonts/* "$EST/assets/fonts/"
 mkdir -p "$EST/assets/licencas"
@@ -187,8 +214,17 @@ for a in "${APKS[@]}"; do
     done
     echo "  motor P2P dentro das duas libmain.so"
   fi
-  n=$(printf '%s\n' "$L" | grep -c -E "$SEGREDO" || true)
-  [ "$n" = "0" ] || { echo "android.sh: $a leva $n arquivo(s) de pessoa:" >&2; printf '%s\n' "$L" | grep -E "$SEGREDO" >&2; exit 1; }
+  L_PARA_SEGREDO="$L"
+  if [ -n "${NUVIO_TEST_ADDON_BASE_URL:-}" ]; then
+    esperado=$(printf 'Sintonize — Teste\\t%s' "${NUVIO_TEST_ADDON_BASE_URL%/}")
+    conteudo=$(unzip -p "$a" assets/art/addons.txt 2>/dev/null || true)
+    [ "$conteudo" = "$esperado" ] || { echo "android.sh: arquivo de teste do Sintonize ausente ou inesperado" >&2; exit 1; }
+    # Unica excecao: arquivo gerado com a URL-base validada acima. Todo o
+    # restante continua sujeito ao filtro de arquivos pessoais/credenciais.
+    L_PARA_SEGREDO=$(printf '%s\n' "$L" | grep -vxF 'assets/art/addons.txt' || true)
+  fi
+  n=$(printf '%s\n' "$L_PARA_SEGREDO" | grep -c -E "$SEGREDO" || true)
+  [ "$n" = "0" ] || { echo "android.sh: $a leva $n arquivo(s) de pessoa:" >&2; printf '%s\n' "$L_PARA_SEGREDO" | grep -E "$SEGREDO" >&2; exit 1; }
   python3 tools/android-apk-pages.py "$a"
   echo "ok: $a ($(du -h "$a" | cut -f1))"
   printf '%s\n' "$L" | grep -E '^lib/.*\.so$' | sed 's/^/  /'
