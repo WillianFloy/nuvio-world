@@ -178,17 +178,11 @@ const char *const TXT_FAMILIAS_PT[TXT_FAMILIA_N] = {
 };
 
 static Entrada cache[MAX_LINHAS];
-#ifdef NV_ANDROID
-static void movEsquecer(GLuint tex);
-#endif
 
 static void limparCacheTexto(void) {
   for (int i = 0; i < MAX_LINHAS; i++) {
     if (cache[i].ocupado && cache[i].linha.tex) {
       gfx_tex_esquecer(cache[i].linha.tex);
-#ifdef NV_ANDROID
-      movEsquecer(cache[i].linha.tex);   // T025: a textura vai ser apagada (ver movPos)
-#endif
       glDeleteTextures(1, &cache[i].linha.tex);
     }
     memset(&cache[i], 0, sizeof cache[i]);
@@ -249,19 +243,9 @@ static double msIniQuadro;
 #define TXT_MS_QUADRO  24.0
 #define TXT_MAX_QUADRO 64
 
-#ifdef NV_ANDROID
-static float movDt;             // ms desde o quadro anterior (movEixo, T025)
-#endif
 void txt_novo_quadro(void) {
   rastNesteQuadro = 0; quadroTxt++;
   msIniQuadro = txt_ms;
-#ifdef NV_ANDROID
-  { static Uint32 ant;
-    Uint32 agora = SDL_GetTicks();
-    movDt = ant ? (float)(agora - ant) : 0.0f;
-    if (movDt > 100.0f) movDt = 100.0f;   // pausa longa: no maximo 1 px de folga a desfazer
-    ant = agora; }
-#endif
 }
 static unsigned long relogio = 1;
 int    txt_rasterizadas = 0;
@@ -1589,9 +1573,6 @@ static void fecharCamadaAmpliada(int k) {
     if (cache[i].ocupado && escCamSlot[k] > 0.0f && !strncmp(cache[i].chave, pre, np)) {
       if (cache[i].linha.tex) {
         gfx_tex_esquecer(cache[i].linha.tex);
-#ifdef NV_ANDROID
-        movEsquecer(cache[i].linha.tex);   // T025: a textura vai ser apagada (ver movPos)
-#endif
         glDeleteTextures(1, &cache[i].linha.tex);
       }
       memset(&cache[i], 0, sizeof cache[i]);
@@ -2141,9 +2122,6 @@ static TxtLinha linhaCache(TxtEstilo estilo, const char *s, int r, int g, int b,
   if (cache[slot].ocupado && cache[slot].linha.tex) {
     // avisa o gfx: o nome pode ser reutilizado pelo glGenTextures logo abaixo
     gfx_tex_esquecer(cache[slot].linha.tex);
-#ifdef NV_ANDROID
-    movEsquecer(cache[slot].linha.tex);   // T025: a textura vai ser apagada (ver movPos)
-#endif
     glDeleteTextures(1, &cache[slot].linha.tex);
   }
 
@@ -2775,104 +2753,6 @@ static float encaixa(float v) {
   return (float)((int)(v * e + (v < 0.0f ? -0.5f : 0.5f))) / e;
 }
 
-#ifdef NV_ANDROID
-// TEXTO EM MOVIMENTO (T025). MEDIDO na TCL: o encaixe acima faz o texto andar
-// em degraus de 1 px (hero: ht_entra_dy; fileira: titulo do cartao) enquanto
-// logo, arte e cartao andam em subpixel — descolamento de ate ~0,65 px por
-// quadro e texto "em escada". O encaixe so existe para o texto PARADO ficar
-// nitido; andando, nao ha o que borrar.
-//
-// Quem desenha passa so a posicao final (base + deslocamento animado somados),
-// entao a separacao e feita aqui, no ponto central, por linha: a mesma textura
-// perto da mesma posicao no quadro anterior e "a mesma linha". Cada eixo guarda
-// `e`, a folga entre a posicao pedida e a desenhada (p - desenhada):
-//   parado  : e = p - encaixa(p), isto e, desenha EXATAMENTE encaixa(p) (os
-//             mesmos pixels de sempre);
-//   andando : e fica CONGELADO, entao desenha p - e: acompanha o conteudo em
-//             subpixel, sem arredondar a cada quadro e sem salto no comeco;
-//   parou   : e escorrega ate p - encaixa(p) em MOV_ASSENTA_MS (no maximo 1 px,
-//             sem degrau) e entao volta a ser o encaixe, bit a bit.
-// Linha nova (1o quadro) nasce parada. Fora do Android nada disto existe.
-#define MOV_BALDES   128
-#define MOV_VIAS     16         // copias da MESMA textura (rotulo repetido em varios cartoes)
-#define MOV_IDADE    3          // quadros sem desenhar antes de a linha ser "nova"
-#define MOV_LIMIAR   0.05f      // px de tela por quadro abaixo dos quais esta parado
-#define MOV_ASSENTA_MS 100.0f   // tempo para 1 px de folga voltar ao encaixe
-#define MOV_TOL      64.0f      // unid. de layout: erro maximo da posicao PREVISTA (ver movPos)
-typedef struct { GLuint tex; Uint32 quadro; float x, y, vx, vy, ex, ey, qx, qy, kx, ky; } MovTxt;
-static MovTxt movTab[MOV_BALDES][MOV_VIAS];   // 128 x 16 x 48 B = 96 KB
-static MovTxt *movBalde(GLuint tex) { return movTab[(unsigned)((tex * 2654435761u) >> 8) % MOV_BALDES]; }
-
-// A textura vai ser apagada (despejo do cache, troca de camada): o nome pode ser
-// reaproveitado por OUTRA linha e herdaria a folga desta.
-static void movEsquecer(GLuint tex) {
-  MovTxt *b = movBalde(tex);
-  for (int i = 0; i < MOV_VIAS; i++) if (b[i].tex == tex) memset(&b[i], 0, sizeof b[i]);
-}
-
-// Um eixo. `ant` = posicao pedida no quadro anterior; *e = folga guardada.
-static float movEixo(float p, float ant, float *e, float *k) {
-  float alvo = p - encaixa(p);
-  int anda = fabsf(p - ant) * ESC_T > MOV_LIMIAR;
-  if (!anda) {                                  // parado: a folga volta ao encaixe
-    float d = alvo - *e, v = movDt / (MOV_ASSENTA_MS * ESC_T);
-    if (fabsf(d) <= v) *e = alvo; else *e += d > 0.0f ? v : -v;
-  }
-  // k (estado guardado): 1 assentado, 0 andando (as estampas do contorno e as
-  // copias do peso mantem o espacamento fixo enquanto andam). Ao parar sobe em
-  // RAMPA a partir de 0, na mesma regra de tempo do escorregar (MOV_ASSENTA_MS),
-  // para o espacamento voltar ao do encaixe sem degrau; linha nova nasce com 1.
-  *k = anda ? 0.0f : fminf(1.0f, *k + movDt / MOV_ASSENTA_MS);
-  return *e == alvo ? encaixa(p) : p - *e;
-}
-
-// A posicao em que a linha `tex` pedida em (x, y) e desenhada; k[0], k[1] = 1
-// quando assentada em x, y (0 = no meio do movimento), para o peso e o contorno.
-//
-// CASAMENTO "e a mesma linha do quadro anterior?": a mesma textura pode estar em
-// varios lugares (ano, "Serie", "T1 E1" em cada cartao), entao o criterio e a
-// posicao PREVISTA (onde estava + velocidade que tinha), nao so a proximidade: o
-// erro tem de caber em MOV_TOL + metade da velocidade, pega-se o de MENOR erro, e
-// uma entrada ja usada neste quadro nunca e roubada. Linha que nao casa (cartao
-// que entra, texto que reaparece noutro lugar) nasce parada: desenha o encaixe,
-// como antes.
-static void movPos(GLuint tex, float x, float y, float *ox, float *oy, float *k) {
-  MovTxt *b = movBalde(tex), *m = NULL;
-  float melhor = 1e30f;
-  int i, vaga = -1;
-  for (i = 0; i < MOV_VIAS; i++) {
-    MovTxt *c = &b[i];
-    int velha = !c->tex || (Uint32)quadroTxt - c->quadro > MOV_IDADE;
-    if (c->tex != tex || velha) { if (velha && vaga < 0) vaga = i; continue; }
-    if (c->quadro == (Uint32)quadroTxt) {        // ja desenhada neste quadro
-      if (fabsf(c->x - x) < 0.001f && fabsf(c->y - y) < 0.001f) {   // de novo, igual (outra passada)
-        *ox = c->qx; *oy = c->qy; k[0] = c->kx; k[1] = c->ky; return; }
-      continue;
-    }
-    { float g = (float)((Uint32)quadroTxt - c->quadro);
-      float err = fabsf(x - (c->x + c->vx * g)) + fabsf(y - (c->y + c->vy * g));
-      if (err <= MOV_TOL + 0.5f * (fabsf(c->vx) + fabsf(c->vy)) && err < melhor) { melhor = err; m = c; } }
-  }
-  if (!m) {                                      // linha nova: nasce parada
-    if (vaga < 0) {                              // sem vaga: a mais antiga que nao e deste quadro
-      for (i = 0; i < MOV_VIAS; i++)
-        if (b[i].quadro != (Uint32)quadroTxt && (vaga < 0 || b[i].quadro < b[vaga].quadro)) vaga = i;
-    }
-    if (vaga < 0) { *ox = encaixa(x); *oy = encaixa(y); k[0] = k[1] = 1.0f; return; }
-    m = &b[vaga];
-    memset(m, 0, sizeof *m);
-    m->tex = tex; m->x = x; m->y = y; m->ex = x - encaixa(x); m->ey = y - encaixa(y);
-    m->kx = m->ky = 1.0f;
-  }
-  { float g = (float)((Uint32)quadroTxt - m->quadro);
-    if (m->quadro && g >= 1.0f) { m->vx = (x - m->x) / g; m->vy = (y - m->y) / g; } }
-  m->qx = movEixo(x, m->x, &m->ex, &m->kx);
-  m->qy = movEixo(y, m->y, &m->ey, &m->ky);
-  m->x = x; m->y = y; m->quadro = (Uint32)quadroTxt;
-  *ox = m->qx; *oy = m->qy; k[0] = m->kx; k[1] = m->ky;
-}
-#endif
-
 void txt_desenhar_alpha(TxtLinha l, float x, float y, float alpha) {
   txt_desenhar_tom(l, x, y, 1, 1, 1, alpha);
 }
@@ -2881,22 +2761,10 @@ void txt_desenhar_alpha(TxtLinha l, float x, float y, float alpha) {
 void txt_desenhar_peso(TxtLinha l, float x, float y, float alpha, float peso) {
   if (!l.tex || alpha <= 0.0f) return;
   camadaAtualizar();
-#ifdef NV_ANDROID
-  float x0, y0, k[2];
-  movPos(l.tex, x, y, &x0, &y0, k);   // T025: andando, em subpixel
-  float s1 = encaixa(x + peso * .5f) - encaixa(x), s2 = encaixa(x + peso) - encaixa(x);
-  float d1 = peso > .05f ? (k[0] >= 1.0f ? s1 : peso * .5f + k[0] * (s1 - peso * .5f)) : -1;
-  float d2 = peso > .9f ? (k[0] >= 1.0f ? s2 : peso + k[0] * (s2 - peso)) : -1;
-#else
   float x0 = encaixa(x);
   float d1 = peso > .05f ? encaixa(x + peso * .5f) - x0 : -1;
   float d2 = peso > .9f ? encaixa(x + peso) - x0 : -1;
-#endif
-#ifdef NV_ANDROID
-  GfxRect r = {x0, y0, (float)l.w, (float)l.h};
-#else
   GfxRect r = {x0, encaixa(y), (float)l.w, (float)l.h};
-#endif
   if (camada && l.pw > 0) { r.w = (float)l.pw / ESC_T; r.h = (float)l.ph / ESC_T; }
   float width = r.w;
   r.w += d2 >= 0 ? d2 : (d1 >= 0 ? d1 : 0);
@@ -2913,49 +2781,20 @@ void txt_desenhar_peso(TxtLinha l, float x, float y, float alpha, float peso) {
 // o contorno e composto OPACO num alvo proprio (um GfxMini 1:1 em pixel de
 // tela) e so entao desenhado UMA vez com `alpha`: a cobertura final e a de
 // um unico desenho. Sem FBO (alvo indisponivel) volta ao empilhado de antes.
-#ifdef NV_ANDROID
-// Uma estampa (dx, dy) do contorno, no lugar em que o texto-base (bx, by) foi
-// desenhado: as 8 estampas de UMA linha andam juntas (rastreadas uma vez, pela
-// linha, e nao cada uma), e assentadas caem em encaixa(x + dx) como sempre.
-static void estampaBorda(TxtLinha b, float x, float y, float dx, float dy,
-                         float bx, float by, const float *k, float alpha) {
-  float ex = encaixa(x + dx), ey = encaixa(y + dy);
-  float px = k[0] >= 1.0f ? ex : (bx + dx) + k[0] * (ex - (bx + dx));
-  float py = k[1] >= 1.0f ? ey : (by + dy) + k[1] * (ey - (by + dy));
-  GfxRect r = { px, py, (float)b.w, (float)b.h };
-  camadaAtualizar();
-  if (camada && b.pw > 0) { r.w = (float)b.pw / ESC_T; r.h = (float)b.ph / ESC_T; }
-  gfx_rect(r, b.tex, GFX_TEXTO, 0, 0, 0, 0.0f, 1, 1, 1, alpha);
-}
-#endif
-
 void txt_desenhar_borda(TxtLinha b, float x, float y, int borda, float alpha) {
   static const int dir[8][2] = { {-1,-1}, {0,-1}, {1,-1}, {-1,0}, {1,0}, {-1,1}, {0,1}, {1,1} };
   int i;
   if (borda == 2) { txt_desenhar_alpha(b, x + 4.f, y + 4.f, .82f * alpha); return; }
   if (!b.tex || alpha <= 0.0f) return;
-#ifdef NV_ANDROID
-  float bx, by, bk[2];
-  camadaAtualizar();
-  movPos(b.tex, x, y, &bx, &by, bk);   // T025: a linha andando leva as 8 estampas juntas
-#endif
   const float m = 4.f;  // margem para a estampa de +-2 e o canto AA
   float esc = gfx_px_por_unidade();
   int mw = (int)((b.w + 2.f * m) * esc + 0.5f), mh = (int)((b.h + 2.f * m) * esc + 0.5f);
   if (esc <= 0.0f || mw < 4 || mh < 4 || !gfx_mini_alvo(&bordaMini, mw, mh)) {
-#ifdef NV_ANDROID
-    for (i = 0; i < 8; i++) estampaBorda(b, x, y, dir[i][0] * 2.f, dir[i][1] * 2.f, bx, by, bk, alpha);
-#else
     for (i = 0; i < 8; i++) txt_desenhar_alpha(b, x + dir[i][0] * 2.f, y + dir[i][1] * 2.f, alpha);
-#endif
     return;
   }
   gfx_mini_comecar(&bordaMini, x - m, y - m, esc);
-#ifdef NV_ANDROID
-  for (i = 0; i < 8; i++) estampaBorda(b, x, y, dir[i][0] * 2.f, dir[i][1] * 2.f, bx, by, bk, 1.0f);
-#else
   for (i = 0; i < 8; i++) txt_desenhar_alpha(b, x + dir[i][0] * 2.f, y + dir[i][1] * 2.f, 1.0f);
-#endif
   gfx_mini_terminar();
   gfx_mini_desenhar(&bordaMini, (GfxRect){ x - m, y - m, (float)mw / esc, (float)mh / esc }, 0.0f, alpha);
 }
@@ -2964,13 +2803,7 @@ void txt_desenhar_tom(TxtLinha l, float x, float y, float cr, float cg, float cb
   // Layout probes use alpha zero to measure cached lines without drawing.
   if (!l.tex || alpha <= 0.0f) return;
   camadaAtualizar();
-#ifdef NV_ANDROID
-  float x0, y0, k[2];
-  movPos(l.tex, x, y, &x0, &y0, k);   // T025: andando, em subpixel; parado, encaixa(x), encaixa(y)
-  GfxRect r = { x0, y0, (float)l.w, (float)l.h };
-#else
   GfxRect r = { encaixa(x), encaixa(y), (float)l.w, (float)l.h };
-#endif
   if (camada && l.pw > 0) { r.w = (float)l.pw / ESC_T; r.h = (float)l.ph / ESC_T; }
 #ifdef ESTATVIVO_TESTE
   extern void estatvivo_teste_texto(GfxRect r);
