@@ -77,7 +77,7 @@ if (parsed.scheme not in ("http", "https") or not parsed.hostname or
         parsed.query or parsed.fragment or parsed.path not in ("", "/")):
     raise SystemExit("android.sh: informe somente a URL-base HTTP(S), sem credenciais, caminho, query ou fragmento")
 Path(sys.argv[2]).write_text(
-    "Sintonize — Teste\\t" + url.rstrip("/") + "\\n",
+    "Sintonize — Teste\t" + url.rstrip("/") + "\n",
     encoding="utf-8",
 )
 print("android.sh: endpoint de teste do Sintonize adicionado ao APK")
@@ -216,7 +216,7 @@ for a in "${APKS[@]}"; do
   fi
   L_PARA_SEGREDO="$L"
   if [ -n "${NUVIO_TEST_ADDON_BASE_URL:-}" ]; then
-    esperado=$(printf 'Sintonize — Teste\\t%s' "${NUVIO_TEST_ADDON_BASE_URL%/}")
+    esperado=$(printf 'Sintonize — Teste\t%s' "${NUVIO_TEST_ADDON_BASE_URL%/}")
     conteudo=$(unzip -p "$a" assets/art/addons.txt 2>/dev/null || true)
     [ "$conteudo" = "$esperado" ] || { echo "android.sh: arquivo de teste do Sintonize ausente ou inesperado" >&2; exit 1; }
     # Unica excecao: arquivo gerado com a URL-base validada acima. Todo o
