@@ -47,6 +47,9 @@ typedef struct {
   GLint sub;     // uSub do VS: o pedaco do rect desenhado (gfx_sombra_vazada)
   float subAtual[4];
   GLint din;     // uDin: cor do topo e queda do fundo da Dinamica (GFX_VITRINE_DIN)
+#ifdef NV_ANDROID
+  GLint vitB, vitV;   // uVitB/uVitV (T026): contas do GFX_VITRINE feitas uma vez por desenho
+#endif
   GLint vid[VID_NU];   // os uniforms do GFX_VIDRO (VID_NOMES), postos por gfx_vidro
   GLint giro;    // uGiro do VS: rotacao de grupo (gfx_girar)
   float giroAtual[4];
@@ -374,6 +377,16 @@ static const char *FS_CABECA =
 #endif
   "uniform NV_HPA float uAspect;\n"
   "uniform NV_HPA float uTexAsp;   // w/h da TEXTURA; 0 = nao ajustar\n"
+#ifdef NV_ANDROID
+  // GFX_VITRINE / GFX_VITRINE_CAM (T026): as contas do veu que so dependem do
+  // desenho saem da CPU. Na Mali-G31 (Bifrost, sem pre-calculo de uniform) a
+  // divisao da rampa de baixo era refeita em TODO fragmento. uVitV = (inicio da
+  // rampa de baixo, 1/(1 - inicio), 0,80 * veu, 0,72 * veu). uVitB.x = a
+  // proporcao da textura da camada B (GFX_VITRINE_CAM), em highp como uTexAsp:
+  // o uTexAspB do prefixo e mediump e deslocaria o cover da camada B.
+  "uniform NV_HPA vec4 uVitB;\n"
+  "uniform NV_HPA vec4 uVitV;\n"
+#endif
   "uniform float uForceCover;\n"
   "uniform float uVeuTela;   // GFX_CARD: os veus de borda da tela de perfis, no fragmento (gfx.h)\n"
   "uniform vec4  uJan;\n"
@@ -1384,6 +1397,29 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "void main(){\n"
   "  float m = bordaR(vUv, uRaio, uAspect);\n"
   "  if (m <= 0.001) discard;\n"
+#ifdef NV_ANDROID
+  // T026 (TCL, Mali-G31: a arte do destaque era 7,2 ms de 15,7 parada): as MESMAS
+  // contas, sem o que era refeito em todo fragmento. (1) a rampa de baixo usa
+  // 1/(1 - inicio) pronto (uVitV) em vez de dividir; (2) 1 - clamp(ge + gb -
+  // ge*gb) e (1 - ge)(1 - gb), igual para todo ge e gb; (3) `dentro` so vale
+  // quando ha deslize ou canto (o quad do raio 0 nunca sai de 0..1). O cover
+  // fica TAL QUAL: e ele que fixa onde cada texel cai (e a precisao dele, T019).
+  "  vec2 uv = vec2(vUv.x - uDesliza, vUv.y);\n"
+  "  float dentro = (uDesliza != 0.0 || uRaio > 0.0) ? step(0.0, uv.x) * step(uv.x, 1.0) : 1.0;\n"
+  "  float ra = uAspect / max(uTexAsp, 0.01);\n"
+  "  if (uTexAsp > 0.0) {\n"
+  "    if (ra > 1.0) uv.y = uv.y / ra + uPar.x * (1.0 - 1.0 / ra);\n"
+  "    else          uv.x = (uv.x - 0.5) * ra + 0.5;\n"
+  "  }\n"
+  "  vec3 c = texture2D(uTex, clamp(uv, 0.0, 1.0)).rgb;\n"
+  "  float ge = smoothstep(0.62, 0.0, vUv.x) * uVitV.z;\n"
+  "  float gb = clamp((vUv.y - uVitV.x) * uVitV.y, 0.0, 1.0);\n"
+  "  gb = gb * gb * (3.0 - 2.0 * gb) * uVitV.w;\n"
+  "  c *= clamp((1.0 - ge) * (1.0 - gb), 0.0, 1.0);\n"
+  "  float d = smoothstep(0.66, 1.0, vUv.y);\n"
+  "  float a = uCor.a * m * dentro * (1.0 - uPar.y * d * d);\n"
+  "  gl_FragColor = (uLeve > 0.5 && a > 0.5) ? vec4(c, a) : nv_dither(c, a);\n"   // see GFX_VITRINE_DIN
+#else
   "  vec2 uv = vec2(vUv.x - uDesliza, vUv.y);\n"
   "  float dentro = step(0.0, uv.x) * step(uv.x, 1.0);\n"
   "  float ra = uAspect / max(uTexAsp, 0.01);\n"
@@ -1398,6 +1434,7 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  float d = smoothstep(0.66, 1.0, vUv.y);\n"
   "  float a = uCor.a * m * dentro * (1.0 - uPar.y * d * d);\n"
   "  gl_FragColor = (uLeve > 0.5 && a > 0.5) ? vec4(c, a) : nv_dither(c, a);\n"   // see GFX_VITRINE_DIN
+#endif
   "}\n",
 
   // GFX_FUNDO_DIN — ver gfx.h. SO COR: um degrade vertical de uma cor so. O
@@ -1783,6 +1820,54 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   [GFX_COPIA_EASU] = NV_EASU_SHADER,
   [GFX_COPIA_LANCZOS] = NV_LANCZOS_SHADER,
   [GFX_RCAS] = NV_RCAS_SHADER,
+#ifdef NV_ANDROID
+  // GFX_VITRINE_CAM (T026) — o crossfade do GFX_VITRINE numa passada: o que era
+  // "B (a arte que sai) com alfa aB, depois A (a que entra) com alfa aA", cada
+  // uma com o corpo do GFX_VITRINE, sai de UM fragmento. O veu (ge, gb) e o
+  // esvanecer da base (d) dependem so da posicao, entao valem para as duas.
+  // Programa proprio (nao um ramo no do GFX_VITRINE: registradores, ver
+  // GFX_HERO_CAM). A conta do blend, na ordem das duas passadas:
+  //   dst' = dA*aA + (dB*aB + dst*(1-aB))*(1-aA)
+  //        = (dA*aA + dB*aB*(1-aA)) + dst*(1-aA)*(1-aB)
+  // que e o blend SRC_ALPHA/ONE_MINUS_SRC_ALPHA de UMA saida com alfa
+  // aC = aA + aB*(1-aA) e cor (dA*aA + dB*aB*(1-aA)) / aC. Cada camada passa
+  // pelo mesmo dither (o mesmo ruido: e funcao do pixel) e pelo mesmo ramo de
+  // efeitos leves do corpo do GFX_VITRINE. Sem deslize (gfx_vitrine_camadas
+  // recusa) e sem o esvanecer horizontal (recusa tambem: multiplicar o alfa
+  // combinado nao e o mesmo que multiplicar o de cada camada).
+  [GFX_VITRINE_CAM] =
+  // O cover de cada camada e o do corpo do GFX_VITRINE, conta por conta.
+  "vec2 nvVitUv(vec2 uv, NV_HPA float tasp){\n"
+  "  float ra = uAspect / max(tasp, 0.01);\n"
+  "  if (tasp > 0.0) {\n"
+  "    if (ra > 1.0) uv.y = uv.y / ra + uPar.x * (1.0 - 1.0 / ra);\n"
+  "    else          uv.x = (uv.x - 0.5) * ra + 0.5;\n"
+  "  }\n"
+  "  return uv;\n"
+  "}\n"
+  "void main(){\n"
+  "  float m = bordaR(vUv, uRaio, uAspect);\n"
+  "  if (m <= 0.001) discard;\n"
+  "  vec2 q = vec2(vUv.x, vUv.y);\n"
+  "  float dentro = uRaio > 0.0 ? step(0.0, q.x) * step(q.x, 1.0) : 1.0;\n"
+  "  vec3 cA = texture2D(uTex, clamp(nvVitUv(q, uTexAsp), 0.0, 1.0)).rgb;\n"
+  "  vec3 cB = texture2D(uTexB, clamp(nvVitUv(q, uVitB.x), 0.0, 1.0)).rgb;\n"
+  "  float ge = smoothstep(0.62, 0.0, vUv.x) * uVitV.z;\n"
+  "  float gb = clamp((vUv.y - uVitV.x) * uVitV.y, 0.0, 1.0);\n"
+  "  gb = gb * gb * (3.0 - 2.0 * gb) * uVitV.w;\n"
+  "  float v = clamp((1.0 - ge) * (1.0 - gb), 0.0, 1.0);\n"
+  "  cA *= v; cB *= v;\n"
+  "  float d = smoothstep(0.66, 1.0, vUv.y);\n"
+  "  float s = m * dentro * (1.0 - uPar.y * d * d);\n"
+  "  float aA = uCor.a * s, aB = uAlfaB * s;\n"
+  "  float n = ((uLeve > 0.5 ? nv_ruido_leve() : nv_ruido()) - 0.5) * (1.0 / 255.0);\n"
+  "  vec3 dA = (uLeve > 0.5 && aA > 0.5) ? cA : clamp(cA + n / max(aA, 0.004), 0.0, 1.0);\n"
+  "  vec3 dB = (uLeve > 0.5 && aB > 0.5) ? cB : clamp(cB + n / max(aB, 0.004), 0.0, 1.0);\n"
+  "  float kB = aB * (1.0 - aA);\n"
+  "  float aC = aA + kB;\n"
+  "  gl_FragColor = vec4((dA * aA + dB * kB) / max(aC, 0.0001), aC);\n"
+  "}\n",
+#endif
 };
 
 // Cada corpo declara o que usa; montar so o necessario mantem o shader enxuto.
@@ -1828,6 +1913,9 @@ static const struct { int sdf, cover; } PRECISA[GFX_NMODOS] = {
   {0,0},   /* GFX_COPIA_NITIDA */
   {0,0}, {0,0}, {0,0},   /* GFX_COPIA_EASU, GFX_COPIA_LANCZOS, GFX_RCAS */
   {0,0}    /* GFX_HDR_OUTPUT */
+#ifdef NV_ANDROID
+  , {1,0}  /* GFX_VITRINE_CAM — o do GFX_VITRINE */
+#endif
 };
 
 static GLuint compila(GLenum tipo, const char *src) {
@@ -1914,6 +2002,10 @@ static int progMontar(int m) {
   progs[m].giro   = glGetUniformLocation(p, "uGiro");
   progs[m].din    = glGetUniformLocation(p, "uDin");
   progs[m].veuLut = glGetUniformLocation(p, "uVeuLut");
+#ifdef NV_ANDROID
+  progs[m].vitB   = glGetUniformLocation(p, "uVitB");
+  progs[m].vitV   = glGetUniformLocation(p, "uVitV");
+#endif
   for (int v = 0; v < VID_NU; v++) progs[m].vid[v] = glGetUniformLocation(p, VID_NOMES[v]);
   progs[m].altAtual = -1.0f;
   progs[m].telaAtual[0] = NV_TELA_W; progs[m].telaAtual[1] = NV_TELA_H;
@@ -1988,6 +2080,12 @@ int gfx_iniciar(void) {
     if (m == GFX_VIDRO || m >= GFX_COPIA_EASU) continue;   // sob demanda: progMontar em gfx_rect
     if (!progMontar(m)) return 0;
   }
+#ifdef NV_ANDROID
+  // O crossfade do destaque numa passada: montado aqui (e nao sob demanda) para
+  // o primeiro cruzamento da Home nao pagar o link. Se falhar, progs[].prog
+  // fica 0 e gfx_vitrine_camadas recusa: o caminho de duas passadas segue valendo.
+  if (!progMontar(GFX_VITRINE_CAM)) progs[GFX_VITRINE_CAM].prog = 0;
+#endif
   glUseProgram(progs[GFX_CARD].prog);
   progAtual = GFX_CARD;
   veuLutGarantir();
@@ -2317,6 +2415,9 @@ static int vidroFundoModo(GfxRect r, GfxModo m) {
     1ull << GFX_BRILHO_TOPO | 1ull << GFX_LUZ | 1ull << GFX_CEU | 1ull << GFX_AMBIENTE | 1ull << GFX_VITRINE |
     1ull << GFX_FUNDO_DIN | 1ull << GFX_HERO_CAM | 1ull << GFX_HERO_CHEIO_CAM | 1ull << GFX_VEU_CSS |
     1ull << GFX_VITRINE_DIN | 1ull << GFX_PALCO_ARTE;
+#ifdef NV_ANDROID
+  if (m == GFX_VITRINE_CAM) return 1;   // o crossfade do GFX_VITRINE: fundo, como ele
+#endif
   return ((FUNDO >> (unsigned)m) & 1ull) ||
          (m != GFX_VIDRO && r.x <= 0.0f && r.y <= 0.0f && r.x + r.w >= NV_TELA_W && r.y + r.h >= NV_TELA_H);
 }
@@ -2791,6 +2892,9 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
     comAmb = nv_ambiente_forca > 0.001f;
   }
   if (modo == GFX_VITRINE_DIN) opaco = 1;
+#ifdef NV_ANDROID
+  if (modo == GFX_VITRINE_CAM) duplo = 1;   // so a camada B; a passada segue misturada (o fundo aparece sob a base)
+#endif
   cheia = !giroOn && r.x <= 0.0f && r.y <= 0.0f && r.x + r.w >= NV_TELA_W && r.y + r.h >= NV_TELA_H;
   // COR CHAPADA DE TELA CHEIA, canto vivo e alfa 1 (o fundo opaco que varias
   // telas pintam por cima do clear): e um glClear com essa cor — o mesmo
@@ -2909,6 +3013,14 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
   }
   if (P->vaza >= 0)   glUniform1f(P->vaza, nv_ambiente_forca > 0.001f ? 1.0f : 0.0f);
   if (P->din >= 0)    glUniform4f(P->din, din[0], din[1], din[2], din[3]);
+#ifdef NV_ANDROID
+  if (P->vitV >= 0) {   // GFX_VITRINE / GFX_VITRINE_CAM: as contas do veu, uma vez (T026)
+    float e0 = cr > 0.0f ? cr : 0.38f, span = 1.0f - e0, v[4];
+    v[0] = e0; v[1] = 1.0f / (span > 0.0001f ? span : 0.0001f); v[2] = 0.80f * foco; v[3] = 0.72f * foco;
+    glUniform4fv(P->vitV, 1, v);
+    if (P->vitB >= 0) glUniform4f(P->vitB, duplo ? camAspB : 0.0f, 0.0f, 0.0f, 0.0f);
+  }
+#endif
   if (duplo) {
     glUniform1f(P->texAspB, camAspB);
     glUniform1f(P->alfaB, camAlfaB * gfx_opacidade_grupo);
@@ -3091,6 +3203,36 @@ int gfx_hero_camadas(GfxRect r, GfxModo modo, GLuint texA, float aspA, float alf
   glActiveTexture(GL_TEXTURE0);
   return 1;
 }
+#ifdef NV_ANDROID
+// O CROSSFADE DO GFX_VITRINE NUMA PASSADA (T026). MEDIDO na TCL (Mali-G31, GPU
+// timer, Home Padrao): a arte do destaque sozinha era 7,2 ms de 15,7 parada e 10,0
+// de 19,3 rolando — o preenchimento do GFX_VITRINE DOBRAVA (0,49 -> 0,98 telas)
+// porque, a cada troca de foco, a arte que sai e a que entra eram DUAS passadas
+// do mesmo retangulo (o gfx_hero_camadas so atende GFX_HERO/GFX_HERO_CHEIO). Aqui
+// as duas saem de um fragmento so (corpo em FS_CORPO[GFX_VITRINE_CAM]): o mesmo
+// pixel a menos do arredondamento do mixer de 8 bits. Devolve 0 SEM desenhar nos
+// casos em que a conta de um fragmento nao e a das duas passadas: deslize,
+// esvanecer horizontal (multiplica o alfa de cada passada), rotacao de grupo,
+// miniatura, snapshot, modo desligado, programa ausente.
+int gfx_vitrine_camadas(GfxRect r, GLuint texA, float aspA, float alfaA,
+                        GLuint texB, float aspB, float alfaB,
+                        float veu, float ancora, float dissolve, float raio, float veuIni) {
+  const Programa *P = &progs[GFX_VITRINE_CAM];
+  if (!texA || !texB) return 0;
+  if (!P->prog || P->texB < 0 || P->vitV < 0) return 0;
+  if (snapAtivo || giroOn || miniAtiva || fadeOn || gfx_desliza_atual != 0.0f) return 0;
+  if (gfx_modos_desligados && ((gfx_modos_desligados >> (unsigned)GFX_VITRINE) & 1ull)) return 0;
+  camTexB = texB; camAspB = aspB; camAlfaB = alfaB;
+  gfx_tex_aspect_atual = aspA;
+  gfx_rect(r, texA, GFX_VITRINE_CAM, veu, ancora, dissolve, raio, veuIni, 0, 0, alfaA);
+  gfx_tex_aspect_atual = 0.0f;
+  // Solta a camada B da unidade 2 (ver gfx_hero_camadas).
+  glActiveTexture(GL_TEXTURE2);
+  glBindTexture(GL_TEXTURE_2D, 0);
+  glActiveTexture(GL_TEXTURE0);
+  return 1;
+}
+#endif
 // A LUZ DA "DINAMICA IMERSIVA" E ASSADA NUM QUADRO PEQUENO. MEDIDO na C9 do
 // dono em 26/09/2026: com o tema ligado a home parada caia para 34 fps, pior
 // quadro 50 ms — o GFX_AMBIENTE rodava quatro smoothstep, um hash e highp em

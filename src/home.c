@@ -6190,6 +6190,17 @@ static void desenhaHero(Uint32 agora, float saida) {
     if (heroArtePlana(ci, arteA, &aspA) && heroArtePlana(cAnt, arteB, &aspB))
       camadas = gfx_hero_camadas(r, modoHero, tAtu, aspA, anim_suave(heroEntra) * aArte,
                                  tAnt, aspB, anim_suave(heroSai) * aArte);
+#ifdef NV_ANDROID
+    // T026: o destaque do Padrao/Dinamica (GFX_VITRINE) tambem cruza numa passada
+    // so. Antes eram duas telas do shader mais caro da Home (fill 0,49 -> 0,98).
+    // Abaixo de 0,004 desenhaArteHero nao desenha a camada: mesmo corte aqui.
+    if (!camadas && modoHero == GFX_VITRINE &&
+        anim_suave(heroEntra) * aArte > 0.004f && anim_suave(heroSai) * aArte > 0.004f &&
+        heroArtePlana(ci, arteA, &aspA) && heroArtePlana(cAnt, arteB, &aspB))
+      camadas = gfx_vitrine_camadas(r, tAtu, aspA, anim_suave(heroEntra) * aArte,
+                                    tAnt, aspB, anim_suave(heroSai) * aArte,
+                                    vitVeu, vitAncora, vitDissolve, vitRaio, vitVeuIni);
+#endif
   }
   if (camadas) {
   } else if (tAnt) {

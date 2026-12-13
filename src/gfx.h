@@ -293,7 +293,15 @@ typedef enum {
   GFX_COPIA_LANCZOS = 51,  // Lanczos3
   GFX_RCAS = 52,           // FSR 1 RCAS (sharpening after upscale)
   GFX_HDR_OUTPUT = 53,     // Final SDR UI to HDR conversion; preserves all color accuracy
+#ifdef NV_ANDROID
+  // GFX_VITRINE_CAM (T026, so TV) — o crossfade do GFX_VITRINE (a arte que sai
+  // e a que entra) numa passada so, como GFX_HERO_CAM faz com o GFX_HERO. Nao
+  // se pede direto: gfx_vitrine_camadas. Montado em gfx_iniciar, nao sob demanda.
+  GFX_VITRINE_CAM = 54,
+  GFX_NMODOS = 55
+#else
   GFX_NMODOS = 54
+#endif
 } GfxModo;
 
 typedef struct {
@@ -671,6 +679,16 @@ void gfx_sombra_sob(GfxRect s, float foco, float parx, float raio, float cr, flo
 // se nao puder garantir o mesmo pixel do caminho em duas passadas.
 int gfx_hero_camadas(GfxRect r, GfxModo modo, GLuint texA, float aspA, float alfaA,
                      GLuint texB, float aspB, float alfaB);
+#ifdef NV_ANDROID
+// O crossfade do GFX_VITRINE numa passada so (T026): `texB` (alfaB) e a arte que
+// sai, `texA` (alfaA) a que entra, com os parametros do GFX_VITRINE de
+// gfx_rect (veu = foco, ancora = parx, dissolve = pary, raio, veuIni = cr).
+// Devolve 0 SEM desenhar quando nao pode garantir o mesmo pixel das duas
+// passadas (quem chama segue pelo caminho de sempre).
+int gfx_vitrine_camadas(GfxRect r, GLuint texA, float aspA, float alfaA,
+                        GLuint texB, float aspB, float alfaB,
+                        float veu, float ancora, float dissolve, float raio, float veuIni);
+#endif
 // A luz ambiente do tema "Dinâmica imersiva", tela cheia, com `alfa` a mais
 // por cima da forca que corviva ja anima. Nao desenha nada fora dele: o custo
 // e zero nos outros temas. main.c chama logo depois do glClear.
