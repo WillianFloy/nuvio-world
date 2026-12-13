@@ -32,7 +32,7 @@ jobs:
       NUVIO_ANDROID_CACHE: /home/runner/.cache/nuvio-android
       CARGO_HOME: /home/runner/.cargo
       RUSTUP_HOME: /home/runner/.rustup
-      NUVIO_TEST_ADDON_BASE_URL: ${{ inputs.addon_base_url || vars.SINTONIZE_TEST_ADDON_BASE_URL || 'http://192.168.0.104:7000' }}
+      NUVIO_TEST_ADDON_BASE_URL: ${{ github.event.inputs.addon_base_url || vars.SINTONIZE_TEST_ADDON_BASE_URL || 'http://192.168.0.104:7000' }}
 
     steps:
       - name: Checkout test branch
@@ -106,11 +106,11 @@ jobs:
           APK="build/android/Nuvio-2.0.8-android-lite-armv7-debug.apk"
           BT="$ANDROID_HOME/build-tools/35.0.0"
           test -s "$APK"
-          PACKAGE=$("$BT/aapt" dump badging "$APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p")
+          PACKAGE=$("$BT/aapt" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/\\1/p")
           test "$PACKAGE" = "space.nuvio.nativelegacy.strictdebug"
-          printf '%s\\n' "$("$BT/aapt" dump badging "$APK")" | grep -F "versionName='2.0.8-strictdebug'" >/dev/null
+          printf '%s\n' "$("$BT/aapt" dump badging "$APK")" | grep -F "versionName='2.0.8-strictdebug'" >/dev/null
           ACTUAL=$(unzip -p "$APK" assets/art/addons.txt)
-          EXPECTED=$(printf 'Sintonize — Teste\\t%s' "${NUVIO_TEST_ADDON_BASE_URL%/}")
+          EXPECTED=$(printf 'Sintonize — Teste\t%s' "${NUVIO_TEST_ADDON_BASE_URL%/}")
           test "$ACTUAL" = "$EXPECTED"
           echo "APK de teste verificado: identidade debug separada e addon Sintonize presente."
 
