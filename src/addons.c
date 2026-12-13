@@ -543,9 +543,11 @@ static int definirListaSemTrava(const AddonRemoto *nova, int n) {
   int i, aceitos = 0, dup = 0;
 #ifdef NV_SINTONIZE_TEST
   char sintonizeTesteBase[NV_ADDON_URL_MAX] = "";
+  int sintonizeTesteAtivo = 1;
   for (i = 0; i < nAddon; i++) {
     if (!strcmp(addon[i].nome, "Sintonize — Teste")) {
       snprintf(sintonizeTesteBase, sizeof sintonizeTesteBase, "%s", addon[i].base);
+      sintonizeTesteAtivo = addon[i].ativo;
       break;
     }
   }
@@ -614,7 +616,7 @@ static int definirListaSemTrava(const AddonRemoto *nova, int n) {
     addon[nAddon].fonte = 1;
     addon[nAddon].catalogo = 1;
     addon[nAddon].legenda = 1;
-    addon[nAddon].ativo = 1;
+    addon[nAddon].ativo = sintonizeTesteAtivo;
     nAddon++;
     printf("[addons] addon demonstrativo Sintonize preservado para teste\n");
   }
@@ -646,6 +648,10 @@ static int definirListaSemTrava(const AddonRemoto *nova, int n) {
 int addons_exportar(AddonRemoto *saida, int max) {
   int i, k = 0;
   for (i = 0; i < nAddon && k < max; i++) {
+#ifdef NV_SINTONIZE_TEST
+    // O addon temporario nunca e gravado na conta real do Nuvio.
+    if (!strcmp(addon[i].nome, "Sintonize — Teste")) continue;
+#endif
     snprintf(saida[k].nome, sizeof saida[k].nome, "%s", addon[i].nome);
     snprintf(saida[k].url, sizeof saida[k].url, "%s", addon[i].base);
     saida[k].ativo = addon[i].ativo;
@@ -3704,13 +3710,18 @@ int addons_adicionar(const char *nome, const char *urlManifest) {
 }
 
 int addons_alternar(int i) {
-  int r;
+  int r, ehTeste = 0;
   char base[NV_ADDON_URL_MAX] = "";
   pthread_mutex_lock(&addonTrava);
-  if (i >= 0 && i < nAddon) snprintf(base, sizeof base, "%s", addon[i].base);
+  if (i >= 0 && i < nAddon) {
+    snprintf(base, sizeof base, "%s", addon[i].base);
+#ifdef NV_SINTONIZE_TEST
+    ehTeste = !strcmp(addon[i].nome, "Sintonize — Teste");
+#endif
+  }
   r = alternarSemTrava(i);
   pthread_mutex_unlock(&addonTrava);
-  if (base[0]) sync_sujar_addons(base);
+  if (base[0] && !ehTeste) sync_sujar_addons(base);
   return r;
 }
 
