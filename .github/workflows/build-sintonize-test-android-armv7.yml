@@ -106,7 +106,7 @@ jobs:
           APK="build/android/Nuvio-2.0.8-android-lite-armv7-debug.apk"
           BT="$ANDROID_HOME/build-tools/35.0.0"
           test -s "$APK"
-          PACKAGE=$("$BT/aapt" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/\\1/p")
+          PACKAGE=$("$BT/aapt" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
           test "$PACKAGE" = "space.nuvio.nativelegacy.strictdebug"
           printf '%s\n' "$("$BT/aapt" dump badging "$APK")" | grep -F "versionName='2.0.8-strictdebug'" >/dev/null
           ACTUAL=$(unzip -p "$APK" assets/art/addons.txt)
