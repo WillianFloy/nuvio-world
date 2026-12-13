@@ -2793,10 +2793,6 @@ static float encaixa(float v) {
 //   parou   : e escorrega ate p - encaixa(p) em MOV_ASSENTA_MS (no maximo 1 px,
 //             sem degrau) e entao volta a ser o encaixe, bit a bit.
 // Linha nova (1o quadro) nasce parada. Fora do Android nada disto existe.
-// T025 diagnostico: remover (liga o log "[mov]" de movPos; o build oficial nao deve ter isto)
-#ifndef NV_MOV_DIAG
-#define NV_MOV_DIAG
-#endif
 #define MOV_BALDES   128
 #define MOV_VIAS     16         // copias da MESMA textura (rotulo repetido em varios cartoes)
 #define MOV_IDADE    3          // quadros sem desenhar antes de a linha ser "nova"
@@ -2840,28 +2836,9 @@ static float movEixo(float p, float ant, float *e, float *k) {
 // uma entrada ja usada neste quadro nunca e roubada. Linha que nao casa (cartao
 // que entra, texto que reaparece noutro lugar) nasce parada: desenha o encaixe,
 // como antes.
-#ifdef NV_MOV_DIAG
-static int movDw, movDh;   // tamanho (unid. de layout) da linha em movPos, para o log
-#define MOV_DIAG_TAM(l) (movDw = (l).w, movDh = (l).h)
-#else
-#define MOV_DIAG_TAM(l) ((void)0)
-#endif
 static void movPos(GLuint tex, float x, float y, float *ox, float *oy, float *k) {
   MovTxt *b = movBalde(tex), *m = NULL;
   float melhor = 1e30f;
-#ifdef NV_MOV_DIAG
-  float irma = 1e30f;
-  // quantas vezes ESTA textura chega aqui no quadro (2+ = desenhada 2x: outra passada ou outro lugar)
-  { static struct { GLuint tex; unsigned long q; int n; } cont[96];
-    static unsigned long qCont; static int nCont, nAviso;
-    int j, achou = -1;
-    if (qCont != (unsigned long)quadroTxt) { qCont = (unsigned long)quadroTxt; nCont = 0; nAviso = 0; }
-    for (j = 0; j < nCont; j++) if (cont[j].tex == tex) { achou = j; break; }
-    if (achou < 0 && nCont < 96) { achou = nCont++; cont[achou].tex = tex; cont[achou].n = 0; }
-    if (achou >= 0 && ++cont[achou].n == 2 && nAviso < 6) {
-      nAviso++;
-      printf("[mov] 2x q=%lu tex=%u %dx%d 2a-chamada p=(%.2f,%.2f)\n", (unsigned long)quadroTxt, (unsigned)tex, movDw, movDh, x, y); } }
-#endif
   int i, vaga = -1;
   for (i = 0; i < MOV_VIAS; i++) {
     MovTxt *c = &b[i];
@@ -2874,23 +2851,8 @@ static void movPos(GLuint tex, float x, float y, float *ox, float *oy, float *k)
     }
     { float g = (float)((Uint32)quadroTxt - c->quadro);
       float err = fabsf(x - (c->x + c->vx * g)) + fabsf(y - (c->y + c->vy * g));
-#ifdef NV_MOV_DIAG
-      if (err < irma) irma = err;
-#endif
       if (err <= MOV_TOL + 0.5f * (fabsf(c->vx) + fabsf(c->vy)) && err < melhor) { melhor = err; m = c; } }
   }
-#ifdef NV_MOV_DIAG
-  // Diagnostico (compilar com -DNV_MOV_DIAG): linha que NAO casou com a propria entrada
-  // do quadro anterior (irma = menor erro entre as entradas da mesma textura que sobraram)
-  // ou que ficou sem vaga. Poucas linhas por quadro; nada disto existe no build normal.
-  { static unsigned long qDiag; static int nDiag;
-    if (qDiag != (unsigned long)quadroTxt) { qDiag = (unsigned long)quadroTxt; nDiag = 0; }
-    if (!m && nDiag < 6 && (irma < 1e29f || vaga < 0)) {
-      nDiag++;
-      printf("[mov] %s q=%lu tex=%u %dx%d p=(%.2f,%.2f) irma-err=%.2f vaga=%d\n",
-             irma < 1e29f ? "nao-casou" : "balde-cheio", (unsigned long)quadroTxt, (unsigned)tex, movDw, movDh,
-             x, y, irma < 1e29f ? irma : -1.0f, vaga); } }
-#endif
   if (!m) {                                      // linha nova: nasce parada
     if (vaga < 0) {                              // sem vaga: a mais antiga que nao e deste quadro
       for (i = 0; i < MOV_VIAS; i++)
@@ -2908,17 +2870,6 @@ static void movPos(GLuint tex, float x, float y, float *ox, float *oy, float *k)
   m->qy = movEixo(y, m->y, &m->ey, &m->ky);
   m->x = x; m->y = y; m->quadro = (Uint32)quadroTxt;
   *ox = m->qx; *oy = m->qy; k[0] = m->kx; k[1] = m->ky;
-#ifdef NV_MOV_DIAG
-  // Linhas casadas que andam (velocidade > 0,05 unid./quadro) ou ainda escorregam (k < 1): sem log em repouso.
-  if (fabsf(m->vx) + fabsf(m->vy) > 0.05f || m->kx < 1.0f || m->ky < 1.0f) {
-    static unsigned long qMov; static int nMov;
-    if (qMov != (unsigned long)quadroTxt) { qMov = (unsigned long)quadroTxt; nMov = 0; }
-    if (nMov < 12) {
-      nMov++;
-      printf("[mov] mov q=%lu tex=%u %dx%d p=(%.2f,%.2f) o=(%.2f,%.2f) e=(%.3f,%.3f) k=(%.2f,%.2f) v=(%.2f,%.2f)\n",
-             (unsigned long)quadroTxt, (unsigned)tex, movDw, movDh, x, y, m->qx, m->qy, m->ex, m->ey,
-             m->kx, m->ky, m->vx, m->vy); } }
-#endif
 }
 #endif
 
@@ -2932,7 +2883,6 @@ void txt_desenhar_peso(TxtLinha l, float x, float y, float alpha, float peso) {
   camadaAtualizar();
 #ifdef NV_ANDROID
   float x0, y0, k[2];
-  MOV_DIAG_TAM(l);
   movPos(l.tex, x, y, &x0, &y0, k);   // T025: andando, em subpixel
   float s1 = encaixa(x + peso * .5f) - encaixa(x), s2 = encaixa(x + peso) - encaixa(x);
   float d1 = peso > .05f ? (k[0] >= 1.0f ? s1 : peso * .5f + k[0] * (s1 - peso * .5f)) : -1;
@@ -2987,7 +2937,6 @@ void txt_desenhar_borda(TxtLinha b, float x, float y, int borda, float alpha) {
 #ifdef NV_ANDROID
   float bx, by, bk[2];
   camadaAtualizar();
-  MOV_DIAG_TAM(b);
   movPos(b.tex, x, y, &bx, &by, bk);   // T025: a linha andando leva as 8 estampas juntas
 #endif
   const float m = 4.f;  // margem para a estampa de +-2 e o canto AA
@@ -3017,7 +2966,6 @@ void txt_desenhar_tom(TxtLinha l, float x, float y, float cr, float cg, float cb
   camadaAtualizar();
 #ifdef NV_ANDROID
   float x0, y0, k[2];
-  MOV_DIAG_TAM(l);
   movPos(l.tex, x, y, &x0, &y0, k);   // T025: andando, em subpixel; parado, encaixa(x), encaixa(y)
   GfxRect r = { x0, y0, (float)l.w, (float)l.h };
 #else
