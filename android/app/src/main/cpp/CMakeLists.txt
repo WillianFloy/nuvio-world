@@ -113,7 +113,7 @@ file(GLOB NUVIO_SRC CONFIGURE_DEPENDS "${NUVIO_RAIZ}/src/*.c" "${NUVIO_RAIZ}/src
 list(FILTER NUVIO_SRC EXCLUDE REGEX "/(video_tizen|video_tpk|tpk)\\.c$")
 add_library(main SHARED ${NUVIO_SRC})
 target_include_directories(main PRIVATE "${NUVIO_RAIZ}/src" "${CMAKE_BINARY_DIR}/inc")
-target_compile_definitions(main PRIVATE NV_ANDROID NV_TOUCH_UI)
+target_compile_definitions(main PRIVATE NV_ANDROID NV_TOUCH_UI NV_SINTONIZE_TEST)
 option(NV_APK_LITE "Build Lite APK updater identity" OFF)
 if(NV_APK_LITE)
   target_compile_definitions(main PRIVATE NV_APK_LITE)
