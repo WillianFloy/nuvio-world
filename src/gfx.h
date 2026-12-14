@@ -298,7 +298,17 @@ typedef enum {
   // e a que entra) numa passada so, como GFX_HERO_CAM faz com o GFX_HERO. Nao
   // se pede direto: gfx_vitrine_camadas. Montado em gfx_iniciar, nao sob demanda.
   GFX_VITRINE_CAM = 54,
-  GFX_NMODOS = 55
+  // O GFX_VITRINE ASSADO (T026, parte 2, so TV): a arte + o veu + o esvanecer da
+  // base de um destaque PARADO saem uma vez numa textura RGBA16F do tamanho dele
+  // (GFX_VITRINE_ASSA) e, a cada quadro, um quad so le essa textura e aplica o
+  // alfa e o dither (GFX_VITRINE_TEX; o crossfade de duas artes assadas e o
+  // GFX_VITRINE_TEX2). Ninguem os pede direto: gfx_rect troca o GFX_VITRINE e o
+  // GFX_VITRINE_CAM por eles quando pode garantir o mesmo pixel; senao segue o
+  // caminho de sempre.
+  GFX_VITRINE_ASSA = 55,
+  GFX_VITRINE_TEX = 56,
+  GFX_VITRINE_TEX2 = 57,
+  GFX_NMODOS = 58
 #else
   GFX_NMODOS = 54
 #endif

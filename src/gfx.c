@@ -60,6 +60,12 @@ typedef struct {
 } Programa;
 static Programa progs[GFX_NMODOS];
 static int progAtual = -1;
+#ifdef NV_ANDROID
+static void vitEsquecerFonte(GLuint tex);
+static void vitLiberar(void);
+static void vitNovoQuadro(void);
+static int vitPronto, vitFmt = -1;   // destaque assado (T026, parte 2): programas prontos; RGBA16F -1 nao testado, 0 sem suporte, 1 ok
+#endif
 // Proporcao da textura corrente, para o "cover". Fica global porque o desenho e
 // imediato: quem chama define antes de cada rect com textura.
 float gfx_tex_aspect_atual = 0.0f;
@@ -1867,6 +1873,57 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  float aC = aA + kB;\n"
   "  gl_FragColor = vec4((dA * aA + dB * kB) / max(aC, 0.0001), aC);\n"
   "}\n",
+
+  // GFX_VITRINE_ASSA (T026, parte 2) — a PASSADA DE ASSAR: o corpo do GFX_VITRINE
+  // ate o veu, SEM o dither, o alfa do chamador e o canto (so se assa raio 0 e sem
+  // deslize: m = dentro = 1). Sai (cor com o veu, esvanecer da base) CRU, sem
+  // mistura, numa textura RGBA16F: o dither de 1/255 so funciona sobre um valor
+  // mais fino que 8 bits (em RGBA8 o ruido de meio degrau arredondava de volta
+  // para o mesmo degrau e a faixa do veu voltava), e ele depende de gl_FragCoord,
+  // entao fica no quad final. O cover e o do GFX_VITRINE, conta por conta.
+  [GFX_VITRINE_ASSA] =
+  "void main(){\n"
+  "  vec2 uv = vec2(vUv.x, vUv.y);\n"
+  "  float ra = uAspect / max(uTexAsp, 0.01);\n"
+  "  if (uTexAsp > 0.0) {\n"
+  "    if (ra > 1.0) uv.y = uv.y / ra + uPar.x * (1.0 - 1.0 / ra);\n"
+  "    else          uv.x = (uv.x - 0.5) * ra + 0.5;\n"
+  "  }\n"
+  "  vec3 c = texture2D(uTex, clamp(uv, 0.0, 1.0)).rgb;\n"
+  "  float ge = smoothstep(0.62, 0.0, vUv.x) * uVitV.z;\n"
+  "  float gb = clamp((vUv.y - uVitV.x) * uVitV.y, 0.0, 1.0);\n"
+  "  gb = gb * gb * (3.0 - 2.0 * gb) * uVitV.w;\n"
+  "  c *= clamp((1.0 - ge) * (1.0 - gb), 0.0, 1.0);\n"
+  "  float d = smoothstep(0.66, 1.0, vUv.y);\n"
+  "  gl_FragColor = vec4(c, 1.0 - uPar.y * d * d);\n"
+  "}\n",
+
+  // GFX_VITRINE_TEX — o destaque assado, um quad: le a textura 1 texel por pixel
+  // (o quad e alinhado ao pixel e do tamanho dela; a origem esta embaixo, por ser
+  // FBO), multiplica o alfa e poe o dither, como o fim do corpo do GFX_VITRINE.
+  [GFX_VITRINE_TEX] =
+  "void main(){\n"
+  "  highp vec2 tc = vec2(vUv.x, 1.0 - vUv.y);\n"
+  "  vec4 t = texture2D(uTex, tc);\n"
+  "  float a = uCor.a * t.a;\n"
+  "  gl_FragColor = (uLeve > 0.5 && a > 0.5) ? vec4(t.rgb, a) : nv_dither(t.rgb, a);\n"
+  "}\n",
+
+  // GFX_VITRINE_TEX2 — o crossfade de duas artes assadas (a conta do
+  // GFX_VITRINE_CAM, sem o corpo: o cover e o veu ja estao nas texturas).
+  [GFX_VITRINE_TEX2] =
+  "void main(){\n"
+  "  highp vec2 tc = vec2(vUv.x, 1.0 - vUv.y);\n"   // highp: em fp16 (Mali) erra o texel
+  "  vec4 tA = texture2D(uTex, tc);\n"
+  "  vec4 tB = texture2D(uTexB, tc);\n"
+  "  float aA = uCor.a * tA.a, aB = uAlfaB * tB.a;\n"
+  "  float n = ((uLeve > 0.5 ? nv_ruido_leve() : nv_ruido()) - 0.5) * (1.0 / 255.0);\n"
+  "  vec3 dA = (uLeve > 0.5 && aA > 0.5) ? tA.rgb : clamp(tA.rgb + n / max(aA, 0.004), 0.0, 1.0);\n"
+  "  vec3 dB = (uLeve > 0.5 && aB > 0.5) ? tB.rgb : clamp(tB.rgb + n / max(aB, 0.004), 0.0, 1.0);\n"
+  "  float kB = aB * (1.0 - aA);\n"
+  "  float aC = aA + kB;\n"
+  "  gl_FragColor = vec4((dA * aA + dB * kB) / max(aC, 0.0001), aC);\n"
+  "}\n",
 #endif
 };
 
@@ -1915,6 +1972,9 @@ static const struct { int sdf, cover; } PRECISA[GFX_NMODOS] = {
   {0,0}    /* GFX_HDR_OUTPUT */
 #ifdef NV_ANDROID
   , {1,0}  /* GFX_VITRINE_CAM — o do GFX_VITRINE */
+  , {0,0}  /* GFX_VITRINE_ASSA — so raio 0 (sem SDF): o corpo do GFX_VITRINE sem o canto */
+  , {0,0}  /* GFX_VITRINE_TEX */
+  , {0,0}  /* GFX_VITRINE_TEX2 */
 #endif
 };
 
@@ -2085,6 +2145,12 @@ int gfx_iniciar(void) {
   // o primeiro cruzamento da Home nao pagar o link. Se falhar, progs[].prog
   // fica 0 e gfx_vitrine_camadas recusa: o caminho de duas passadas segue valendo.
   if (!progMontar(GFX_VITRINE_CAM)) progs[GFX_VITRINE_CAM].prog = 0;
+  // O destaque assado (T026, parte 2): tres programas pequenos. Se qualquer um
+  // falhar, nenhum vale (vitPronto fica 0) e o destaque segue pelo caminho de sempre.
+  vitPronto = progMontar(GFX_VITRINE_ASSA);
+  if (!progMontar(GFX_VITRINE_TEX)) { progs[GFX_VITRINE_TEX].prog = 0; vitPronto = 0; }
+  if (!progMontar(GFX_VITRINE_TEX2)) { progs[GFX_VITRINE_TEX2].prog = 0; vitPronto = 0; }
+  if (!vitPronto) progs[GFX_VITRINE_ASSA].prog = 0;
 #endif
   glUseProgram(progs[GFX_CARD].prog);
   progAtual = GFX_CARD;
@@ -2131,6 +2197,9 @@ static void desfEncerrar(void);
 static void iconesEncerrar(void);
 static void vidLiberar(void);
 void gfx_encerrar(void) {
+#ifdef NV_ANDROID
+  vitLiberar();
+#endif
   gfx_mini_liberar(&warmAlvo);
   iconesEncerrar();
   desfEncerrar();
@@ -2160,6 +2229,10 @@ void gfx_tex_esquecer(GLuint tex) {
   // guardado do vidro deixa de valer. (tex = 0 e o bind por fora, todo quadro
   // no alvo interno do gpunivel — nao muda conteudo.)
   if (tex) vidroEsquecerFonte(tex);
+#ifdef NV_ANDROID
+  // O destaque assado dessa textura (T026, parte 2) deixa de valer pelo mesmo motivo.
+  if (tex) vitEsquecerFonte(tex);
+#endif
 }
 
 int    gfx_n_rect = 0, gfx_n_prog = 0, gfx_n_bind = 0, gfx_n_outros = 0;
@@ -2416,7 +2489,7 @@ static int vidroFundoModo(GfxRect r, GfxModo m) {
     1ull << GFX_FUNDO_DIN | 1ull << GFX_HERO_CAM | 1ull << GFX_HERO_CHEIO_CAM | 1ull << GFX_VEU_CSS |
     1ull << GFX_VITRINE_DIN | 1ull << GFX_PALCO_ARTE;
 #ifdef NV_ANDROID
-  if (m == GFX_VITRINE_CAM) return 1;   // o crossfade do GFX_VITRINE: fundo, como ele
+  if (m == GFX_VITRINE_CAM || m == GFX_VITRINE_TEX || m == GFX_VITRINE_TEX2) return 1;   // o crossfade do GFX_VITRINE e o assado: fundo, como ele
 #endif
   return ((FUNDO >> (unsigned)m) & 1ull) ||
          (m != GFX_VIDRO && r.x <= 0.0f && r.y <= 0.0f && r.x + r.w >= NV_TELA_W && r.y + r.h >= NV_TELA_H);
@@ -2554,6 +2627,9 @@ static void vidroFuro(GfxRect r) {
 static void vidroAplicar(Programa *P, GfxRect r);
 void gfx_novo_quadro(void) {
   veuLutGarantir();   // tabela do veu do hero cheio (unidade 4)
+#ifdef NV_ANDROID
+  vitNovoQuadro();
+#endif
   gfx_quadro_n++;
   gfx_n_rect = gfx_n_prog = gfx_n_bind = gfx_n_outros = 0;
   gfx_ms_rect = gfx_ms_outros = 0.0;
@@ -2728,6 +2804,221 @@ void gfx_tema_cor(float *r, float *g, float *b) {
   *r = temaV(*r); *g = temaV(*g); *b = temaV(*b);
 }
 
+#ifdef NV_ANDROID
+// O DESTAQUE ASSADO (T026, parte 2). MEDIDO na TCL (Mali-G31, GPU timer, Home
+// Padrao, parte 1): a GPU gasta 15,4 ms com a Home PARADA e 17,2 rolando, e a arte
+// do destaque (GFX_VITRINE: cover + veu + esvanecer da base, ~14,7 ms por tela de
+// preenchimento) e ~7 ms disso a cada quadro, para desenhar a MESMA imagem. Aqui
+// ela e assada UMA vez numa textura, e todo quadro sai de um quad que so le essa
+// textura (GFX_VITRINE_TEX) ou de duas, no crossfade (GFX_VITRINE_TEX2). O pixel e
+// o mesmo:
+//  - a textura e a GRADE DE PIXELS DA TELA: o texel (i, j) guarda o que o corpo do
+//    GFX_VITRINE calculava no pixel (ix + i, iy + j), com o rect na mesma posicao
+//    FRACIONARIA (fx, fy) que ele tem na tela. Quem a le desenha o quad alinhado
+//    ao pixel, 1 texel por pixel, com NEAREST: copia exata, sem interpolar (nada
+//    borra, nada anda). Um rect que anda em fracao (rolagem vertical) muda a chave
+//    a cada quadro e nunca assa: segue o caminho de sempre, pixel por pixel o mesmo;
+//  - guarda o que o corpo calculava ANTES do alfa e do dither (cor com o veu,
+//    esvanecer da base), em RGBA16F: o dither de 1/255 so desfaz a faixa do veu
+//    sobre um valor mais fino que 8 bits (em RGBA8 o ruido de meio degrau
+//    arredondava de volta ao mesmo degrau). O dither depende de gl_FragCoord,
+//    entao SO o quad final o aplica: nada de ruido colado na arte;
+//  - chave: textura de origem, proporcao dela, tamanho e fracao do rect em pixels,
+//    parametros do veu. A textura de origem some pelo gfx_tex_esquecer (todo
+//    glDeleteTextures do cache passa por la), que invalida o assado: o nome pode
+//    voltar com outra imagem;
+//  - dois alvos no maximo (o que sai e o que entra), soltos depois de ~2 s sem
+//    uso (saiu da Home) ou ao perder o contexto;
+//  - so assa o que se repete: a chave tem de aparecer em DOIS quadros seguidos;
+//  - qualquer falha (sem RGBA16F, FBO incompleto, programa ausente, gfxoff nos
+//    modos 34/54/55/56/57) volta ao caminho de sempre.
+#define VIT_SLOTS 2
+#define VIT_OCIOSO 120   // quadros sem pedido para soltar a memoria
+typedef struct { GLuint src; float asp, rw, rh, fx, fy, veu, ancora, dissolve, ini; } VitChave;
+typedef struct { GLuint tex, fbo; int w, h, valido; VitChave k; unsigned uso; } VitSlot;
+typedef struct { VitChave k; unsigned quadro; } VitCand;
+static VitSlot vitSlot[VIT_SLOTS];
+static VitCand vitCand[4];
+static int vitCandProx;
+static int vitFichas = 4;   // assados permitidos: reabastece 1 a cada 15 quadros, no maximo 4
+static unsigned vitQuadro = 1;
+
+static int vitIgual(const VitChave *a, const VitChave *b) {
+  return a->src == b->src && fabsf(a->asp - b->asp) < 1e-5f && fabsf(a->rw - b->rw) < 0.002f &&
+         fabsf(a->rh - b->rh) < 0.002f && fabsf(a->fx - b->fx) < 0.002f && fabsf(a->fy - b->fy) < 0.002f &&
+         fabsf(a->veu - b->veu) < 1e-5f && fabsf(a->ancora - b->ancora) < 1e-5f &&
+         fabsf(a->dissolve - b->dissolve) < 1e-5f && fabsf(a->ini - b->ini) < 1e-5f;
+}
+static void vitSoltar(VitSlot *s) {
+  if (s->fbo) glDeleteFramebuffers(1, &s->fbo);
+  if (s->tex) { glDeleteTextures(1, &s->tex); gfx_tex_esquecer(0); }
+  memset(s, 0, sizeof *s);
+}
+static void vitLiberar(void) { for (int i = 0; i < VIT_SLOTS; i++) vitSoltar(&vitSlot[i]); }
+// A textura de origem vai ser destruida (ou o nome pode voltar com outra
+// imagem): o que foi assado dela deixa de valer. Os alvos ficam alocados.
+static void vitEsquecerFonte(GLuint tex) {
+  for (int i = 0; i < VIT_SLOTS; i++) if (vitSlot[i].valido && vitSlot[i].k.src == tex) vitSlot[i].valido = 0;
+  for (int i = 0; i < 4; i++) if (vitCand[i].k.src == tex) memset(&vitCand[i], 0, sizeof vitCand[i]);
+}
+// Uma vez por quadro: quadro novo, contexto perdido (os nomes deixam de existir)
+// e o tempo ocioso.
+static void vitNovoQuadro(void) {
+  vitQuadro++;
+  if (vitFichas < 4 && vitQuadro % 15 == 0) vitFichas++;
+  for (int i = 0; i < VIT_SLOTS; i++) {
+    VitSlot *s = &vitSlot[i];
+    if (!s->tex) continue;
+    if (!glIsTexture(s->tex) || !glIsFramebuffer(s->fbo)) memset(s, 0, sizeof *s);   // contexto perdido
+    else if (vitQuadro - s->uso > VIT_OCIOSO) vitSoltar(s);
+  }
+}
+static int vitSuporta(void) {
+  const char *e = (const char *)glGetString(GL_EXTENSIONS);
+  return e && (strstr(e, "GL_EXT_color_buffer_half_float") || strstr(e, "GL_EXT_color_buffer_float"));
+}
+static void vitDrenarErros(void) { while (glGetError() != GL_NO_ERROR) { } }
+// Aloca (ou reaproveita) o alvo RGBA16F w x h do slot. 0 = nao deu. Duas
+// formas de pedir a mesma textura: a do GLES2 (RGBA + HALF_FLOAT_OES) e a do
+// GLES3 (RGBA16F + HALF_FLOAT, que um contexto 3.x da Mali pode exigir mesmo
+// pedido como 2.0). Vale a primeira que fecha o FBO; vitVar guarda qual foi.
+static int vitVar = -1;
+static int vitCriar(VitSlot *s, int w, int h, int var) {
+  GLint ant = 0;
+  GLenum st;
+  vitDrenarErros();
+  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &ant);
+  glActiveTexture(GL_TEXTURE0);
+  glGenTextures(1, &s->tex);
+  glBindTexture(GL_TEXTURE_2D, s->tex);
+  if (var == 0) glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, 0x8D61 /* GL_HALF_FLOAT_OES */, NULL);
+  else          glTexImage2D(GL_TEXTURE_2D, 0, 0x881A /* GL_RGBA16F */, w, h, 0, GL_RGBA, 0x140B /* GL_HALF_FLOAT */, NULL);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glGenFramebuffers(1, &s->fbo);
+  glBindFramebuffer(GL_FRAMEBUFFER, s->fbo);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s->tex, 0);
+  st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)ant);
+  glBindTexture(GL_TEXTURE_2D, 0);
+  gfx_tex_esquecer(0);   // os binds acima foram por fora do gfx_rect
+  if (st == GL_FRAMEBUFFER_COMPLETE && glGetError() == GL_NO_ERROR) { s->w = w; s->h = h; return 1; }
+  vitSoltar(s);
+  vitDrenarErros();
+  return 0;
+}
+static int vitAlocar(VitSlot *s, int w, int h) {
+  if (s->tex && s->w == w && s->h == h) return 1;
+  vitSoltar(s);
+  if (vitVar >= 0 && vitCriar(s, w, h, vitVar)) return 1;
+  if (vitVar < 0)
+    for (int v = 0; v < 2; v++)
+      if (vitCriar(s, w, h, v)) { vitVar = v; return 1; }
+  vitFmt = 0;
+  printf("[vitrine] RGBA16F nao serve como alvo: destaque sem assar\n");
+  return 0;
+}
+// A passada de assar: o MESMO quad do desenho direto (o rect em (fx, fy), do
+// tamanho dele, no espaco de pixels do alvo), com o corpo do GFX_VITRINE sem o
+// alfa e o dither. O que o rect nao cobre fica com alfa 0 (o clear).
+static void vitAssar(VitSlot *s, GLuint src, float aspRect) {
+  const Programa *P = &progs[GFX_VITRINE_ASSA];
+  const VitChave *k = &s->k;
+  GLint fboAnt = 0, vpAnt[4];
+  GLfloat clear[4];
+  int blendAnt = glIsEnabled(GL_BLEND) ? 1 : 0;   // o estado real, nao o cache
+  float e0 = k->ini > 0.0f ? k->ini : 0.38f, span = 1.0f - e0, v[4];
+  GFX_OUTRO_INI();
+  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fboAnt);
+  glGetIntegerv(GL_VIEWPORT, vpAnt);
+  glGetFloatv(GL_COLOR_CLEAR_VALUE, clear);
+  glBindFramebuffer(GL_FRAMEBUFFER, s->fbo);
+  glViewport(0, 0, s->w, s->h);
+  glDisable(GL_SCISSOR_TEST);
+  gfxBlend(0);
+  glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+  glClear(GL_COLOR_BUFFER_BIT);
+  glUseProgram(P->prog); progAtual = -1;
+  glUniform4f(P->rect, k->fx, k->fy, k->rw, k->rh);
+  glUniform2f(P->tela, (float)s->w, (float)s->h);
+  glUniform4f(P->sub, 0.0f, 0.0f, 1.0f, 1.0f);
+  if (P->fadeX >= 0) glUniform4f(P->fadeX, FADE_NEUTRO[0], FADE_NEUTRO[1], FADE_NEUTRO[2], FADE_NEUTRO[3]);   // o esvanecer X vale no quad final, nao aqui
+  glUniform2f(P->par, k->ancora, k->dissolve);
+  glUniform1f(P->asp, aspRect);
+  glUniform1f(P->texAsp, k->asp);
+  v[0] = e0; v[1] = 1.0f / (span > 0.0001f ? span : 0.0001f); v[2] = 0.80f * k->veu; v[3] = 0.72f * k->veu;
+  glUniform4fv(P->vitV, 1, v);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, src);
+  glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fboAnt);
+  glViewport(vpAnt[0], vpAnt[1], vpAnt[2], vpAnt[3]);
+  if (recorteAtivo) { glEnable(GL_SCISSOR_TEST); glScissor(recorteBox[0], recorteBox[1], recorteBox[2], recorteBox[3]); }
+  gfxBlend(blendAnt);
+  glClearColor(clear[0], clear[1], clear[2], clear[3]);
+  texAtual = 0;
+  gfx_fill_modo[GFX_VITRINE_ASSA] += (double)s->w * (double)s->h / ((double)telaW * (double)telaH);
+  GFX_OUTRO_FIM();
+}
+// A textura assada de `src` para este rect (`r` ja em layout de tela), ou 0 se
+// ainda nao ha (quem chama segue pelo caminho de sempre). Com a textura, `*rs`
+// e o quad que a le: o rect alinhado ao pixel e do tamanho dela. `evitar`: o
+// slot que outro pedido do MESMO desenho acabou de devolver.
+static GLuint vitAssado(GfxRect r, GLuint src, float asp, float veu, float ancora, float dissolve, float ini,
+                        int evitar, int *slotOut, GfxRect *rs) {
+  VitChave k;
+  float dx, dy, ix, iy;
+  int w, h, i, alvo = -1, c = -1;
+  if (!vitPronto || vitFmt == 0 || !src || r.w <= 0.0f || r.h <= 0.0f) return 0;
+  dx = r.x * (float)telaW / uTelaW; dy = r.y * (float)telaH / uTelaH;
+  ix = floorf(dx + 0.002f); iy = floorf(dy + 0.002f);
+  k.src = src; k.asp = asp; k.rw = r.w * (float)telaW / uTelaW; k.rh = r.h * (float)telaH / uTelaH;
+  k.fx = dx - ix; k.fy = dy - iy;
+  if (k.fx < 0.0f) k.fx = 0.0f;
+  if (k.fy < 0.0f) k.fy = 0.0f;
+  k.veu = veu; k.ancora = ancora; k.dissolve = dissolve; k.ini = ini;
+  w = (int)ceilf(k.fx + k.rw - 0.002f); h = (int)ceilf(k.fy + k.rh - 0.002f);
+  // Pequeno nao compensa (o assado e para a arte de tela); acima de ~1,2 tela nao assa
+  // (teto de memoria: 2 alvos de 1,2 tela em RGBA16F = ~17 MB na TCL).
+  if (w < 64 || h < 64 || (double)w * h < 0.2 * telaW * telaH || (double)w * h > 1.2 * telaW * telaH) return 0;   // cabe o hero e o palco (tela cheia + a fracao)
+  rs->x = ix * uTelaW / (float)telaW; rs->y = iy * uTelaH / (float)telaH;
+  rs->w = (float)w * uTelaW / (float)telaW; rs->h = (float)h * uTelaH / (float)telaH;
+  for (i = 0; i < VIT_SLOTS; i++)
+    if (vitSlot[i].valido && vitIgual(&vitSlot[i].k, &k)) {
+      vitSlot[i].uso = vitQuadro;
+      if (slotOut) *slotOut = i;
+      return vitSlot[i].tex;
+    }
+  // So assa o que se repete em quadros seguidos.
+  for (i = 0; i < 4; i++) if (vitCand[i].quadro && vitIgual(&vitCand[i].k, &k) && vitQuadro - vitCand[i].quadro <= 4) c = i;
+  if (c < 0) { vitCand[vitCandProx].k = k; vitCand[vitCandProx].quadro = vitQuadro; vitCandProx = (vitCandProx + 1) & 3; return 0; }
+  if (vitCand[c].quadro == vitQuadro) return 0;   // visto agora mesmo; assa no proximo quadro
+  if (vitFichas <= 0) return 0;   // limite de reassadas: 3 chaves alternando nao assam todo quadro
+  for (i = 0; i < VIT_SLOTS; i++) {   // o livre; senao o menos recente
+    if (i == evitar) continue;
+    if (vitSlot[i].valido && vitSlot[i].uso + 1 >= vitQuadro) continue;   // usado agora ou no quadro anterior: nao se despeja
+    if (alvo < 0) alvo = i;
+    else if (vitSlot[alvo].valido && (!vitSlot[i].valido || vitSlot[i].uso < vitSlot[alvo].uso)) alvo = i;
+  }
+  if (alvo < 0) return 0;
+  vitSlot[alvo].valido = 0;
+  if (vitFmt < 0) {
+    vitFmt = vitSuporta();
+    if (!vitFmt) printf("[vitrine] sem GL_EXT_color_buffer_half_float/_float: destaque sem assar\n");
+  }
+  if (vitFmt == 0 || !vitAlocar(&vitSlot[alvo], w, h)) return 0;
+  vitFichas--;
+  vitSlot[alvo].k = k; vitSlot[alvo].uso = vitQuadro;
+  vitAssar(&vitSlot[alvo], src, r.w / r.h);
+  vitSlot[alvo].valido = 1;
+  memset(&vitCand[c], 0, sizeof vitCand[c]);
+  if (slotOut) *slotOut = alvo;
+  return vitSlot[alvo].tex;
+}
+#endif
+
 void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
               float parx, float pary, float raio,
               float cr, float cg, float cb, float ca) {
@@ -2893,7 +3184,24 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
   }
   if (modo == GFX_VITRINE_DIN) opaco = 1;
 #ifdef NV_ANDROID
-  if (modo == GFX_VITRINE_CAM) duplo = 1;   // so a camada B; a passada segue misturada (o fundo aparece sob a base)
+  // O DESTAQUE ASSADO (vitAssado): a arte parada (ou as duas do crossfade) sai de
+  // uma textura ja pronta. Mesmas condicoes do corpo assado: sem canto, sem
+  // deslize, sem giro/miniatura/snapshot; senao o caminho de sempre.
+  if ((modo == GFX_VITRINE || modo == GFX_VITRINE_CAM) && tex && vitPronto && raio <= 0.0f &&
+      gfx_desliza_atual == 0.0f && !giroOn && !snapAtivo && !miniAtiva &&
+      subAtual[0] == 0.0f && subAtual[1] == 0.0f && subAtual[2] == 1.0f && subAtual[3] == 1.0f &&
+      !(gfx_modos_desligados & (1ull << GFX_VITRINE_ASSA | 1ull << GFX_VITRINE_TEX | 1ull << GFX_VITRINE_TEX2))) {
+    int sA = -1, sB = -1;
+    GfxRect rA = r, rB = r;
+    GLuint bA = vitAssado(r, tex, gfx_tex_aspect_atual, foco, parx, pary, cr, -1, &sA, &rA);
+    if (modo == GFX_VITRINE) {
+      if (bA) { modo = GFX_VITRINE_TEX; tex = bA; r = rA; }
+    } else {
+      GLuint bB = vitAssado(r, camTexB, camAspB, foco, parx, pary, cr, sA, &sB, &rB);
+      if (bA && bB) { modo = GFX_VITRINE_TEX2; tex = bA; camTexB = bB; r = rA; }
+    }
+  }
+  if (modo == GFX_VITRINE_CAM || modo == GFX_VITRINE_TEX2) duplo = 1;   // so a camada B; a passada segue misturada (o fundo aparece sob a base)
 #endif
   cheia = !giroOn && r.x <= 0.0f && r.y <= 0.0f && r.x + r.w >= NV_TELA_W && r.y + r.h >= NV_TELA_H;
   // COR CHAPADA DE TELA CHEIA, canto vivo e alfa 1 (o fundo opaco que varias
@@ -3221,7 +3529,10 @@ int gfx_vitrine_camadas(GfxRect r, GLuint texA, float aspA, float alfaA,
   if (!texA || !texB) return 0;
   if (!P->prog || P->texB < 0 || P->vitV < 0) return 0;
   if (snapAtivo || giroOn || miniAtiva || fadeOn || gfx_desliza_atual != 0.0f) return 0;
-  if (gfx_modos_desligados && ((gfx_modos_desligados >> (unsigned)GFX_VITRINE) & 1ull)) return 0;
+  // gfx_rect nao desenha um modo desligado (gfxoff): sem estes bits, devolver 1
+  // aqui apagaria a arte em vez de deixar o caminho de duas passadas seguir.
+  if (gfx_modos_desligados && (((gfx_modos_desligados >> (unsigned)GFX_VITRINE) & 1ull) ||
+                               ((gfx_modos_desligados >> (unsigned)GFX_VITRINE_CAM) & 1ull))) return 0;
   camTexB = texB; camAspB = aspB; camAlfaB = alfaB;
   gfx_tex_aspect_atual = aspA;
   gfx_rect(r, texA, GFX_VITRINE_CAM, veu, ancora, dissolve, raio, veuIni, 0, 0, alfaA);
